@@ -1,4 +1,4 @@
-# MimicMimicParty — Back
+# MimicMimicParty - Back
 
 API de MimicMimicParty (Bun + TypeScript).
 
