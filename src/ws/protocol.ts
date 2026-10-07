@@ -1,16 +1,9 @@
-/**
- * Protocole de messages WebSocket.
- *
- * Chaque message est un objet JSON `{ type, payload? }`.
- * Ce fichier doit rester synchronisé avec `src/lib/ws/protocol.ts` côté front.
- */
+// Doit rester synchronisé avec `src/lib/ws/protocol.ts` côté front.
 
-/** Messages envoyés par le client au serveur. */
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "echo"; payload: { text: string } };
 
-/** Messages envoyés par le serveur au client. */
 export type ServerMessage =
   | { type: "welcome"; payload: { clientId: string } }
   | { type: "pong"; payload: { ts: number } }
@@ -27,7 +20,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Parse et valide un message brut reçu d'un client. */
 export function parseClientMessage(raw: string | Buffer): ParseResult {
   let data: unknown;
   try {
