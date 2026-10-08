@@ -1,5 +1,3 @@
-// Doit rester synchronisé avec `src/lib/ws/protocol.ts` côté front.
-
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "echo"; payload: { text: string } };

@@ -22,7 +22,9 @@ Le code doit se suffire à lui-même. Par défaut, **pas de commentaire**.
 - Pas de JSDoc systématique. Une JSDoc n'est utile que si elle apporte une info absente de la signature (unité, effet de bord, cas limite).
 - Pas de commentaire de structure (`// Imports`, `// State`, `// Handlers`), ni de code commenté, ni de `TODO` sans ticket Jira (`TODO(SCRUM-XX): ...`).
 - Pas de commentaire qui raconte l'historique d'une modification ("changé pour...", "avant on faisait..."). Ça va dans le message de commit ou la PR.
-- Si un bloc semble avoir besoin d'un commentaire pour être compris, préfère d'abord renommer ou extraire une fonction.
+- Si un bloc semble avoir besoin d'un commentaire pour être compris, préfère d'abord renommer ou extraire une fonction (ex. `timeoutMs` plutôt que `timeout` + commentaire d'unité).
+- Une règle déjà documentée dans `CLAUDE.md` ou le `README.md` ne se répète pas en commentaire dans le code.
+- En cas de doute, supprime le commentaire.
 
 ## Style
 

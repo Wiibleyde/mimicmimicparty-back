@@ -8,7 +8,6 @@ function send(ws: Bun.ServerWebSocket<SocketData>, message: ServerMessage) {
 }
 
 export const websocketHandler: WebSocketHandler<SocketData> = {
-  // Ping/pong au niveau protocole : Bun envoie des pings et ferme les connexions inactives.
   idleTimeout: 60,
   sendPings: true,
 
@@ -26,7 +25,6 @@ export const websocketHandler: WebSocketHandler<SocketData> = {
     const { message } = result;
     switch (message.type) {
       case "ping":
-        // Heartbeat applicatif : le client mesure la latence et détecte une connexion morte.
         send(ws, { type: "pong", payload: { ts: message.payload.ts } });
         break;
       case "echo":
