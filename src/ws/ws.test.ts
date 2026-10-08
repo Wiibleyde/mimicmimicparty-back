@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createServer } from "../server";
+import { parseClientMessage, type ServerMessage } from "./protocol";
+
+describe("parseClientMessage", () => {
+  test("accepte un ping valide", () => {
+    expect(parseClientMessage('{"type":"ping","payload":{"ts":1}}')).toEqual({
+      ok: true,
+      message: { type: "ping", payload: { ts: 1 } },
+    });
+  });
+
+  test("rejette un JSON invalide", () => {
+    expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
+  });
+
+  test("rejette un type inconnu", () => {
+    expect(parseClientMessage('{"type":"nope"}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("rejette un payload invalide", () => {
+    expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+});
+
+describe("serveur WebSocket", () => {
+  let server: ReturnType<typeof createServer>;
+  let ws: WebSocket;
+  const inbox: ServerMessage[] = [];
+  const waiters: ((message: ServerMessage) => void)[] = [];
+
+  function next(): Promise<ServerMessage> {
+    const message = inbox.shift();
+    if (message) return Promise.resolve(message);
+    return new Promise((resolve) => waiters.push(resolve));
+  }
+
+  beforeAll(async () => {
+    server = createServer(0);
+    ws = new WebSocket(`ws://localhost:${server.port}/ws`);
+    ws.onmessage = (event) => {
+      const message = JSON.parse(event.data) as ServerMessage;
+      const waiter = waiters.shift();
+      if (waiter) waiter(message);
+      else inbox.push(message);
+    };
+    await new Promise((resolve) => ws.addEventListener("open", resolve, { once: true }));
+  });
+
+  afterAll(() => {
+    ws.close();
+    server.stop(true);
+  });
+
+  test("envoie un welcome à la connexion", async () => {
+    const message = await next();
+    expect(message.type).toBe("welcome");
+  });
+
+  test("répond pong à un ping", async () => {
+    ws.send(JSON.stringify({ type: "ping", payload: { ts: 123 } }));
+    expect(await next()).toEqual({ type: "pong", payload: { ts: 123 } });
+  });
+
+  test("renvoie un echo", async () => {
+    ws.send(JSON.stringify({ type: "echo", payload: { text: "salut" } }));
+    expect(await next()).toEqual({ type: "echo", payload: { text: "salut" } });
+  });
+
+  test("renvoie une erreur sur message invalide", async () => {
+    ws.send("oops");
+    expect(await next()).toMatchObject({ type: "error", payload: { code: "INVALID_JSON" } });
+  });
+
+  test("refuse une requête HTTP classique sur /ws", async () => {
+    const res = await fetch(`http://localhost:${server.port}/ws`);
+    expect(res.status).toBe(426);
+  });
+});

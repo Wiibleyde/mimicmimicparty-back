@@ -1,0 +1,61 @@
+export type ClientMessage =
+  | { type: "ping"; payload: { ts: number } }
+  | { type: "echo"; payload: { text: string } };
+
+export type ServerMessage =
+  | { type: "welcome"; payload: { clientId: string } }
+  | { type: "pong"; payload: { ts: number } }
+  | { type: "echo"; payload: { text: string } }
+  | { type: "error"; payload: { code: ErrorCode; message: string } };
+
+export type ErrorCode = "INVALID_JSON" | "INVALID_MESSAGE";
+
+export type ParseResult =
+  | { ok: true; message: ClientMessage }
+  | { ok: false; code: ErrorCode; message: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseClientMessage(raw: string | Buffer): ParseResult {
+  let data: unknown;
+  try {
+    data = JSON.parse(typeof raw === "string" ? raw : raw.toString());
+  } catch {
+    return { ok: false, code: "INVALID_JSON", message: "Message is not valid JSON" };
+  }
+
+  if (!isRecord(data) || typeof data.type !== "string") {
+    return { ok: false, code: "INVALID_MESSAGE", message: "Message must have a string `type`" };
+  }
+
+  const payload = data.payload;
+
+  switch (data.type) {
+    case "ping":
+      if (isRecord(payload) && typeof payload.ts === "number") {
+        return { ok: true, message: { type: "ping", payload: { ts: payload.ts } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`ping` requires a numeric `payload.ts`",
+      };
+    case "echo":
+      if (isRecord(payload) && typeof payload.text === "string") {
+        return { ok: true, message: { type: "echo", payload: { text: payload.text } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`echo` requires a string `payload.text`",
+      };
+    default:
+      return { ok: false, code: "INVALID_MESSAGE", message: `Unknown message type: ${data.type}` };
+  }
+}
+
+export function serialize(message: ServerMessage): string {
+  return JSON.stringify(message);
+}
