@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-mimic}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mimic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit être défini}
       POSTGRES_DB: ${POSTGRES_DB:-mimicmimicparty}
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -27,22 +27,22 @@ services:
       - garage-data:/var/lib/garage/data
 
   migrate:
-    image: ${BACK_IMAGE:-ghcr.io/mimicmimicparty/mimicmimicparty-back:edge}
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
     command: ["migrate"]
     restart: "no"
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:-mimic}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit être défini}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
     depends_on:
       postgres:
         condition: service_healthy
 
   back:
-    image: ${BACK_IMAGE:-ghcr.io/mimicmimicparty/mimicmimicparty-back:edge}
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
     restart: unless-stopped
     env_file: .env
     environment:
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:-mimic}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit être défini}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
       S3_ENDPOINT: http://garage:3900
     ports:
       - "${PORT:-3000}:3000"
