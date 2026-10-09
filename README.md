@@ -5,17 +5,34 @@ API de MimicMimicParty (Bun + TypeScript).
 ## Prérequis
 
 - [Bun](https://bun.sh) ≥ 1.4
+- [Docker](https://www.docker.com) (pour PostgreSQL)
 
 ## Démarrage
 
 ```bash
 bun install
 cp .env.example .env
+docker compose up -d
+bun run db:migrate
 bun dev
 ```
 
+Le back vérifie la connexion à la base au démarrage et s'arrête si elle est injoignable.
+
 Le serveur écoute sur http://localhost:3000 (configurable via `PORT`).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
+
+## Base de données
+
+PostgreSQL tourne via Docker (`docker-compose.yml`, données dans le volume `postgres-data`) et
+est accessible avec [Prisma](https://www.prisma.io) via `DATABASE_URL`.
+
+- Schéma : `prisma/schema.prisma`, migrations dans `prisma/migrations`.
+- Le client est généré dans `src/generated/prisma` (non versionné) à chaque `bun install`.
+- Instance partagée : `prisma` exporté par `src/db.ts`.
+
+Pour modifier le schéma : éditer `prisma/schema.prisma` puis `bun run db:migrate --name <nom>`.
+Pour repartir d'une base vide : `docker compose down -v`.
 
 ## WebSocket
 
@@ -46,6 +63,10 @@ connexions inactives depuis plus de 60 s.
 | `bun run format`    | Formate le code avec Biome                    |
 | `bun run check`     | Lint + format + tri des imports (sans écrire) |
 | `bun run check:fix` | Idem, en appliquant les corrections           |
+| `bun run db:migrate` | Crée et applique les migrations (dev)        |
+| `bun run db:deploy` | Applique les migrations existantes            |
+| `bun run db:generate` | Régénère le client Prisma                   |
+| `bun run db:studio` | Ouvre Prisma Studio pour consulter la base    |
 
 ## Lint & format
 
