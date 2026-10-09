@@ -104,7 +104,18 @@ La machine d'états commune gère le lobby, le préchargement et la synchronisat
 
 ### Contrat partagé avec le front
 
-- HTTP : contrat OpenAPI. Le back déclare ses routes avec `@hono/zod-openapi` : les mêmes schémas zod valident les requêtes et génèrent `openapi.json` (avec une page Swagger). Le back expose `/openapi.json` et la CI le publie en artefact. Le front génère ses types avec `openapi-typescript` (`bun run gen:api`) et appelle l'API via `openapi-fetch`.
+- HTTP : contrat OpenAPI. Le back déclare ses routes avec `@hono/zod-openapi` : les mêmes schémas zod valident les requêtes et génèrent le document OpenAPI, qu'on n'écrit jamais à la main. Le back expose `/openapi.json` et la CI le publie en artefact. Le front génère ses types avec `openapi-typescript` (`bun run gen:api`) et appelle l'API via `openapi-fetch`.
+- Documentation : `@hono/swagger-ui` sert l'interface Swagger sur `/docs`, branchée sur `/openapi.json`. Elle permet de lire et de tester l'API depuis le navigateur sans outil externe.
+
+```ts
+const app = new OpenAPIHono();
+
+app.doc("/openapi.json", {
+  openapi: "3.0.0",
+  info: { title: "MimicMimicParty API", version: "1.0.0" },
+});
+app.get("/docs", swaggerUI({ url: "/openapi.json" }));
+```
 - WebSocket : les schémas zod de `realtime/protocol.ts` sont la source unique des types de messages. Tant que front et back sont dans deux dépôts, le fichier est recopié dans `src/lib/ws/protocol.ts` du front (règle déjà en place dans `CLAUDE.md`). Un package partagé remplacera la copie si elle devient source d'erreurs.
 
 ### Règles de dépendance
@@ -137,7 +148,7 @@ Positives :
 - Journaliser les événements d'une salle suffit à rejouer une partie pour déboguer.
 - Ajouter un mode de jeu revient à ajouter un fichier dans `game/modes/`.
 - Les fautes de frappe dans le protocole deviennent des erreurs de compilation, côté front comme côté back.
-- L'API HTTP est documentée automatiquement (Swagger) et tout écart de contrat apparaît dans le diff des types générés du front.
+- L'API HTTP est documentée et testable depuis le navigateur (Swagger UI sur `/docs`) et tout écart de contrat apparaît dans le diff des types générés du front.
 
 Négatives :
 
@@ -150,7 +161,7 @@ Négatives :
 
 Migration progressive, sans PR dédiée au déplacement de fichiers :
 
-1. SCRUM-335 (Hono) crée `http/app.ts` et `index.ts` selon cette structure, avec `@hono/zod-openapi` et la route `/openapi.json` dès le départ.
+1. SCRUM-335 (Hono) crée `http/app.ts` et `index.ts` selon cette structure, avec `@hono/zod-openapi`, la route `/openapi.json` et Swagger UI sur `/docs` dès le départ.
 2. Le contenu actuel de `src/ws/` part dans `realtime/` à la première US de l'épic Lobby (SCRUM-33), avec le passage du protocole à zod.
 3. `src/db.ts` devient `infra/prisma.ts` et le stockage des sons (SCRUM-32) crée `infra/storage.ts`.
 4. `game/core` et `game/runtime` naissent avec la machine d'états de partie (SCRUM-50).
