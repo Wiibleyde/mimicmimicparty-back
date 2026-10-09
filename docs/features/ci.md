@@ -61,7 +61,16 @@ docker run --rm -v "$PWD":/src:ro aquasec/trivy fs --severity HIGH,CRITICAL --ig
 docker run --rm --env-file .env ghcr.io/<organisation>/<dépôt>:<tag> migrate
 ```
 
-`DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement. Le job `image` exécute `migrate` avec l'image construite contre un PostgreSQL vide.
+`DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement. 
+`docker-compose.prod.yml` montre l'ordre attendu au déploiement : le service `migrate` (une seule exécution, `restart: "no"`) doit se terminer avec succès avant que `back` ne démarre (`service_completed_successfully`). Sur un autre orchestrateur, c'est l'équivalent d'un job ou d'un init container. `GARAGE_RPC_SECRET` y est obligatoire, sans valeur par défaut.
+
+```bash
+export GARAGE_RPC_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+BACK_IMAGE=ghcr.io/<organisation>/<dépôt>:<tag> docker compose -f docker-compose.prod.yml up -d
+COMPOSE_FILE=docker-compose.prod.yml ./scripts/garage-init.sh
+```
+
+Le job `image` démarre cette stack avec l'image construite (PostgreSQL vide, migrations, démarrage du back, `/health`).
 
 Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN` :
 

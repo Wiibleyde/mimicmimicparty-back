@@ -1,0 +1,63 @@
+name: mimicmimicparty-back-prod
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mimic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mimic}
+      POSTGRES_DB: ${POSTGRES_DB:-mimicmimicparty}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  garage:
+    image: dxflrs/garage:v2.4.1
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?GARAGE_RPC_SECRET doit être défini}
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+
+  migrate:
+    image: ${BACK_IMAGE:-ghcr.io/mimicmimicparty/mimicmimicparty-back:edge}
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:-mimic}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  back:
+    image: ${BACK_IMAGE:-ghcr.io/mimicmimicparty/mimicmimicparty-back:edge}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:-mimic}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
+      S3_ENDPOINT: http://garage:3900
+    ports:
+      - "${PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      garage:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  garage-meta:
+  garage-data:

@@ -27,6 +27,6 @@ Le back n'avait qu'un `Dockerfile.dev` (hot reload, code monté en volume). Pour
 
 - Une image est disponible à chaque merge sur `main` et à chaque tag.
 - L'image embarque le CLI Prisma (et ses dépendances transitives), ce qui l'alourdit et explique les exceptions de `.trivyignore.yaml`.
-- Le déploiement doit lancer `migrate` avant de démarrer ou de remplacer les instances.
+- Le déploiement doit lancer `migrate` avant de démarrer ou de remplacer les instances. `docker-compose.prod.yml` en donne l'exemple (service `migrate` à exécution unique, `back` qui attend son succès) et la CI le démarre à chaque build de l'image.
 - Une nouvelle CVE corrigeable dans l'image de base ou une dépendance peut bloquer la CI sans changement de code ; le correctif est de reconstruire ou de mettre à jour la dépendance.
 - Les exceptions Trivy expirent et doivent être réévaluées.
