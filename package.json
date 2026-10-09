@@ -13,6 +13,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "test": "bun test",
+    "test:s3": "S3_INTEGRATION=1 bun test",
     "typecheck": "tsc --noEmit",
     "gen:openapi": "bun scripts/gen-openapi.ts",
     "lint": "biome lint .",

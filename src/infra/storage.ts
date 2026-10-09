@@ -8,6 +8,7 @@ export interface Storage {
   getUrl(key: string, expiresInSeconds?: number): string;
   exists(key: string): Promise<boolean>;
   delete(key: string): Promise<void>;
+  check(): Promise<void>;
 }
 
 export function createS3Storage(options: S3Options): Storage {
@@ -24,6 +25,9 @@ export function createS3Storage(options: S3Options): Storage {
     },
     delete(key) {
       return client.delete(key);
+    },
+    async check() {
+      await client.list({ maxKeys: 1 });
     },
   };
 }
@@ -43,6 +47,7 @@ export function createMemoryStorage(): Storage {
     async delete(key) {
       files.delete(key);
     },
+    async check() {},
   };
 }
 

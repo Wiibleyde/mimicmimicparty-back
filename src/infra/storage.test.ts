@@ -8,31 +8,44 @@ function describeStorage(name: string, createStorage: () => Storage) {
       const storage = createStorage();
       const key = `test/${crypto.randomUUID()}.txt`;
 
+      try {
+        expect(await storage.exists(key)).toBe(false);
+        await storage.upload(key, "hello", "text/plain");
+        expect(await storage.exists(key)).toBe(true);
+      } finally {
+        await storage.delete(key);
+      }
       expect(await storage.exists(key)).toBe(false);
-      await storage.upload(key, "hello", "text/plain");
-      expect(await storage.exists(key)).toBe(true);
+    });
 
-      await storage.delete(key);
-      expect(await storage.exists(key)).toBe(false);
+    test("check réussit quand le stockage est joignable", async () => {
+      await createStorage().check();
     });
   });
 }
 
 describeStorage("memory storage", createMemoryStorage);
 
-describe.skipIf(!env.s3.endpoint)("s3 storage", () => {
+describe.skipIf(process.env.S3_INTEGRATION !== "1")("s3 storage", () => {
   describeStorage("contrat", () => createS3Storage(env.s3));
 
   test("le fichier est lisible via l'URL signée", async () => {
     const storage = createS3Storage(env.s3);
     const key = `test/${crypto.randomUUID()}.txt`;
-    await storage.upload(key, "hello", "text/plain");
 
-    const res = await fetch(storage.getUrl(key));
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toStartWith("text/plain");
-    expect(await res.text()).toBe("hello");
+    try {
+      await storage.upload(key, "hello", "text/plain");
+      const res = await fetch(storage.getUrl(key));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toStartWith("text/plain");
+      expect(await res.text()).toBe("hello");
+    } finally {
+      await storage.delete(key);
+    }
+  });
 
-    await storage.delete(key);
+  test("check échoue si le bucket n'existe pas", async () => {
+    const storage = createS3Storage({ ...env.s3, bucket: `missing-${crypto.randomUUID()}` });
+    await expect(storage.check()).rejects.toThrow();
   });
 });
