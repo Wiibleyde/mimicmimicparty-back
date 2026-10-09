@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createRoute, z } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
-import { app } from "./app";
+import { app } from "../http/app";
+import { createRouter } from "../http/router";
 import { errorHandler } from "./errors";
-import { createRouter } from "./router";
 
 const echoRoute = createRoute({
   method: "get",

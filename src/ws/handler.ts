@@ -1,7 +1,7 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { errorBody } from "../http/errors";
+import { errorBody } from "../lib/errors";
 import { parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
 function send(ws: WSContext, message: ServerMessage) {

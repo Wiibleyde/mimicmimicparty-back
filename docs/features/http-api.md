@@ -12,7 +12,7 @@ L'API HTTP est une application Hono (`OpenAPIHono` de `@hono/zod-openapi`) défi
 
 ## Déclarer une route
 
-Chaque route se déclare avec `createRoute` puis `router.openapi(route, handler)`, dans un fichier de `src/http/routes/` (par exemple `health.ts`) qui exporte un routeur créé avec `createRouter()`. `app.ts` le monte avec `app.route("/", routes)`. `createRouter()` (`src/http/router.ts`) applique le hook de validation commun : à chaque nouveau fichier de routes, on part de lui. Les schémas zod (importés via `z` depuis `@hono/zod-openapi`) valident la requête et alimentent le document OpenAPI : on ne l'écrit jamais à la main.
+Chaque route se déclare avec `createRoute` puis `router.openapi(route, handler)`, dans un fichier qui exporte un routeur créé avec `createRouter()`. Les routes d'une fonctionnalité (auth, users, sounds...) vont dans `src/modules/<feature>/routes.ts`, comme le prévoit l'[ADR 0001](../adr/0001-architecture-du-back.md). `src/http/routes/` est réservé aux routes techniques (`/health`). `app.ts` monte chaque routeur avec `app.route("/", routes)`. `createRouter()` (`src/http/router.ts`) applique le hook de validation commun : à chaque nouveau fichier de routes, on part de lui. Les schémas zod (importés via `z` depuis `@hono/zod-openapi`) valident la requête et alimentent le document OpenAPI : on ne l'écrit jamais à la main.
 
 ## Middlewares
 
@@ -21,7 +21,7 @@ Chaque route se déclare avec `createRoute` puis `router.openapi(route, handler)
 
 ## Erreurs
 
-Toutes les erreurs HTTP ont le même corps JSON (`src/http/errors.ts`) :
+Toutes les erreurs HTTP ont le même corps JSON (`src/lib/errors.ts`) :
 
 ```json
 { "error": { "code": "NOT_FOUND", "message": "Route introuvable" } }
@@ -46,4 +46,4 @@ Le document est servi sur `GET /openapi.json`. Le front génère ses types à pa
 
 ## Tests
 
-`app.request("/chemin")` appelle l'application sans ouvrir de port (voir `src/http/app.test.ts` et `src/http/errors.test.ts`).
+`app.request("/chemin")` appelle l'application sans ouvrir de port (voir `src/http/app.test.ts` et `src/lib/errors.test.ts`).
