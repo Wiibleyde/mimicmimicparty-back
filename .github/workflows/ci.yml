@@ -131,6 +131,12 @@ jobs:
           tags: mimic-back:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - run: cp .env.example .env
+      - run: docker compose up -d --wait postgres
+      - name: Appliquer les migrations avec l'image
+        run: docker run --rm --network host --env-file .env mimic-back:scan migrate
+      - run: docker compose down -v
+        if: always()
       # v0.36.0
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:

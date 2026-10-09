@@ -49,7 +49,19 @@ docker run --rm -v "$PWD":/src:ro aquasec/trivy fs --severity HIGH,CRITICAL --ig
 
 ## Image de production
 
-`Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production, démarrage avec `bun src/index.ts`). Les migrations ne sont pas appliquées au démarrage.
+`Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production). Son point d'entrée est `scripts/entrypoint.ts` :
+
+| Commande                          | Effet                                                              |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `start` (défaut)                  | Démarre le serveur                                                 |
+| `migrate`                         | `prisma migrate deploy`                                            |
+| `prisma <arguments>`              | Passe les arguments au CLI Prisma (`prisma migrate status`, ...)   |
+
+```bash
+docker run --rm --env-file .env ghcr.io/<organisation>/<dépôt>:<tag> migrate
+```
+
+`DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement. Le job `image` exécute `migrate` avec l'image construite contre un PostgreSQL vide.
 
 Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN` :
 
