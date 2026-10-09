@@ -5,7 +5,7 @@ API de MimicMimicParty (Bun + TypeScript).
 ## Prérequis
 
 - [Bun](https://bun.sh) ≥ 1.4
-- [Docker](https://www.docker.com) (pour PostgreSQL)
+- [Docker](https://www.docker.com) (pour PostgreSQL et Garage)
 
 ## Démarrage
 
@@ -13,11 +13,13 @@ API de MimicMimicParty (Bun + TypeScript).
 bun install
 cp .env.example .env
 docker compose up -d
+./scripts/garage-init.sh
 bun run db:migrate
 bun dev
 ```
 
-Le back vérifie la connexion à la base au démarrage et s'arrête si elle est injoignable.
+Le back vérifie la connexion à la base et au stockage (bucket et clé S3) au démarrage, et s'arrête
+si l'un des deux est injoignable.
 
 Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
@@ -34,11 +36,30 @@ est accessible avec [Prisma](https://www.prisma.io) via `DATABASE_URL`.
 
 - Schéma : `prisma/schema.prisma`, migrations dans `prisma/migrations`.
 - Le client est généré dans `src/generated/prisma` (non versionné) à chaque `bun install`.
-- Instance partagée : `prisma` exporté par `src/db.ts`.
+- Instance partagée : `prisma` exporté par `src/infra/prisma.ts`.
 
 Pour modifier le schéma : éditer `prisma/schema.prisma` puis `bun run db:migrate --name <nom>`.
 Guide complet : [`docs/features/prisma-migrations.md`](docs/features/prisma-migrations.md).
 Pour repartir d'une base vide : `docker compose down -v`.
+
+## Stockage des fichiers
+
+Les fichiers (sons) sont stockés dans [Garage](https://garagehq.deuxfleurs.fr), un stockage objet
+compatible S3 auto-hébergé, lancé via Docker (`docker-compose.yml`, config dans `garage.toml`, API S3
+sur http://localhost:3900). Le back y accède avec le client S3 natif de Bun, configuré par les
+variables `S3_*` du `.env`.
+
+- `./scripts/garage-init.sh` crée le layout du nœud, le bucket `S3_BUCKET` et importe la clé
+  `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`. Il attend que Garage réponde (30 s max) et peut être
+  relancé sans effet de bord.
+- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `getUrl` pour une URL signée de
+  lecture, `exists`, `delete`, `check` pour vérifier l'accès au bucket) et exporte l'instance `storage` branchée sur Garage. En test,
+  `createMemoryStorage()` fournit une implémentation en mémoire.
+- Les tests d'intégration S3 de `src/infra/storage.test.ts` ne tournent qu'avec `S3_INTEGRATION=1`
+  (`bun run test:s3`, Garage démarré et initialisé). `bun test` seul ne les lance pas, en local comme en CI.
+
+Pour repartir d'un stockage vide : `docker compose down -v` puis relancer le script d'init.
+Choix de Garage : [`docs/adr/0002-stockage-garage.md`](docs/adr/0002-stockage-garage.md).
 
 ## WebSocket
 
@@ -64,6 +85,7 @@ connexions inactives depuis plus de 60 s.
 | `bun dev`           | Lance le serveur avec rechargement à chaud    |
 | `bun start`         | Lance le serveur                              |
 | `bun test`          | Lance les tests                               |
+| `bun run test:s3`   | Lance les tests, y compris l'intégration S3   |
 | `bun run typecheck` | Vérification des types (`tsc --noEmit`)       |
 | `bun run lint`      | Lint avec Biome                               |
 | `bun run format`    | Formate le code avec Biome                    |
