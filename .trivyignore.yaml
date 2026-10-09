@@ -1,0 +1,7 @@
+vulnerabilities:
+  - id: CVE-2026-40345
+    statement: deepmerge-ts vient du CLI prisma, absent du code applicatif
+    expired_at: 2027-01-09
+  - id: GHSA-3f6p-5ww8-9rcr
+    statement: mysql2 vient du CLI prisma, le back utilise uniquement PostgreSQL
+    expired_at: 2027-01-09

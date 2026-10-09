@@ -119,7 +119,7 @@ Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.js
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `main`. Jobs : `bun-version`, `ci` (`biome ci`, `typecheck`, `bun test`, génération OpenAPI), `migrations`, `s3` et `docker`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
+GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `main`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy` et `image` (publication sur GHCR). Détails : [`docs/features/ci.md`](docs/features/ci.md).
 
 ## Documentation
 

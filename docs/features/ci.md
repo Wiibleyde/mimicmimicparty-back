@@ -1,22 +1,29 @@
 # CI
 
-Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request et sur `main`. Un nouveau push annule le run en cours de la même branche.
+Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request, sur `main` et sur les tags `v*`. Un nouveau push annule le run en cours de la même branche.
 
 ## Jobs
 
 | Job           | Vérifie                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------- |
-| `bun-version` | `Dockerfile.dev` utilise la même version de Bun que `.bun-version`                          |
-| `ci`          | `biome ci`, `typecheck`, `bun test`, génération et publication de `openapi.json`            |
+| `bun-version` | `Dockerfile` et `Dockerfile.dev` utilisent la même version de Bun que `.bun-version`|
+| `lint`        | `biome ci`                                                                                  |
+| `typecheck`   | `tsc --noEmit`                                                                              |
+| `test`        | `bun test`                                                                                  |
+| `openapi`     | Génération et publication de `openapi.json` en artefact                                     |
 | `migrations`  | Les migrations s'appliquent sur une base vide et le schéma Prisma n'a pas de migration manquante |
 | `s3`          | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                   |
 | `docker`      | La stack `docker compose` démarre et `/health` répond                                       |
+| `trivy`       | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations         |
+| `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (hors pull request)   |
+
+Les jobs `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy` et `docker` tournent en parallèle. `image` attend `lint`, `typecheck`, `test` et `trivy`.
 
 ## Version de Bun
 
-`.bun-version` est la source unique : les jobs `ci`, `migrations` et `s3` installent cette version. `Dockerfile.dev` fixe la version de l'image (`oven/bun:X.Y.Z`) et le job `bun-version` échoue si elle diffère de `.bun-version`.
+`.bun-version` est la source unique : l'action `.github/actions/setup` installe cette version. `Dockerfile` et `Dockerfile.dev` fixent la version de l'image (`oven/bun:X.Y.Z`, avec ou sans suffixe de variante) et le job `bun-version` échoue si l'une diffère de `.bun-version`.
 
-Pour monter de version, modifier `.bun-version` et `Dockerfile.dev` dans le même commit. `scripts/check-bun-version.sh` fait la même vérification en local.
+Pour monter de version, modifier `.bun-version`, `Dockerfile` et `Dockerfile.dev` dans le même commit. `scripts/check-bun-version.sh` fait la même vérification en local.
 
 ## Migrations
 
@@ -25,3 +32,31 @@ Pour monter de version, modifier `.bun-version` et `Dockerfile.dev` dans le mêm
 ## S3
 
 Le job démarre Garage, exécute `scripts/garage-init.sh` puis `bun run test:s3`. Les clés viennent de `.env.example` (valeurs de dev uniquement).
+
+## Cache
+
+L'action `.github/actions/setup` (Bun, cache des paquets, `bun install --frozen-lockfile`) est partagée par les jobs. Le cache `~/.bun/install/cache` est clé sur le hash de `bun.lock`. Le build Docker utilise le cache GitHub Actions (`type=gha`).
+
+## Trivy
+
+Le scan échoue sur les vulnérabilités `HIGH` et `CRITICAL` qui ont un correctif. `Dockerfile.dev` est exclu du scan du dépôt (il tourne en root, uniquement en local). Les exceptions sont déclarées dans `.trivyignore.yaml`, avec une justification et une date d'expiration : à réévaluer à l'échéance, ou dès qu'une montée de version de Prisma corrige le paquet.
+
+Le scan peut se lancer en local :
+
+```bash
+docker run --rm -v "$PWD":/src:ro aquasec/trivy fs --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs node_modules,src/generated --skip-files Dockerfile.dev --ignorefile /src/.trivyignore.yaml /src
+```
+
+## Image de production
+
+`Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production, démarrage avec `bun src/index.ts`). Les migrations ne sont pas appliquées au démarrage.
+
+Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN` :
+
+| Événement           | Tags                                      |
+| ------------------- | ----------------------------------------- |
+| push sur `main`     | `edge`, `sha-<commit>`                    |
+| tag `vX.Y.Z`        | `X.Y.Z`, `X.Y`, `latest`, `sha-<commit>`  |
+| pull request        | build et scan uniquement, pas de publication |
+
+Pour publier une version : `git tag v1.2.3 && git push origin v1.2.3`.
