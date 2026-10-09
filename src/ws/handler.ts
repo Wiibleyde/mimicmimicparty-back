@@ -1,7 +1,7 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { roomManager } from "../game/runtime/room-manager";
+import { type Room, roomManager } from "../game/runtime/room-manager";
 import { errorBody } from "../lib/errors";
 import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
@@ -28,6 +28,19 @@ export const wsRoutes = new Hono().get(
     const clientId = crypto.randomUUID();
     let roomCode: string | undefined;
 
+    function enterRoom(ws: WSContext, room: Room) {
+      roomCode = room.code;
+      send(ws, {
+        type: "room_joined",
+        payload: {
+          code: room.code,
+          playerId: clientId,
+          hostId: room.hostId,
+          players: room.players,
+        },
+      });
+    }
+
     return {
       onOpen(_event, ws) {
         send(ws, { type: "welcome", payload: { clientId } });
@@ -50,6 +63,14 @@ export const wsRoutes = new Hono().get(
           case "echo":
             send(ws, { type: "echo", payload: { text: message.payload.text } });
             break;
+          case "create_room": {
+            if (roomCode) {
+              sendError(ws, "ALREADY_IN_ROOM");
+              break;
+            }
+            enterRoom(ws, roomManager.create({ id: clientId, nickname: message.payload.nickname }));
+            break;
+          }
           case "join_room": {
             if (roomCode) {
               sendError(ws, "ALREADY_IN_ROOM");
@@ -61,11 +82,7 @@ export const wsRoutes = new Hono().get(
               sendError(ws, joined.code);
               break;
             }
-            roomCode = joined.room.code;
-            send(ws, {
-              type: "room_joined",
-              payload: { code: roomCode, playerId: clientId, players: joined.room.players },
-            });
+            enterRoom(ws, joined.room);
             break;
           }
         }

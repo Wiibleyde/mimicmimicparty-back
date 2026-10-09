@@ -32,6 +32,20 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("accepte un create_room en retirant les espaces", () => {
+    expect(parseClientMessage('{"type":"create_room","payload":{"nickname":" Alice "}}')).toEqual({
+      ok: true,
+      message: { type: "create_room", payload: { nickname: "Alice" } },
+    });
+  });
+
+  test("rejette un create_room sans pseudo", () => {
+    expect(parseClientMessage('{"type":"create_room","payload":{}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("rejette un join_room avec un pseudo vide ou trop long", () => {
     for (const nickname of ["  ", "a".repeat(21)]) {
       expect(
@@ -105,20 +119,47 @@ describe("serveur WebSocket", () => {
   });
 
   test("renvoie ROOM_NOT_FOUND pour un code inconnu", async () => {
-    ws.send(JSON.stringify({ type: "join_room", payload: { code: "ZZZZ", nickname: "Alice" } }));
+    ws.send(JSON.stringify({ type: "join_room", payload: { code: "00000", nickname: "Alice" } }));
     expect(await next()).toMatchObject({ type: "error", payload: { code: "ROOM_NOT_FOUND" } });
   });
 
   test("rejoint une salle existante, une seule fois", async () => {
-    roomManager.create("WSJN");
-    ws.send(JSON.stringify({ type: "join_room", payload: { code: "wsjn", nickname: "Alice" } }));
+    const { code } = roomManager.create({ id: "host", nickname: "Hote" });
+    ws.send(JSON.stringify({ type: "join_room", payload: { code, nickname: "Alice" } }));
     expect(await next()).toMatchObject({
       type: "room_joined",
-      payload: { code: "WSJN", players: [{ nickname: "Alice" }] },
+      payload: { code, hostId: "host", players: [{ nickname: "Hote" }, { nickname: "Alice" }] },
     });
 
-    ws.send(JSON.stringify({ type: "join_room", payload: { code: "WSJN", nickname: "Bob" } }));
+    ws.send(JSON.stringify({ type: "join_room", payload: { code, nickname: "Bob" } }));
     expect(await next()).toMatchObject({ type: "error", payload: { code: "ALREADY_IN_ROOM" } });
+    ws.send(JSON.stringify({ type: "create_room", payload: { nickname: "Bob" } }));
+    expect(await next()).toMatchObject({ type: "error", payload: { code: "ALREADY_IN_ROOM" } });
+  });
+
+  test("crée une salle avec un code à 5 chiffres, le créateur est l'hôte", async () => {
+    const host = new WebSocket(`ws://localhost:${server.port}/ws`);
+    const messages: ServerMessage[] = [];
+    const received = new Promise<void>((resolve) => {
+      host.onmessage = (event) => {
+        messages.push(JSON.parse(event.data));
+        if (messages.length === 2) resolve();
+      };
+    });
+    await new Promise((resolve) => host.addEventListener("open", resolve, { once: true }));
+    host.send(JSON.stringify({ type: "create_room", payload: { nickname: "Alice" } }));
+    await received;
+    host.close();
+
+    const [welcome, created] = messages;
+    if (welcome?.type !== "welcome" || created?.type !== "room_joined") throw new Error();
+    const { clientId } = welcome.payload;
+    expect(created.payload.code).toMatch(/^\d{5}$/);
+    expect(created.payload).toMatchObject({
+      playerId: clientId,
+      hostId: clientId,
+      players: [{ id: clientId, nickname: "Alice" }],
+    });
   });
 
   test("refuse une requête HTTP classique sur /ws", async () => {

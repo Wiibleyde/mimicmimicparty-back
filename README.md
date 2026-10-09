@@ -89,8 +89,9 @@ Endpoint : `ws://localhost:3000/ws`. Les messages sont des objets JSON `{ type, 
 | serveur → client  | `pong`    | `{ ts: number }`              | Réponse au `ping` (même `ts`)            |
 | client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
 | serveur → client  | `echo`    | `{ text: string }`            | Renvoie le texte reçu                    |
+| client → serveur  | `create_room` | `{ nickname: string }` | Créer une salle, code à 5 chiffres (voir `docs/features/rooms.md`) |
 | client → serveur  | `join_room` | `{ code: string, nickname: string }` | Rejoindre une salle (voir `docs/features/rooms.md`) |
-| serveur → client  | `room_joined` | `{ code, playerId, players: { id, nickname }[] }` | Salle rejointe |
+| serveur → client  | `room_joined` | `{ code, playerId, hostId, players: { id, nickname }[] }` | Salle créée ou rejointe |
 | serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refus (`ROOM_NOT_FOUND`, ...) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
