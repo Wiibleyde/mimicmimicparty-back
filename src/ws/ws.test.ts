@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createServer } from "../server";
+import { app } from "../http/app";
+import { websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
 describe("parseClientMessage", () => {
@@ -30,7 +31,7 @@ describe("parseClientMessage", () => {
 });
 
 describe("serveur WebSocket", () => {
-  let server: ReturnType<typeof createServer>;
+  let server: ReturnType<typeof Bun.serve>;
   let ws: WebSocket;
   const inbox: ServerMessage[] = [];
   const waiters: ((message: ServerMessage) => void)[] = [];
@@ -42,7 +43,7 @@ describe("serveur WebSocket", () => {
   }
 
   beforeAll(async () => {
-    server = createServer(0);
+    server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ws = new WebSocket(`ws://localhost:${server.port}/ws`);
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data) as ServerMessage;
@@ -68,6 +69,11 @@ describe("serveur WebSocket", () => {
     expect(await next()).toEqual({ type: "pong", payload: { ts: 123 } });
   });
 
+  test("accepte un message binaire", async () => {
+    ws.send(new TextEncoder().encode(JSON.stringify({ type: "ping", payload: { ts: 7 } })));
+    expect(await next()).toEqual({ type: "pong", payload: { ts: 7 } });
+  });
+
   test("renvoie un echo", async () => {
     ws.send(JSON.stringify({ type: "echo", payload: { text: "salut" } }));
     expect(await next()).toEqual({ type: "echo", payload: { text: "salut" } });
@@ -81,5 +87,6 @@ describe("serveur WebSocket", () => {
   test("refuse une requête HTTP classique sur /ws", async () => {
     const res = await fetch(`http://localhost:${server.port}/ws`);
     expect(res.status).toBe(426);
+    expect(await res.json()).toMatchObject({ error: { code: "UPGRADE_REQUIRED" } });
   });
 });
