@@ -3,15 +3,15 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: mimic
-      POSTGRES_PASSWORD: mimic
-      POSTGRES_DB: mimicmimicparty
+      POSTGRES_USER: ${POSTGRES_USER:-mimic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mimic}
+      POSTGRES_DB: ${POSTGRES_DB:-mimicmimicparty}
     ports:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mimic -d mimicmimicparty"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -27,6 +27,45 @@ services:
       - ./garage.toml:/etc/garage.toml:ro
       - garage-meta:/var/lib/garage/meta
       - garage-data:/var/lib/garage/data
+
+  back:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3000
+      FRONT_ORIGIN: http://localhost:${FRONT_PORT:-5173}
+      S3_ENDPOINT: http://garage:3900
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:-mimic}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/src/generated
+    depends_on:
+      postgres:
+        condition: service_healthy
+      garage:
+        condition: service_started
+
+  front:
+    profiles: ["front"] # Permet d'utiliser le compose sans le front pour le moment
+    build:
+      context: ../mimicmimicparty-front
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    environment:
+      VITE_WS_URL: ws://localhost:${PORT:-3000}/ws
+    ports:
+      - "${FRONT_PORT:-5173}:5173"
+    volumes:
+      - ../mimicmimicparty-front:/app
+      - /app/node_modules
+    depends_on:
+      - back
 
 volumes:
   postgres-data:

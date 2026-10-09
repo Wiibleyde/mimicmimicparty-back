@@ -5,14 +5,30 @@ API de MimicMimicParty (Bun + TypeScript).
 ## Prérequis
 
 - [Bun](https://bun.sh) ≥ 1.4
-- [Docker](https://www.docker.com) (pour PostgreSQL et Garage)
+- [Docker](https://www.docker.com) (PostgreSQL, Garage et stack de dev)
 
 ## Démarrage
+
+Avec Docker (PostgreSQL, Garage et back, rechargement à chaud) :
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+./scripts/garage-init.sh
+docker compose down
+```
+
+`garage-init.sh` n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket
+n'existe pas, le back s'arrête au démarrage puis redémarre tout seul une fois Garage initialisé.
+
+Le front s'ajoute avec `--profile front` (voir [`docs/features/docker-dev.md`](docs/features/docker-dev.md)).
+
+Sans Docker pour le back :
 
 ```bash
 bun install
 cp .env.example .env
-docker compose up -d
+docker compose up -d postgres garage
 ./scripts/garage-init.sh
 bun run db:migrate
 bun dev
