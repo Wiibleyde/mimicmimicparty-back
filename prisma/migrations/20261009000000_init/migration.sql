@@ -1,0 +1,1 @@
+-- Migration initiale vide : les modèles arrivent avec leurs tickets respectifs.

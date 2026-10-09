@@ -5,6 +5,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 ## Architecture
 
 - `src/index.ts`, `src/server.ts` : démarrage et routes HTTP.
+- `src/db.ts` : client Prisma partagé. Schéma et migrations dans `prisma/`, client généré dans `src/generated/prisma` (ne pas éditer).
 - `src/ws/handler.ts` : gestion des connexions WebSocket.
 - `src/ws/protocol.ts` : types et validation des messages. **Doit rester synchronisé** avec `src/lib/ws/protocol.ts` du repo front : toute modification du protocole se fait dans les deux repos, et le tableau du `README.md` est mis à jour.
 - Tests avec `bun test` (fichiers `*.test.ts` à côté du code testé).
