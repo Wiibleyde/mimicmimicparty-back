@@ -4,7 +4,7 @@ L'API HTTP est une application Hono (`OpenAPIHono` de `@hono/zod-openapi`) défi
 
 ## Branchement sur Bun.serve
 
-`src/server.ts` passe `app.fetch` et le `websocket` de `@hono/bun` à `Bun.serve`. Toutes les requêtes passent par Hono, `/ws` comprise : Bun fournit l'objet `server` en second argument de `fetch`, dont `upgradeWebSocket` a besoin.
+`src/index.ts` passe `app.fetch` et le `websocket` de `@hono/bun` à `Bun.serve`. Toutes les requêtes passent par Hono, `/ws` comprise : Bun fournit l'objet `server` en second argument de `fetch`, dont `upgradeWebSocket` a besoin.
 
 ## WebSocket
 
@@ -39,6 +39,8 @@ Toutes les erreurs HTTP ont le même corps JSON (`src/lib/errors.ts`) :
 ## Document OpenAPI
 
 Le document est servi sur `GET /openapi.json`. Le front génère ses types à partir de ce fichier (voir [ADR 0001](../adr/0001-architecture-du-back.md)).
+
+`bun run gen:openapi` écrit le document dans `openapi.json` (ignoré par git) sans démarrer le serveur ni la base. La CI le publie en artefact `openapi` à chaque exécution.
 
 ## Swagger UI
 

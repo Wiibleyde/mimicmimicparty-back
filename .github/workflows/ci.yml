@@ -15,3 +15,8 @@ jobs:
       - run: bunx biome ci .
       - run: bun run typecheck
       - run: bun test
+      - run: bun run gen:openapi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi
+          path: openapi.json
