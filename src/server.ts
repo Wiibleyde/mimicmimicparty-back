@@ -1,10 +1,10 @@
+import { app } from "./http/app";
 import { websocketHandler } from "./ws/handler";
 
 export function createServer(port: number) {
   return Bun.serve({
     port,
     routes: {
-      "/health": () => Response.json({ status: "ok" }),
       "/ws": (req, server) => {
         const upgraded = server.upgrade(req, { data: { clientId: crypto.randomUUID() } });
         if (upgraded) return undefined;
@@ -12,8 +12,6 @@ export function createServer(port: number) {
       },
     },
     websocket: websocketHandler,
-    fetch() {
-      return new Response("Not Found", { status: 404 });
-    },
+    fetch: app.fetch,
   });
 }

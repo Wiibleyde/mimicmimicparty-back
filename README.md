@@ -22,6 +22,11 @@ Le back vérifie la connexion à la base au démarrage et s'arrête si elle est 
 Le serveur écoute sur http://localhost:3000 (configurable via `PORT`).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
 
+## API HTTP
+
+Routes déclarées avec Hono et `@hono/zod-openapi` (`src/http/app.ts`). Le document OpenAPI est
+servi sur http://localhost:3000/openapi.json. Détails : [`docs/features/http-api.md`](docs/features/http-api.md).
+
 ## Base de données
 
 PostgreSQL tourne via Docker (`docker-compose.yml`, données dans le volume `postgres-data`) et
