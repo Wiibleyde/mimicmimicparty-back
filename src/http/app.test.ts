@@ -16,6 +16,13 @@ describe("app HTTP", () => {
     expect(doc.paths["/health"]?.get).toBeDefined();
   });
 
+  test("sert Swagger UI sur /docs", async () => {
+    const res = await app.request("/docs");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(await res.text()).toContain("/openapi.json");
+  });
+
   test("renvoie 404 sur une route inconnue", async () => {
     const res = await app.request("/nope");
     expect(res.status).toBe(404);

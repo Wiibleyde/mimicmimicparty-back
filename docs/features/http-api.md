@@ -14,6 +14,10 @@ Chaque route se déclare avec `createRoute` puis `app.openapi(route, handler)`. 
 
 Le document est servi sur `GET /openapi.json`. Le front génère ses types à partir de ce fichier (voir [ADR 0001](../adr/0001-architecture-du-back.md)).
 
+## Swagger UI
+
+`@hono/swagger-ui` sert l'interface sur `GET /docs`, branchée sur `/openapi.json`. Elle permet de lire et d'appeler l'API depuis le navigateur.
+
 ## Tests
 
 `app.request("/chemin")` appelle l'application sans ouvrir de port (voir `src/http/app.test.ts`).

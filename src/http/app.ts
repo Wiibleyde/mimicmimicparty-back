@@ -1,3 +1,4 @@
+import { swaggerUI } from "@hono/swagger-ui";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 
 const healthRoute = createRoute({
@@ -21,3 +22,5 @@ app.doc("/openapi.json", {
   openapi: "3.0.0",
   info: { title: "MimicMimicParty API", version: "1.0.0" },
 });
+
+app.get("/docs", swaggerUI({ url: "/openapi.json" }));
