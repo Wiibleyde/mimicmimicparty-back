@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
 import { websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
@@ -20,6 +21,25 @@ describe("parseClientMessage", () => {
       ok: false,
       code: "INVALID_MESSAGE",
     });
+  });
+
+  test("accepte un join_room en retirant les espaces", () => {
+    expect(
+      parseClientMessage('{"type":"join_room","payload":{"code":" abcd ","nickname":" Alice "}}'),
+    ).toEqual({
+      ok: true,
+      message: { type: "join_room", payload: { code: "abcd", nickname: "Alice" } },
+    });
+  });
+
+  test("rejette un join_room avec un pseudo vide ou trop long", () => {
+    for (const nickname of ["  ", "a".repeat(21)]) {
+      expect(
+        parseClientMessage(
+          JSON.stringify({ type: "join_room", payload: { code: "ABCD", nickname } }),
+        ),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
   });
 
   test("rejette un payload invalide", () => {
@@ -82,6 +102,23 @@ describe("serveur WebSocket", () => {
   test("renvoie une erreur sur message invalide", async () => {
     ws.send("oops");
     expect(await next()).toMatchObject({ type: "error", payload: { code: "INVALID_JSON" } });
+  });
+
+  test("renvoie ROOM_NOT_FOUND pour un code inconnu", async () => {
+    ws.send(JSON.stringify({ type: "join_room", payload: { code: "ZZZZ", nickname: "Alice" } }));
+    expect(await next()).toMatchObject({ type: "error", payload: { code: "ROOM_NOT_FOUND" } });
+  });
+
+  test("rejoint une salle existante, une seule fois", async () => {
+    roomManager.create("WSJN");
+    ws.send(JSON.stringify({ type: "join_room", payload: { code: "wsjn", nickname: "Alice" } }));
+    expect(await next()).toMatchObject({
+      type: "room_joined",
+      payload: { code: "WSJN", players: [{ nickname: "Alice" }] },
+    });
+
+    ws.send(JSON.stringify({ type: "join_room", payload: { code: "WSJN", nickname: "Bob" } }));
+    expect(await next()).toMatchObject({ type: "error", payload: { code: "ALREADY_IN_ROOM" } });
   });
 
   test("refuse une requête HTTP classique sur /ws", async () => {
