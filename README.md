@@ -50,3 +50,7 @@ connexions inactives depuis plus de 60 s.
 ## Lint & format
 
 Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.json`).
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) exécute `biome ci`, `typecheck` et `bun test` sur chaque pull request et sur `main`.
