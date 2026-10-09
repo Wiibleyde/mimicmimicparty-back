@@ -10,7 +10,7 @@ L'ADR 0001 faisait passer la création et l'entrée dans une salle par le WebSoc
 
 ## Décision
 
-- Créer une salle : `POST /rooms`. Rejoindre une salle : `POST /rooms/{code}/players`. Routes déclarées dans `src/modules/rooms/routes.ts` avec `@hono/zod-openapi`, donc présentes dans `/openapi.json`.
+- Créer une salle : `POST /rooms/create`. Rejoindre une salle : `POST /rooms/{code}/join`. Routes déclarées dans `src/modules/rooms/routes.ts` avec `@hono/zod-openapi`, donc présentes dans `/openapi.json`.
 - Les deux réponses contiennent un `token` à usage unique. Le client ouvre ensuite `/ws?token=<token>` : le serveur l'échange contre la session (salle + joueur) au moment de l'upgrade.
 - Le WebSocket ne sert plus qu'aux échanges interactifs de la partie. Il refuse toute connexion sans token valide (401 `INVALID_TOKEN`).
 - Une place réservée en HTTP mais jamais suivie d'une connexion WebSocket est libérée au bout de 30 s.

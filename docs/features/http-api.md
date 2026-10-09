@@ -8,7 +8,7 @@ L'API HTTP est une application Hono (`OpenAPIHono` de `@hono/zod-openapi`) défi
 
 ## WebSocket
 
-`/ws` est déclarée dans `src/ws/handler.ts` avec `upgradeWebSocket` de `@hono/bun`, puis montée dans `app.ts`. Un middleware échange le `token` de la query (obtenu via `POST /rooms` ou `POST /rooms/{code}/players`, voir [`rooms.md`](rooms.md)) contre la session du joueur, sinon 401 `INVALID_TOKEN`. Une requête HTTP sans upgrade reçoit un 426 avec le corps d'erreur JSON (`UPGRADE_REQUIRED`). `idleTimeout` et `sendPings` sont ajoutés à l'objet `websocket` dans `websocketHandler`. Le protocole des messages est décrit dans le README.
+`/ws` est déclarée dans `src/ws/handler.ts` avec `upgradeWebSocket` de `@hono/bun`, puis montée dans `app.ts`. Un middleware échange le `token` de la query (obtenu via `POST /rooms/create` ou `POST /rooms/{code}/join`, voir [`rooms.md`](rooms.md)) contre la session du joueur, sinon 401 `INVALID_TOKEN`. Une requête HTTP sans upgrade reçoit un 426 avec le corps d'erreur JSON (`UPGRADE_REQUIRED`). `idleTimeout` et `sendPings` sont ajoutés à l'objet `websocket` dans `websocketHandler`. Le protocole des messages est décrit dans le README.
 
 ## Déclarer une route
 

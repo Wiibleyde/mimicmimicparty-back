@@ -32,7 +32,7 @@ const errorContent = { "application/json": { schema: errorResponseSchema } };
 
 const createRoomRoute = createRoute({
   method: "post",
-  path: "/rooms",
+  path: "/rooms/create",
   request: { body: nicknameBody },
   responses: {
     201: {
@@ -45,7 +45,7 @@ const createRoomRoute = createRoute({
 
 const joinRoomRoute = createRoute({
   method: "post",
-  path: "/rooms/{code}/players",
+  path: "/rooms/{code}/join",
   request: {
     params: z.object({
       code: z

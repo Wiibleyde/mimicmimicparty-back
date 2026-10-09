@@ -80,7 +80,7 @@ Choix de Garage : [`docs/adr/0002-stockage-garage.md`](docs/adr/0002-stockage-ga
 ## WebSocket
 
 Endpoint : `ws://localhost:3000/ws?token=<token>`, avec le token obtenu en créant ou en rejoignant
-une salle en HTTP (`POST /rooms`, `POST /rooms/{code}/players`, voir `docs/features/rooms.md`).
+une salle en HTTP (`POST /rooms/create`, `POST /rooms/{code}/join`, voir `docs/features/rooms.md`).
 Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`).
 
 | Sens              | `type`    | `payload`                     | Description                              |

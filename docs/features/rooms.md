@@ -6,14 +6,14 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 ## Flux
 
-1. Le client appelle `POST /rooms` (créer) ou `POST /rooms/{code}/players` (rejoindre) avec son pseudo, sans compte.
+1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec son pseudo, sans compte.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
 3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP.
 
 ## Créer une salle (SCRUM-33)
 
 ```http
-POST /rooms
+POST /rooms/create
 { "nickname": "Alice" }
 ```
 
@@ -22,7 +22,7 @@ Le serveur génère un code unique à 5 chiffres (`10000` à `99999`, jamais de 
 ## Rejoindre une salle (SCRUM-34)
 
 ```http
-POST /rooms/12345/players
+POST /rooms/12345/join
 { "nickname": "Bob" }
 ```
 
