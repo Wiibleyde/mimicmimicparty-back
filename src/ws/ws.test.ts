@@ -68,6 +68,11 @@ describe("serveur WebSocket", () => {
     expect(await next()).toEqual({ type: "pong", payload: { ts: 123 } });
   });
 
+  test("accepte un message binaire", async () => {
+    ws.send(new TextEncoder().encode(JSON.stringify({ type: "ping", payload: { ts: 7 } })));
+    expect(await next()).toEqual({ type: "pong", payload: { ts: 7 } });
+  });
+
   test("renvoie un echo", async () => {
     ws.send(JSON.stringify({ type: "echo", payload: { text: "salut" } }));
     expect(await next()).toEqual({ type: "echo", payload: { text: "salut" } });
@@ -81,5 +86,6 @@ describe("serveur WebSocket", () => {
   test("refuse une requête HTTP classique sur /ws", async () => {
     const res = await fetch(`http://localhost:${server.port}/ws`);
     expect(res.status).toBe(426);
+    expect(await res.json()).toMatchObject({ error: { code: "UPGRADE_REQUIRED" } });
   });
 });

@@ -1,6 +1,7 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
+import { wsRoutes } from "../ws/handler";
 import { errorHandler, notFoundHandler } from "./errors";
 import { createRouter } from "./router";
 import { healthRoutes } from "./routes/health";
@@ -13,6 +14,7 @@ app.use(logger());
 app.use(cors({ origin: frontOrigin }));
 
 app.route("/", healthRoutes);
+app.route("/", wsRoutes);
 
 app.doc("/openapi.json", {
   openapi: "3.0.0",

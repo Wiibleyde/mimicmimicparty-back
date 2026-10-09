@@ -6,7 +6,7 @@ export const errorResponseSchema = z
   .object({ error: z.object({ code: z.string(), message: z.string() }) })
   .openapi("ErrorResponse");
 
-function errorBody(code: string, message: string) {
+export function errorBody(code: string, message: string) {
   return { error: { code, message } };
 }
 
