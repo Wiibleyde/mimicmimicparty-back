@@ -1,5 +1,5 @@
-import { prisma } from "./db";
 import { app } from "./http/app";
+import { prisma } from "./infra/prisma";
 import { env } from "./lib/env";
 import { websocketHandler } from "./ws/handler";
 
