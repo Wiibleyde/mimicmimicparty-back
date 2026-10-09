@@ -32,6 +32,7 @@ est accessible avec [Prisma](https://www.prisma.io) via `DATABASE_URL`.
 - Instance partagée : `prisma` exporté par `src/db.ts`.
 
 Pour modifier le schéma : éditer `prisma/schema.prisma` puis `bun run db:migrate --name <nom>`.
+Guide complet : [`docs/features/prisma-migrations.md`](docs/features/prisma-migrations.md).
 Pour repartir d'une base vide : `docker compose down -v`.
 
 ## WebSocket
