@@ -1,5 +1,5 @@
+import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
-import { upgradeWebSocket, websocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { errorBody } from "../http/errors";
 import { parseClientMessage, type ServerMessage, serialize } from "./protocol";

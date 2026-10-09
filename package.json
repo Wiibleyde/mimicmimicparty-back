@@ -25,6 +25,7 @@
     "db:studio": "bun --env-file=.env prisma studio"
   },
   "dependencies": {
+    "@hono/bun": "^1.0.1",
     "@hono/swagger-ui": "^0.6.1",
     "@hono/zod-openapi": "^1.6.3",
     "@prisma/adapter-pg": "7.10.0",

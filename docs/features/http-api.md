@@ -4,11 +4,11 @@ L'API HTTP est une application Hono (`OpenAPIHono` de `@hono/zod-openapi`) défi
 
 ## Branchement sur Bun.serve
 
-`src/server.ts` passe `app.fetch` et le `websocket` de `hono/bun` à `Bun.serve`. Toutes les requêtes passent par Hono, `/ws` comprise : Bun fournit l'objet `server` en second argument de `fetch`, dont `upgradeWebSocket` a besoin.
+`src/server.ts` passe `app.fetch` et le `websocket` de `@hono/bun` à `Bun.serve`. Toutes les requêtes passent par Hono, `/ws` comprise : Bun fournit l'objet `server` en second argument de `fetch`, dont `upgradeWebSocket` a besoin.
 
 ## WebSocket
 
-`/ws` est déclarée dans `src/ws/handler.ts` avec `upgradeWebSocket` de `hono/bun`, puis montée dans `app.ts`. Chaque connexion reçoit son `clientId` dans la fonction passée à `upgradeWebSocket`. Une requête HTTP sans upgrade reçoit un 426 avec le corps d'erreur JSON (`UPGRADE_REQUIRED`). `idleTimeout` et `sendPings` sont ajoutés à l'objet `websocket` dans `websocketHandler`. Le protocole des messages est décrit dans le README.
+`/ws` est déclarée dans `src/ws/handler.ts` avec `upgradeWebSocket` de `@hono/bun`, puis montée dans `app.ts`. Chaque connexion reçoit son `clientId` dans la fonction passée à `upgradeWebSocket`. Une requête HTTP sans upgrade reçoit un 426 avec le corps d'erreur JSON (`UPGRADE_REQUIRED`). `idleTimeout` et `sendPings` sont ajoutés à l'objet `websocket` dans `websocketHandler`. Le protocole des messages est décrit dans le README.
 
 ## Déclarer une route
 
