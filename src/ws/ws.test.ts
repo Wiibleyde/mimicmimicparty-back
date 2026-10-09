@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createServer } from "../server";
+import { app } from "../http/app";
+import { websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
 describe("parseClientMessage", () => {
@@ -30,7 +31,7 @@ describe("parseClientMessage", () => {
 });
 
 describe("serveur WebSocket", () => {
-  let server: ReturnType<typeof createServer>;
+  let server: ReturnType<typeof Bun.serve>;
   let ws: WebSocket;
   const inbox: ServerMessage[] = [];
   const waiters: ((message: ServerMessage) => void)[] = [];
@@ -42,7 +43,7 @@ describe("serveur WebSocket", () => {
   }
 
   beforeAll(async () => {
-    server = createServer(0);
+    server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ws = new WebSocket(`ws://localhost:${server.port}/ws`);
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data) as ServerMessage;
