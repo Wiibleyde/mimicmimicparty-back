@@ -8,7 +8,7 @@ L'API HTTP est une application Hono (`OpenAPIHono` de `@hono/zod-openapi`) défi
 
 ## WebSocket
 
-`/ws` est déclarée dans `src/ws/handler.ts` avec `upgradeWebSocket` de `@hono/bun`, puis montée dans `app.ts`. Chaque connexion reçoit son `clientId` dans la fonction passée à `upgradeWebSocket`. Une requête HTTP sans upgrade reçoit un 426 avec le corps d'erreur JSON (`UPGRADE_REQUIRED`). `idleTimeout` et `sendPings` sont ajoutés à l'objet `websocket` dans `websocketHandler`. Le protocole des messages est décrit dans le README.
+`/ws` est déclarée dans `src/ws/handler.ts` avec `upgradeWebSocket` de `@hono/bun`, puis montée dans `app.ts`. Un middleware échange le `token` de la query (obtenu via `POST /rooms` ou `POST /rooms/{code}/players`, voir [`rooms.md`](rooms.md)) contre la session du joueur, sinon 401 `INVALID_TOKEN`. Une requête HTTP sans upgrade reçoit un 426 avec le corps d'erreur JSON (`UPGRADE_REQUIRED`). `idleTimeout` et `sendPings` sont ajoutés à l'objet `websocket` dans `websocketHandler`. Le protocole des messages est décrit dans le README.
 
 ## Déclarer une route
 
@@ -29,6 +29,7 @@ Toutes les erreurs HTTP ont le même corps JSON (`src/lib/errors.ts`) :
 
 | Cas | Statut | `code` |
 |---|---|---|
+| `/ws` sans token valide | 401 | `INVALID_TOKEN` |
 | Route inconnue | 404 | `NOT_FOUND` |
 | Requête qui ne passe pas la validation zod | 400 | `INVALID_REQUEST` |
 | `HTTPException` levée par un handler | son statut | `HTTP_ERROR` |

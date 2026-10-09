@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { env } from "../lib/env";
 import { errorHandler, notFoundHandler } from "../lib/errors";
+import { roomRoutes } from "../modules/rooms/routes";
 import { wsRoutes } from "../ws/handler";
 import { createRouter } from "./router";
 import { healthRoutes } from "./routes/health";
@@ -13,6 +14,7 @@ app.use(logger());
 app.use(cors({ origin: env.frontOrigin }));
 
 app.route("/", healthRoutes);
+app.route("/", roomRoutes);
 app.route("/", wsRoutes);
 
 app.doc("/openapi.json", {
