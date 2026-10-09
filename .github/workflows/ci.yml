@@ -5,12 +5,29 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
+  bun-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-bun-version.sh
+
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bunx biome ci .
       - run: bun run typecheck
@@ -20,3 +37,56 @@ jobs:
         with:
           name: openapi
           path: openapi.json
+
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: docker compose up -d --wait postgres
+      - name: Appliquer les migrations sur une base vide
+        run: bun run db:deploy
+      - name: Vérifier que le schéma n'a pas de migration manquante
+        run: bun run db:check
+      - run: docker compose down -v
+        if: always()
+
+  s3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: docker compose up -d garage
+      - run: ./scripts/garage-init.sh
+      - run: bun run test:s3
+      - name: Logs de Garage
+        if: failure()
+        run: docker compose logs garage
+      - run: docker compose down -v
+        if: always()
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up -d --build
+      - run: ./scripts/garage-init.sh
+      - name: Attendre /health
+        run: curl --retry 30 --retry-delay 2 --retry-all-errors --fail-with-body http://localhost:3000/health
+      - name: Logs du back
+        if: failure()
+        run: docker compose logs back
+      - run: docker compose down -v
+        if: always()
