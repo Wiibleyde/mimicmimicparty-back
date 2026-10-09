@@ -104,7 +104,7 @@ La machine d'états commune gère le lobby, le préchargement et la synchronisat
 
 ### Contrat partagé avec le front
 
-- HTTP : le front consomme l'API via le client RPC de Hono (`hc<AppType>`), typé à partir des routes du back.
+- HTTP : contrat OpenAPI. Le back déclare ses routes avec `@hono/zod-openapi` : les mêmes schémas zod valident les requêtes et génèrent `openapi.json` (avec une page Swagger). Le back expose `/openapi.json` et la CI le publie en artefact. Le front génère ses types avec `openapi-typescript` (`bun run gen:api`) et appelle l'API via `openapi-fetch`.
 - WebSocket : les schémas zod de `realtime/protocol.ts` sont la source unique des types de messages. Tant que front et back sont dans deux dépôts, le fichier est recopié dans `src/lib/ws/protocol.ts` du front (règle déjà en place dans `CLAUDE.md`). Un package partagé remplacera la copie si elle devient source d'erreurs.
 
 ### Règles de dépendance
@@ -124,6 +124,7 @@ La règle sur `game/core`, `game/modes` et `game/scoring` est appliquée par Bio
 
 - **Architecture hexagonale complète** (entités, cas d'usage, ports et adaptateurs partout) : trop de cérémonie pour la taille de l'équipe et le calendrier. On n'en garde que l'esprit là où ça paie : l'interface `Storage` (Garage en vrai, implémentation mémoire en test) et l'horloge injectable.
 - **Découpage par couche technique** (`controllers/`, `services/`, `repositories/`) : une fonctionnalité est éparpillée dans tout l'arbre, et les modes de jeu n'y trouvent pas leur place.
+- **Client RPC Hono (`hc<AppType>`)** pour le HTTP : excellent en monorepo, mais avec deux dépôts le front doit importer le type `AppType` du back (package de types, copie de `.d.ts` ou chemin relatif). Ce type entraîne les types de zod, de Prisma et une version de `hono` identique des deux côtés, et chaque changement d'API impose une republication. Un fichier `openapi.json` découple les deux dépôts sans dépendance TypeScript. À réévaluer si les dépôts fusionnent en monorepo.
 - **Microservices** (service de jeu séparé de l'API) : coût d'exploitation sans bénéfice à notre échelle. L'indépendance de `game/` vis-à-vis de `modules/` permet de l'extraire plus tard si besoin.
 - **Salles distribuées** (Redis pub/sub, salle adressable depuis n'importe quelle instance) : utile seulement avec plusieurs instances. Le jour venu, un routage collant par code de salle suffit, sans changer cette architecture.
 
@@ -136,10 +137,12 @@ Positives :
 - Journaliser les événements d'une salle suffit à rejouer une partie pour déboguer.
 - Ajouter un mode de jeu revient à ajouter un fichier dans `game/modes/`.
 - Les fautes de frappe dans le protocole deviennent des erreurs de compilation, côté front comme côté back.
+- L'API HTTP est documentée automatiquement (Swagger) et tout écart de contrat apparaît dans le diff des types générés du front.
 
 Négatives :
 
 - Plus de dossiers qu'aujourd'hui pour un code encore petit.
+- Déclarer les routes avec `createRoute` (`@hono/zod-openapi`) est plus verbeux qu'avec Hono seul, et le front doit penser à régénérer ses types quand l'API change.
 - Le style « état + effets » demande un temps d'adaptation : il ne faut pas appeler `ws.send` ou `setTimeout` depuis `game/core`.
 - La copie manuelle de `protocol.ts` dans le front reste une source possible de désynchronisation tant qu'il n'y a pas de package partagé.
 
@@ -147,7 +150,7 @@ Négatives :
 
 Migration progressive, sans PR dédiée au déplacement de fichiers :
 
-1. SCRUM-335 (Hono) crée `http/app.ts` et `index.ts` selon cette structure.
+1. SCRUM-335 (Hono) crée `http/app.ts` et `index.ts` selon cette structure, avec `@hono/zod-openapi` et la route `/openapi.json` dès le départ.
 2. Le contenu actuel de `src/ws/` part dans `realtime/` à la première US de l'épic Lobby (SCRUM-33), avec le passage du protocole à zod.
 3. `src/db.ts` devient `infra/prisma.ts` et le stockage des sons (SCRUM-32) crée `infra/storage.ts`.
 4. `game/core` et `game/runtime` naissent avec la machine d'états de partie (SCRUM-50).
