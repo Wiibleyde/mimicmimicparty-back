@@ -15,7 +15,7 @@ Avant de proposer un changement, `bun run check`, `bun run typecheck` et `bun te
 
 ## Commentaires
 
-Le code doit se suffire à lui-même. Par défaut, **pas de commentaire**.
+Le code n'est pas commenté : il doit se suffire à lui-même. Par défaut, **pas de commentaire**.
 
 - N'écris un commentaire que pour expliquer un **pourquoi** non évident : contrainte externe, contournement, choix technique surprenant, invariant à respecter.
 - Pas de commentaire qui paraphrase le code, le nom d'une fonction ou d'un type (`/** Messages envoyés par le client */` au-dessus de `ClientMessage`, `// Message ignoré.` dans un `catch` vide, etc.).
@@ -23,8 +23,17 @@ Le code doit se suffire à lui-même. Par défaut, **pas de commentaire**.
 - Pas de commentaire de structure (`// Imports`, `// State`, `// Handlers`), ni de code commenté, ni de `TODO` sans ticket Jira (`TODO(SCRUM-XX): ...`).
 - Pas de commentaire qui raconte l'historique d'une modification ("changé pour...", "avant on faisait..."). Ça va dans le message de commit ou la PR.
 - Si un bloc semble avoir besoin d'un commentaire pour être compris, préfère d'abord renommer ou extraire une fonction (ex. `timeoutMs` plutôt que `timeout` + commentaire d'unité).
-- Une règle déjà documentée dans `CLAUDE.md` ou le `README.md` ne se répète pas en commentaire dans le code.
+- Une règle déjà documentée dans `CLAUDE.md`, le `README.md` ou `docs/` ne se répète pas en commentaire dans le code.
 - En cas de doute, supprime le commentaire.
+
+## Documentation
+
+Ce qui mérite d'être documenté ne va pas en commentaire dans le code mais dans un fichier Markdown :
+
+- `docs/features/<feature>.md` : fonctionnement d'une fonctionnalité (flux, règles métier, cas limites).
+- `docs/adr/NNNN-titre-court.md` : Architecture Decision Records, une décision technique par fichier (contexte, décision, conséquences), numérotés dans l'ordre (`0001-...`).
+
+Crée le dossier s'il n'existe pas. Mets à jour la doc concernée dans la même PR que le code.
 
 ## Style
 
