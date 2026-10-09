@@ -19,7 +19,7 @@ bun dev
 
 Le back vérifie la connexion à la base au démarrage et s'arrête si elle est injoignable.
 
-Le serveur écoute sur http://localhost:3000 (configurable via `PORT`).
+Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
 
 ## API HTTP

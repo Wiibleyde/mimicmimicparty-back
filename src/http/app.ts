@@ -1,26 +1,24 @@
 import { swaggerUI } from "@hono/swagger-ui";
-import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { cors } from "hono/cors";
+import { logger } from "hono/logger";
+import { errorHandler, notFoundHandler } from "./errors";
+import { createRouter } from "./router";
+import { healthRoutes } from "./routes/health";
 
-const healthRoute = createRoute({
-  method: "get",
-  path: "/health",
-  responses: {
-    200: {
-      description: "Le serveur répond",
-      content: {
-        "application/json": { schema: z.object({ status: z.literal("ok") }) },
-      },
-    },
-  },
-});
+const frontOrigin = process.env.FRONT_ORIGIN ?? "http://localhost:5173";
 
-export const app = new OpenAPIHono();
+export const app = createRouter();
 
-app.openapi(healthRoute, (c) => c.json({ status: "ok" as const }, 200));
+app.use(logger());
+app.use(cors({ origin: frontOrigin }));
+
+app.route("/", healthRoutes);
 
 app.doc("/openapi.json", {
   openapi: "3.0.0",
   info: { title: "MimicMimicParty API", version: "1.0.0" },
 });
-
 app.get("/docs", swaggerUI({ url: "/openapi.json" }));
+
+app.notFound(notFoundHandler);
+app.onError(errorHandler);

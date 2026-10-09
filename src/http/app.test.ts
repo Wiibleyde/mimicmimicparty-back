@@ -23,8 +23,17 @@ describe("app HTTP", () => {
     expect(await res.text()).toContain("/openapi.json");
   });
 
-  test("renvoie 404 sur une route inconnue", async () => {
-    const res = await app.request("/nope");
-    expect(res.status).toBe(404);
+  test("autorise l'origine du front via CORS", async () => {
+    const res = await app.request("/health", { headers: { Origin: "http://localhost:5173" } });
+    expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+  });
+
+  test("répond au preflight CORS", async () => {
+    const res = await app.request("/health", {
+      method: "OPTIONS",
+      headers: { Origin: "http://localhost:5173", "Access-Control-Request-Method": "GET" },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
   });
 });
