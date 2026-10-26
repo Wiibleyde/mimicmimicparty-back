@@ -1,0 +1,30 @@
+FROM oven/bun:1.4.2-alpine AS deps
+
+WORKDIR /app
+
+COPY package.json bun.lock prisma.config.ts ./
+COPY prisma ./prisma
+RUN bun install --frozen-lockfile --production
+
+
+FROM oven/bun:1.4.2-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+RUN apk upgrade --no-cache
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/src/generated ./src/generated
+COPY package.json tsconfig.json prisma.config.ts ./
+COPY prisma ./prisma
+COPY scripts/entrypoint.ts ./scripts/entrypoint.ts
+COPY src ./src
+
+USER bun
+
+EXPOSE 3000
+
+ENTRYPOINT ["bun", "scripts/entrypoint.ts"]
+CMD ["start"]

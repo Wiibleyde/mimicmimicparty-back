@@ -4,15 +4,31 @@ API de MimicMimicParty (Bun + TypeScript).
 
 ## Prérequis
 
-- [Bun](https://bun.sh) ≥ 1.4
-- [Docker](https://www.docker.com) (pour PostgreSQL et Garage)
+- [Bun](https://bun.sh) (version de `.bun-version`)
+- [Docker](https://www.docker.com) (PostgreSQL, Garage et stack de dev)
 
 ## Démarrage
+
+Avec Docker (PostgreSQL, Garage et back, rechargement à chaud) :
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+./scripts/garage-init.sh
+docker compose down
+```
+
+`garage-init.sh` n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket
+n'existe pas, le back s'arrête au démarrage puis redémarre tout seul une fois Garage initialisé.
+
+Le front s'ajoute avec `--profile front` (voir [`docs/features/docker-dev.md`](docs/features/docker-dev.md)).
+
+Sans Docker pour le back :
 
 ```bash
 bun install
 cp .env.example .env
-docker compose up -d
+docker compose up -d postgres garage
 ./scripts/garage-init.sh
 bun run db:migrate
 bun dev
@@ -56,7 +72,7 @@ variables `S3_*` du `.env`.
   lecture, `exists`, `delete`, `check` pour vérifier l'accès au bucket) et exporte l'instance `storage` branchée sur Garage. En test,
   `createMemoryStorage()` fournit une implémentation en mémoire.
 - Les tests d'intégration S3 de `src/infra/storage.test.ts` ne tournent qu'avec `S3_INTEGRATION=1`
-  (`bun run test:s3`, Garage démarré et initialisé). `bun test` seul ne les lance pas, en local comme en CI.
+  (`bun run test:s3`, Garage démarré et initialisé). `bun test` seul ne les lance pas ; le job `s3` de la CI les exécute.
 
 Pour repartir d'un stockage vide : `docker compose down -v` puis relancer le script d'init.
 Choix de Garage : [`docs/adr/0002-stockage-garage.md`](docs/adr/0002-stockage-garage.md).
@@ -95,6 +111,7 @@ connexions inactives depuis plus de 60 s.
 | `bun run check:fix` | Idem, en appliquant les corrections           |
 | `bun run db:migrate` | Crée et applique les migrations (dev)        |
 | `bun run db:deploy` | Applique les migrations existantes            |
+| `bun run db:check`  | Détecte un changement de schéma sans migration |
 | `bun run db:generate` | Régénère le client Prisma                   |
 | `bun run db:studio` | Ouvre Prisma Studio pour consulter la base    |
 
@@ -104,7 +121,11 @@ Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.js
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) exécute `biome ci`, `typecheck` et `bun test` sur chaque pull request et sur `main`.
+GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `main`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy` et `image` (publication sur GHCR). Détails : [`docs/features/ci.md`](docs/features/ci.md).
+
+## Déploiement
+
+Cible : un serveur Linux avec Docker Compose (`docker-compose.prod.yml`, image publiée sur GHCR). Procédure : [`docs/features/deploiement.md`](docs/features/deploiement.md).
 
 ## Documentation
 

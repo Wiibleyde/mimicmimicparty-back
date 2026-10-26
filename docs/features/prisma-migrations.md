@@ -6,7 +6,7 @@ Le schéma de la base est défini dans `prisma/schema.prisma`. Chaque changement
 
 ```bash
 cp .env.example .env
-docker compose up -d
+docker compose up -d postgres
 ```
 
 `DATABASE_URL` (dans `.env`) doit pointer vers la base locale.
