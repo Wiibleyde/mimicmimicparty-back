@@ -59,6 +59,16 @@ describe("roomManager.join", () => {
     expect(rooms.join(room.code, "Bob").ok).toBe(true);
   });
 
+  test("transfère l'hôte au plus ancien joueur restant quand l'hôte quitte", () => {
+    const rooms = createRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.join(room.code, "Carol");
+    rooms.leave(room.code, playerId);
+    expect(room.hostId).toBe(bob.playerId);
+  });
+
   test("supprime la salle quand elle est vide", () => {
     const rooms = createRoomManager();
     const { room, playerId } = rooms.create("Alice");

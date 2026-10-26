@@ -56,10 +56,9 @@ Le joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
 - à la fermeture de sa connexion WebSocket ;
 - s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP.
 
-Une salle vide est supprimée et son code redevient disponible.
+Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitte une salle non vide, `hostId` passe au plus ancien joueur restant.
 
 ## Limites
 
 - Pas de reconnexion : le token est consommé à la première connexion.
 - Les autres joueurs ne sont pas prévenus d'une arrivée ou d'un départ.
-- Si l'hôte quitte, `hostId` n'est pas transféré à un autre joueur.

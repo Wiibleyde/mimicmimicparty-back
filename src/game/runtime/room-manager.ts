@@ -28,7 +28,9 @@ export function createRoomManager({
     const room = rooms.get(code);
     if (!room) return;
     room.players = room.players.filter((p) => p.id !== playerId);
-    if (room.players.length === 0) rooms.delete(code);
+    const [oldestPlayer] = room.players;
+    if (!oldestPlayer) rooms.delete(code);
+    else if (room.hostId === playerId) room.hostId = oldestPlayer.id;
   }
 
   function admit(room: Room, player: Player): Admission {
