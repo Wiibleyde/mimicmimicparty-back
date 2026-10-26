@@ -2,7 +2,7 @@
 
 Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle). Rien n'est persisté : un redémarrage du serveur vide les salles.
 
-Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps réel (voir [ADR 0003](../adr/0003-salles-en-http.md)). Routes dans `src/modules/rooms/routes.ts`, détail des schémas sur `/docs`.
+Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps réel (voir [ADR 0006](../adr/0006-salles-en-http.md)). Routes dans `src/modules/rooms/routes.ts`, détail des schémas sur `/docs`.
 
 ## Flux
 

@@ -1,4 +1,4 @@
-# 0003 - Créer et rejoindre une salle en HTTP, WebSocket réservé au temps réel
+# 0006 - Créer et rejoindre une salle en HTTP, WebSocket réservé au temps réel
 
 - Statut : proposé
 - Date : 2026-10-09
