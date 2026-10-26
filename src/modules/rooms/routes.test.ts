@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test";
+import { app } from "../../http/app";
+
+function post(path: string, body: unknown) {
+  return app.request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+type Admission = {
+  code: string;
+  playerId: string;
+  hostId: string;
+  players: { id: string; nickname: string }[];
+  token: string;
+};
+
+async function createRoom(nickname = "Alice") {
+  const res = await post("/rooms/create", { nickname });
+  return (await res.json()) as Admission;
+}
+
+describe("POST /rooms/create", () => {
+  test("crée une salle avec un code à 5 chiffres, le créateur est l'hôte", async () => {
+    const res = await post("/rooms/create", { nickname: " Alice " });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Admission;
+    expect(body.code).toMatch(/^\d{5}$/);
+    expect(body.hostId).toBe(body.playerId);
+    expect(body.players).toEqual([{ id: body.playerId, nickname: "Alice" }]);
+    expect(body.token).toBeString();
+  });
+
+  test("refuse un pseudo vide ou trop long", async () => {
+    for (const nickname of ["  ", "a".repeat(21)]) {
+      const res = await post("/rooms/create", { nickname });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+    }
+  });
+});
+
+describe("POST /rooms/{code}/join", () => {
+  test("rejoint une salle existante", async () => {
+    const { code, hostId } = await createRoom();
+    const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Admission;
+    expect(body).toMatchObject({ code, hostId });
+    expect(body.players.map((p) => p.nickname)).toEqual(["Alice", "Bob"]);
+    expect(body.playerId).not.toBe(hostId);
+  });
+
+  test("refuse un code qui n'a pas 5 chiffres", async () => {
+    for (const code of ["1234", "123456", "abcde"]) {
+      const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  test("renvoie 404 ROOM_NOT_FOUND pour un code inconnu", async () => {
+    const res = await post("/rooms/00000/join", { nickname: "Bob" });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "ROOM_NOT_FOUND" } });
+  });
+
+  test("renvoie 409 NICKNAME_TAKEN pour un pseudo déjà pris", async () => {
+    const { code } = await createRoom();
+    const res = await post(`/rooms/${code}/join`, { nickname: "alice" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "NICKNAME_TAKEN" } });
+  });
+
+  test("renvoie 409 ROOM_FULL quand la salle est pleine", async () => {
+    const { code } = await createRoom();
+    for (let i = 1; i < 8; i++) await post(`/rooms/${code}/join`, { nickname: `P${i}` });
+    const res = await post(`/rooms/${code}/join`, { nickname: "Extra" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "ROOM_FULL" } });
+  });
+});

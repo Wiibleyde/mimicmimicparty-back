@@ -23,25 +23,6 @@ describe("parseClientMessage", () => {
     });
   });
 
-  test("accepte un join_room en retirant les espaces", () => {
-    expect(
-      parseClientMessage('{"type":"join_room","payload":{"code":" abcd ","nickname":" Alice "}}'),
-    ).toEqual({
-      ok: true,
-      message: { type: "join_room", payload: { code: "abcd", nickname: "Alice" } },
-    });
-  });
-
-  test("rejette un join_room avec un pseudo vide ou trop long", () => {
-    for (const nickname of ["  ", "a".repeat(21)]) {
-      expect(
-        parseClientMessage(
-          JSON.stringify({ type: "join_room", payload: { code: "ABCD", nickname } }),
-        ),
-      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
-    }
-  });
-
   test("rejette un payload invalide", () => {
     expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
       ok: false,
@@ -53,6 +34,8 @@ describe("parseClientMessage", () => {
 describe("serveur WebSocket", () => {
   let server: ReturnType<typeof Bun.serve>;
   let ws: WebSocket;
+  let playerId: string;
+  let token: string;
   const inbox: ServerMessage[] = [];
   const waiters: ((message: ServerMessage) => void)[] = [];
 
@@ -64,7 +47,8 @@ describe("serveur WebSocket", () => {
 
   beforeAll(async () => {
     server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
-    ws = new WebSocket(`ws://localhost:${server.port}/ws`);
+    ({ playerId, token } = roomManager.create("Alice"));
+    ws = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data) as ServerMessage;
       const waiter = waiters.shift();
@@ -79,9 +63,8 @@ describe("serveur WebSocket", () => {
     server.stop(true);
   });
 
-  test("envoie un welcome à la connexion", async () => {
-    const message = await next();
-    expect(message.type).toBe("welcome");
+  test("envoie un welcome avec l'id du joueur à la connexion", async () => {
+    expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
   });
 
   test("répond pong à un ping", async () => {
@@ -104,26 +87,32 @@ describe("serveur WebSocket", () => {
     expect(await next()).toMatchObject({ type: "error", payload: { code: "INVALID_JSON" } });
   });
 
-  test("renvoie ROOM_NOT_FOUND pour un code inconnu", async () => {
-    ws.send(JSON.stringify({ type: "join_room", payload: { code: "ZZZZ", nickname: "Alice" } }));
-    expect(await next()).toMatchObject({ type: "error", payload: { code: "ROOM_NOT_FOUND" } });
+  test("refuse une connexion sans token valide ou avec un token déjà utilisé", async () => {
+    for (const query of ["", "?token=nope", `?token=${token}`]) {
+      const res = await fetch(`http://localhost:${server.port}/ws${query}`);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ error: { code: "INVALID_TOKEN" } });
+    }
   });
 
-  test("rejoint une salle existante, une seule fois", async () => {
-    roomManager.create("WSJN");
-    ws.send(JSON.stringify({ type: "join_room", payload: { code: "wsjn", nickname: "Alice" } }));
-    expect(await next()).toMatchObject({
-      type: "room_joined",
-      payload: { code: "WSJN", players: [{ nickname: "Alice" }] },
-    });
-
-    ws.send(JSON.stringify({ type: "join_room", payload: { code: "WSJN", nickname: "Bob" } }));
-    expect(await next()).toMatchObject({ type: "error", payload: { code: "ALREADY_IN_ROOM" } });
-  });
-
-  test("refuse une requête HTTP classique sur /ws", async () => {
-    const res = await fetch(`http://localhost:${server.port}/ws`);
+  test("refuse une requête HTTP classique et libère la place", async () => {
+    const { room, token } = roomManager.create("Bob");
+    const res = await fetch(`http://localhost:${server.port}/ws?token=${token}`);
     expect(res.status).toBe(426);
     expect(await res.json()).toMatchObject({ error: { code: "UPGRADE_REQUIRED" } });
+    expect(roomManager.join(room.code, "Carol")).toMatchObject({
+      ok: false,
+      code: "ROOM_NOT_FOUND",
+    });
+  });
+
+  test("retire le joueur de sa salle à la déconnexion", async () => {
+    const { room, token } = roomManager.create("Dave");
+    const host = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
+    await new Promise((resolve) => host.addEventListener("open", resolve, { once: true }));
+    host.close();
+    await new Promise((resolve) => host.addEventListener("close", resolve, { once: true }));
+    await Bun.sleep(10);
+    expect(roomManager.join(room.code, "Eve")).toMatchObject({ ok: false, code: "ROOM_NOT_FOUND" });
   });
 });

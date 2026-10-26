@@ -79,19 +79,18 @@ Choix de Garage : [`docs/adr/0002-stockage-garage.md`](docs/adr/0002-stockage-ga
 
 ## WebSocket
 
-Endpoint : `ws://localhost:3000/ws`. Les messages sont des objets JSON `{ type, payload }`
-(voir `src/ws/protocol.ts`).
+Endpoint : `ws://localhost:3000/ws?token=<token>`, avec le token obtenu en créant ou en rejoignant
+une salle en HTTP (`POST /rooms/create`, `POST /rooms/{code}/join`, voir `docs/features/rooms.md`).
+Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`).
 
 | Sens              | `type`    | `payload`                     | Description                              |
 | ----------------- | --------- | ----------------------------- | ---------------------------------------- |
-| serveur → client  | `welcome` | `{ clientId: string }`        | Envoyé à la connexion                    |
+| serveur → client  | `welcome` | `{ clientId: string }`        | Envoyé à la connexion, `clientId` = `playerId` |
 | client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif                     |
 | serveur → client  | `pong`    | `{ ts: number }`              | Réponse au `ping` (même `ts`)            |
 | client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
 | serveur → client  | `echo`    | `{ text: string }`            | Renvoie le texte reçu                    |
-| client → serveur  | `join_room` | `{ code: string, nickname: string }` | Rejoindre une salle (voir `docs/features/rooms.md`) |
-| serveur → client  | `room_joined` | `{ code, playerId, players: { id, nickname }[] }` | Salle rejointe |
-| serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refus (`ROOM_NOT_FOUND`, ...) |
+| serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
 connexions inactives depuis plus de 60 s.

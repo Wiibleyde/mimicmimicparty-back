@@ -1,39 +1,76 @@
 export const MAX_PLAYERS = 8;
+export const CONNECT_TIMEOUT_MS = 30_000;
 
 export type Player = { id: string; nickname: string };
 
-export type Room = { code: string; capacity: number; players: Player[] };
+export type Room = { code: string; hostId: string; capacity: number; players: Player[] };
+
+export type Session = { code: string; playerId: string };
+
+export type Admission = { room: Room; playerId: string; token: string };
 
 export type JoinResult =
-  | { ok: true; room: Room }
+  | ({ ok: true } & Admission)
   | { ok: false; code: "ROOM_NOT_FOUND" | "ROOM_FULL" | "NICKNAME_TAKEN" };
 
-export function createRoomManager() {
+export function generateRoomCode(): string {
+  return String(10000 + Math.floor(Math.random() * 90000));
+}
+
+export function createRoomManager({
+  generateCode = generateRoomCode,
+  connectTimeoutMs = CONNECT_TIMEOUT_MS,
+} = {}) {
   const rooms = new Map<string, Room>();
+  const pendingSessions = new Map<string, Session>();
+
+  function leave(code: string, playerId: string) {
+    const room = rooms.get(code);
+    if (!room) return;
+    room.players = room.players.filter((p) => p.id !== playerId);
+    const [oldestPlayer] = room.players;
+    if (!oldestPlayer) rooms.delete(code);
+    else if (room.hostId === playerId) room.hostId = oldestPlayer.id;
+  }
+
+  function admit(room: Room, player: Player): Admission {
+    room.players.push(player);
+    const token = crypto.randomUUID();
+    pendingSessions.set(token, { code: room.code, playerId: player.id });
+    setTimeout(() => {
+      if (pendingSessions.delete(token)) leave(room.code, player.id);
+    }, connectTimeoutMs).unref();
+    return { room, playerId: player.id, token };
+  }
 
   return {
-    create(code: string, capacity = MAX_PLAYERS): Room {
-      const room: Room = { code, capacity, players: [] };
+    create(nickname: string, capacity = MAX_PLAYERS): Admission {
+      let code = generateCode();
+      while (rooms.has(code)) code = generateCode();
+      const host = { id: crypto.randomUUID(), nickname };
+      const room: Room = { code, hostId: host.id, capacity, players: [] };
       rooms.set(code, room);
-      return room;
+      return admit(room, host);
     },
 
-    join(code: string, player: Player): JoinResult {
-      const room = rooms.get(code.toUpperCase());
+    join(code: string, nickname: string): JoinResult {
+      const room = rooms.get(code);
       if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
       if (room.players.length >= room.capacity) return { ok: false, code: "ROOM_FULL" };
-      const nickname = player.nickname.toLowerCase();
-      if (room.players.some((p) => p.nickname.toLowerCase() === nickname)) {
+      const lowerNickname = nickname.toLowerCase();
+      if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
-      room.players.push(player);
-      return { ok: true, room };
+      return { ok: true, ...admit(room, { id: crypto.randomUUID(), nickname }) };
     },
 
-    leave(code: string, playerId: string) {
-      const room = rooms.get(code);
-      if (room) room.players = room.players.filter((p) => p.id !== playerId);
+    connect(token: string): Session | undefined {
+      const session = pendingSessions.get(token);
+      pendingSessions.delete(token);
+      return session;
     },
+
+    leave,
   };
 }
 

@@ -1,27 +1,14 @@
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
-  | { type: "echo"; payload: { text: string } }
-  | { type: "join_room"; payload: { code: string; nickname: string } };
+  | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
   | { type: "welcome"; payload: { clientId: string } }
   | { type: "pong"; payload: { ts: number } }
   | { type: "echo"; payload: { text: string } }
-  | {
-      type: "room_joined";
-      payload: { code: string; playerId: string; players: { id: string; nickname: string }[] };
-    }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
-export type ErrorCode =
-  | "INVALID_JSON"
-  | "INVALID_MESSAGE"
-  | "ROOM_NOT_FOUND"
-  | "ROOM_FULL"
-  | "NICKNAME_TAKEN"
-  | "ALREADY_IN_ROOM";
-
-export const NICKNAME_MAX_LENGTH = 20;
+export type ErrorCode = "INVALID_JSON" | "INVALID_MESSAGE";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }
@@ -64,19 +51,6 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         code: "INVALID_MESSAGE",
         message: "`echo` requires a string `payload.text`",
       };
-    case "join_room": {
-      const code = isRecord(payload) && typeof payload.code === "string" ? payload.code.trim() : "";
-      const nickname =
-        isRecord(payload) && typeof payload.nickname === "string" ? payload.nickname.trim() : "";
-      if (code && nickname && nickname.length <= NICKNAME_MAX_LENGTH) {
-        return { ok: true, message: { type: "join_room", payload: { code, nickname } } };
-      }
-      return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: `\`join_room\` requires a \`payload.code\` and a \`payload.nickname\` of 1 to ${NICKNAME_MAX_LENGTH} characters`,
-      };
-    }
     default:
       return { ok: false, code: "INVALID_MESSAGE", message: `Unknown message type: ${data.type}` };
   }

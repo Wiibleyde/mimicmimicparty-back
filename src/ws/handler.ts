@@ -1,7 +1,7 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { roomManager } from "../game/runtime/room-manager";
+import { roomManager, type Session } from "../game/runtime/room-manager";
 import { errorBody } from "../lib/errors";
 import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
@@ -9,28 +9,28 @@ function send(ws: WSContext, message: ServerMessage) {
   ws.send(serialize(message));
 }
 
-const joinErrorMessages: Record<string, string> = {
-  ROOM_NOT_FOUND: "Aucune salle ne correspond à ce code",
-  ROOM_FULL: "La salle est pleine",
-  NICKNAME_TAKEN: "Ce pseudo est déjà pris dans la salle",
-  ALREADY_IN_ROOM: "Tu es déjà dans une salle",
-};
-
-function sendError(ws: WSContext, code: ErrorCode, message = joinErrorMessages[code] ?? code) {
+function sendError(ws: WSContext, code: ErrorCode, message: string) {
   send(ws, { type: "error", payload: { code, message } });
 }
 
 export const websocketHandler = { ...websocket, idleTimeout: 60, sendPings: true };
 
-export const wsRoutes = new Hono().get(
+export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
-  upgradeWebSocket(() => {
-    const clientId = crypto.randomUUID();
-    let roomCode: string | undefined;
+  async (c, next) => {
+    const session = roomManager.connect(c.req.query("token") ?? "");
+    if (!session) {
+      return c.json(errorBody("INVALID_TOKEN", "Token absent, invalide ou expiré"), 401);
+    }
+    c.set("session", session);
+    await next();
+  },
+  upgradeWebSocket((c) => {
+    const { code, playerId } = c.get("session");
 
     return {
       onOpen(_event, ws) {
-        send(ws, { type: "welcome", payload: { clientId } });
+        send(ws, { type: "welcome", payload: { clientId: playerId } });
       },
 
       onMessage(event, ws) {
@@ -50,31 +50,17 @@ export const wsRoutes = new Hono().get(
           case "echo":
             send(ws, { type: "echo", payload: { text: message.payload.text } });
             break;
-          case "join_room": {
-            if (roomCode) {
-              sendError(ws, "ALREADY_IN_ROOM");
-              break;
-            }
-            const { code, nickname } = message.payload;
-            const joined = roomManager.join(code, { id: clientId, nickname });
-            if (!joined.ok) {
-              sendError(ws, joined.code);
-              break;
-            }
-            roomCode = joined.room.code;
-            send(ws, {
-              type: "room_joined",
-              payload: { code: roomCode, playerId: clientId, players: joined.room.players },
-            });
-            break;
-          }
         }
       },
 
       onClose() {
-        if (roomCode) roomManager.leave(roomCode, clientId);
+        roomManager.leave(code, playerId);
       },
     };
   }),
-  (c) => c.json(errorBody("UPGRADE_REQUIRED", "Expected a WebSocket upgrade"), 426),
+  (c) => {
+    const { code, playerId } = c.get("session");
+    roomManager.leave(code, playerId);
+    return c.json(errorBody("UPGRADE_REQUIRED", "Expected a WebSocket upgrade"), 426);
+  },
 );

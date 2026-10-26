@@ -100,7 +100,7 @@ La machine d'états commune gère le lobby, le préchargement et la synchronisat
 
 ### Point d'entrée WebSocket unique
 
-`realtime/` est la seule couche qui parle au WebSocket : upgrade, identité de la session, heartbeat, reconnexion par token, validation zod des messages. `router.ts` transmet chaque message validé au bon handler (`room-manager` pour rejoindre ou créer une salle, la `Room` pour les événements de partie).
+`realtime/` est la seule couche qui parle au WebSocket : upgrade, identité de la session, heartbeat, reconnexion par token, validation zod des messages. `router.ts` transmet chaque message validé au bon handler (la `Room` pour les événements de partie). Créer et rejoindre une salle passe par HTTP, voir [ADR 0006](0006-salles-en-http.md).
 
 ### Contrat partagé avec le front
 
