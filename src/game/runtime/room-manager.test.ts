@@ -8,7 +8,7 @@ describe("roomManager.create", () => {
     expect(room).toMatchObject({
       hostId: playerId,
       capacity: 8,
-      players: [{ id: playerId, nickname: "Alice" }],
+      players: [{ id: playerId, nickname: "Alice", color: "chart-1" }],
     });
     expect(token).toBeString();
   });
@@ -40,7 +40,7 @@ describe("roomManager.join", () => {
 
   test("refuse une salle pleine", () => {
     const rooms = createRoomManager();
-    const { room } = rooms.create("Alice", 1);
+    const { room } = rooms.create("Alice", "chart-1", 1);
     expect(rooms.join(room.code, "Bob")).toEqual({ ok: false, code: "ROOM_FULL" });
   });
 

@@ -14,7 +14,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 ```http
 POST /rooms/create
-{ "nickname": "Alice" }
+{ "nickname": "Alice", "color": "chart-2" }
 ```
 
 Le serveur génère un code unique à 5 chiffres (`10000` à `99999`, jamais de zéro en tête pour éviter les ambiguïtés à la saisie), regénéré tant qu'il est déjà pris. Le créateur devient l'hôte (`hostId`) et premier joueur de la salle.
@@ -23,7 +23,7 @@ Le serveur génère un code unique à 5 chiffres (`10000` à `99999`, jamais de 
 
 ```http
 POST /rooms/12345/join
-{ "nickname": "Bob" }
+{ "nickname": "Bob", "color": "chart-4" }
 ```
 
 ## Réponse
@@ -31,16 +31,16 @@ POST /rooms/12345/join
 Les deux routes répondent `201` avec :
 
 ```json
-{ "code": "12345", "playerId": "...", "hostId": "...", "players": [{ "id": "...", "nickname": "Alice" }], "token": "..." }
+{ "code": "12345", "playerId": "...", "hostId": "...", "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2" }], "token": "..." }
 ```
 
 ## Validation et erreurs
 
-Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
+Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La couleur (SCRUM-383) est optionnelle, parmi `chart-1` à `chart-5` (`chart-1` par défaut) ; deux joueurs peuvent avoir la même. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
 
 | Statut | `code` | Cas |
 |---|---|---|
-| 400 | `INVALID_REQUEST` | Pseudo ou code invalide |
+| 400 | `INVALID_REQUEST` | Pseudo, couleur ou code invalide |
 | 404 | `ROOM_NOT_FOUND` | Aucune salle ne correspond au code |
 | 409 | `GAME_STARTED` | La partie de la salle est déjà lancée |
 | 409 | `ROOM_FULL` | La salle a atteint sa capacité (8 joueurs par défaut) |
@@ -55,7 +55,7 @@ Le `token` est à usage unique. `/ws` répond 401 `INVALID_TOKEN` si le token es
 Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changement de la liste :
 
 ```json
-{ "type": "players_updated", "payload": { "hostId": "...", "players": [{ "id": "...", "nickname": "Alice" }] } }
+{ "type": "players_updated", "payload": { "hostId": "...", "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2" }] } }
 ```
 
 - `players` est dans l'ordre d'arrivée, `hostId` identifie l'hôte.

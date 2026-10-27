@@ -2,7 +2,11 @@ export const MAX_PLAYERS = 8;
 export const CONNECT_TIMEOUT_MS = 30_000;
 export const LOADING_TIMEOUT_MS = 15_000;
 
-export type Player = { id: string; nickname: string };
+export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"] as const;
+export type PlayerColor = (typeof PLAYER_COLORS)[number];
+export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
+
+export type Player = { id: string; nickname: string; color: PlayerColor };
 
 export type Round = {
   id: string;
@@ -98,16 +102,16 @@ export function createRoomManager({
   }
 
   return {
-    create(nickname: string, capacity = MAX_PLAYERS): Admission {
+    create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = { id: crypto.randomUUID(), nickname };
+      const host = { id: crypto.randomUUID(), nickname, color };
       const room: Room = { code, hostId: host.id, capacity, players: [], started: false };
       rooms.set(code, room);
       return admit(room, host);
     },
 
-    join(code: string, nickname: string): JoinResult {
+    join(code: string, nickname: string, color = DEFAULT_PLAYER_COLOR): JoinResult {
       const room = rooms.get(code);
       if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
       if (room.started) return { ok: false, code: "GAME_STARTED" };
@@ -116,7 +120,7 @@ export function createRoomManager({
       if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
-      return { ok: true, ...admit(room, { id: crypto.randomUUID(), nickname }) };
+      return { ok: true, ...admit(room, { id: crypto.randomUUID(), nickname, color }) };
     },
 
     connect(token: string): Session | undefined {

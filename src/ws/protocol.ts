@@ -1,3 +1,5 @@
+import type { Player } from "../game/runtime/room-manager";
+
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "start_game" }
@@ -8,7 +10,7 @@ export type ServerMessage =
   | { type: "welcome"; payload: { clientId: string } }
   | {
       type: "players_updated";
-      payload: { hostId: string; players: { id: string; nickname: string }[] };
+      payload: { hostId: string; players: Player[] };
     }
   | { type: "game_started" }
   | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
