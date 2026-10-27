@@ -17,6 +17,7 @@ Sur le serveur, récupérer `docker-compose.prod.yml`, `garage.toml` et `scripts
 | `POSTGRES_PASSWORD`                       | Mot de passe fort (obligatoire)                        |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Nouvelle paire de clés, importée par `garage-init.sh`  |
 | `FRONT_ORIGIN`                            | Origine du front (CORS), par exemple `https://mimic.example.com` |
+| `SENTRY_DSN`                              | DSN du projet Sentry du back (voir [`sentry.md`](sentry.md)) |
 | `PORT`                                    | Port exposé du back                                    |
 | `GARAGE_RPC_SECRET`                       | 64 caractères hexadécimaux (obligatoire)               |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`     | Derrière des proxys : en-tête portant l'IP du client (`X-Forwarded-For`) et proxys de confiance, pour limiter le débit par IP réelle (voir [`securite.md`](securite.md#adresse-du-client)) |

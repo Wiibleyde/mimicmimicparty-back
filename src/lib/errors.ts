@@ -1,6 +1,7 @@
 import { type Hook, z } from "@hono/zod-openapi";
 import type { Env, ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { errorReporter } from "../infra/sentry";
 import { logger } from "./logger";
 
 export const errorResponseSchema = z
@@ -15,10 +16,13 @@ export const notFoundHandler: NotFoundHandler = (c) =>
   c.json(errorBody("NOT_FOUND", "Route introuvable"), 404);
 
 export const errorHandler: ErrorHandler = (err, c) => {
+  const requestId = c.get("requestId");
   if (err instanceof HTTPException) {
+    if (err.status >= 500) errorReporter.capture(err, { requestId });
     return c.json(errorBody("HTTP_ERROR", err.message), err.status);
   }
-  logger.error({ err, requestId: c.get("requestId") }, "Unhandled error");
+  logger.error({ err, requestId }, "Unhandled error");
+  errorReporter.capture(err, { requestId });
   return c.json(errorBody("INTERNAL_ERROR", "Erreur interne"), 500);
 };
 

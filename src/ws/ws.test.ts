@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { type Player, roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
+import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
 import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
@@ -247,6 +248,28 @@ describe("serveur WebSocket", () => {
       client.send("x".repeat(limits.wsPayloadMaxBytes + 1));
     });
     expect([1006, 1009]).toContain(code);
+  });
+
+  test("remonte à Sentry une erreur de traitement sans fermer la connexion", async () => {
+    const host = roomManager.create("Oscar");
+    const oscar = await openClientInRoom(host.token);
+    const capture = spyOn(errorReporter, "capture");
+    const start = spyOn(roomManager, "start").mockImplementationOnce(() => {
+      throw new Error("kaboom");
+    });
+
+    oscar.ws.send(JSON.stringify({ type: "start_game" }));
+    oscar.ws.send(JSON.stringify({ type: "ping", payload: { ts: 1 } }));
+    expect(await oscar.next()).toMatchObject({ type: "pong", payload: { ts: 1 } });
+    expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+      clientId: host.playerId,
+      roomCode: host.room.code,
+      messageType: "start_game",
+    });
+
+    capture.mockRestore();
+    start.mockRestore();
+    oscar.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {
