@@ -246,7 +246,6 @@ describe("serveur WebSocket", () => {
     const code = await closeCodeAfter((client) => {
       client.send("x".repeat(limits.wsPayloadMaxBytes + 1));
     });
-    // Bun coupe la connexion sans trame de fermeture : le client voit 1006 plutôt que 1009.
     expect([1006, 1009]).toContain(code);
   });
 

@@ -14,7 +14,7 @@ Le `docker-compose.yml` lance la stack de dev. Choix d'organisation : [ADR 0003]
 ## Commandes
 
 ```bash
-./scripts/init-env.sh
+cp .env.example .env
 docker compose up -d --build
 ./scripts/garage-init.sh
 docker compose logs -f back
@@ -22,7 +22,6 @@ docker compose down
 docker compose down -v
 ```
 
-- `init-env.sh` crée le `.env` depuis `.env.example` et génère les secrets vides (`GARAGE_RPC_SECRET`, clé S3). Sans lui, compose refuse de démarrer. Il ne remplace jamais une valeur existante.
 - `up -d --build` construit l'image du back puis démarre PostgreSQL, Garage et le back. Le back attend que la base soit saine.
 - `garage-init.sh` crée le layout, le bucket et la clé S3 de Garage. Il n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket n'existe pas, le back s'arrête au démarrage (vérification du stockage) et redémarre tout seul une fois Garage initialisé.
 - `down` arrête la stack. `down -v` supprime aussi le volume `postgres-data` (base vide au prochain démarrage).

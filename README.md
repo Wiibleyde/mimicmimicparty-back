@@ -12,14 +12,13 @@ API de MimicMimicParty (Bun + TypeScript).
 Avec Docker (PostgreSQL, Garage et back, rechargement à chaud) :
 
 ```bash
-./scripts/init-env.sh
+cp .env.example .env
 docker compose up -d --build
 ./scripts/garage-init.sh
 docker compose down
 ```
 
-`init-env.sh` crée le `.env` et génère les secrets (clé S3, secret RPC de Garage) : aucun secret
-n'est commité. `garage-init.sh` n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket
+`garage-init.sh` n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket
 n'existe pas, le back s'arrête au démarrage puis redémarre tout seul une fois Garage initialisé.
 
 Le front s'ajoute avec `--profile front` (voir [`docs/features/docker-dev.md`](docs/features/docker-dev.md)).
@@ -28,7 +27,7 @@ Sans Docker pour le back :
 
 ```bash
 bun install
-./scripts/init-env.sh
+cp .env.example .env
 docker compose up -d postgres garage
 ./scripts/garage-init.sh
 bun run db:migrate
@@ -105,8 +104,8 @@ de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/fe
 
 ## Sécurité
 
-En-têtes de sécurité, limites de taille et de débit (429), quota WebSocket, secrets générés et
-Dependabot : [`docs/features/securite.md`](docs/features/securite.md).
+En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSocket et Dependabot :
+[`docs/features/securite.md`](docs/features/securite.md).
 
 ## Scripts
 

@@ -55,9 +55,9 @@ Chaque connexion a droit à 20 messages par seconde. Au-delà, le serveur ferme 
 
 ## Secrets
 
-Aucun secret n'est commité. `.env.example` laisse vides `GARAGE_RPC_SECRET`, `S3_ACCESS_KEY_ID` et `S3_SECRET_ACCESS_KEY` ; `scripts/init-env.sh` crée le `.env` s'il n'existe pas et génère les valeurs vides avec `openssl rand`. Les valeurs déjà présentes ne sont jamais remplacées. `docker compose` refuse de démarrer tant que `GARAGE_RPC_SECRET` est vide.
+Les valeurs commitées (clés S3 et identifiants PostgreSQL de `.env.example`, `GARAGE_RPC_SECRET` du `docker-compose.yml`) sont des valeurs de dev, pour la stack locale uniquement.
 
-Les identifiants PostgreSQL de `.env.example` (`mimic` / `mimic`) restent des valeurs de dev, à remplacer en production (voir [`deploiement.md`](deploiement.md)).
+En production, `docker-compose.prod.yml` exige son propre `GARAGE_RPC_SECRET` (pas de valeur par défaut) et toutes les valeurs du `.env` sont à remplacer (voir [`deploiement.md`](deploiement.md)).
 
 ## Dépôt GitHub
 

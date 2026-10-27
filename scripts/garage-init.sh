@@ -6,11 +6,6 @@ set -a
 source .env
 set +a
 
-if [[ -z "${S3_ACCESS_KEY_ID:-}" || -z "${S3_SECRET_ACCESS_KEY:-}" ]]; then
-  echo "Clé S3 absente du .env, lancer d'abord : ./scripts/init-env.sh" >&2
-  exit 1
-fi
-
 garage() { docker compose exec -T garage /garage "$@"; }
 
 ready=false

@@ -5,7 +5,7 @@ Le schéma de la base est défini dans `prisma/schema.prisma`. Chaque changement
 ## Prérequis
 
 ```bash
-./scripts/init-env.sh
+cp .env.example .env
 docker compose up -d postgres
 ```
 
