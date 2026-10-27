@@ -14,7 +14,7 @@ type Admission = {
   code: string;
   playerId: string;
   hostId: string;
-  players: { id: string; nickname: string }[];
+  players: { id: string; nickname: string; color: string }[];
   token: string;
 };
 
@@ -30,8 +30,14 @@ describe("POST /rooms/create", () => {
     const body = (await res.json()) as Admission;
     expect(body.code).toMatch(/^\d{5}$/);
     expect(body.hostId).toBe(body.playerId);
-    expect(body.players).toEqual([{ id: body.playerId, nickname: "Alice" }]);
+    expect(body.players).toEqual([{ id: body.playerId, nickname: "Alice", color: "chart-1" }]);
     expect(body.token).toBeString();
+  });
+
+  test("refuse une couleur hors palette", async () => {
+    const res = await post("/rooms/create", { nickname: "Alice", color: "red" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
   });
 
   test("refuse un pseudo vide ou trop long", async () => {
@@ -52,6 +58,13 @@ describe("POST /rooms/{code}/join", () => {
     expect(body).toMatchObject({ code, hostId });
     expect(body.players.map((p) => p.nickname)).toEqual(["Alice", "Bob"]);
     expect(body.playerId).not.toBe(hostId);
+  });
+
+  test("enregistre la couleur choisie", async () => {
+    const { code } = await createRoom();
+    const res = await post(`/rooms/${code}/join`, { nickname: "Bob", color: "chart-3" });
+    const body = (await res.json()) as Admission;
+    expect(body.players.map((p) => p.color)).toEqual(["chart-1", "chart-3"]);
   });
 
   test("refuse un code qui n'a pas 5 chiffres", async () => {

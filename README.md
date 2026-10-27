@@ -86,7 +86,7 @@ Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`
 | Sens              | `type`    | `payload`                     | Description                              |
 | ----------------- | --------- | ----------------------------- | ---------------------------------------- |
 | serveur → client  | `welcome` | `{ clientId: string }`        | Envoyé à la connexion, `clientId` = `playerId` |
-| serveur → client  | `players_updated` | `{ hostId, players: { id, nickname }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
+| serveur → client  | `players_updated` | `{ hostId, players: { id, nickname, color }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
 | client → serveur  | `start_game` | aucun                      | Lance la partie, réservé à l'hôte        |
 | serveur → client  | `game_started` | aucun                    | Partie lancée, envoyé à tous les joueurs de la salle |
 | client → serveur  | `ready`   | `{ roundId: string }`         | Son du round chargé, voir `docs/features/round-loading.md` |

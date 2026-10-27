@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { roomManager } from "../game/runtime/room-manager";
+import { type Player, roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
 import { websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
@@ -86,7 +86,10 @@ describe("serveur WebSocket", () => {
     expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
     expect(await next()).toEqual({
       type: "players_updated",
-      payload: { hostId: playerId, players: [{ id: playerId, nickname: "Alice" }] },
+      payload: {
+        hostId: playerId,
+        players: [{ id: playerId, nickname: "Alice", color: "chart-1" }],
+      },
     });
   });
 
@@ -136,12 +139,12 @@ describe("serveur WebSocket", () => {
   });
 
   test("diffuse la liste des joueurs à chaque arrivée et départ", async () => {
-    const host = roomManager.create("Frank");
+    const host = roomManager.create("Frank", "chart-2");
     const frank = await openClientInRoom(host.token);
-    const guest = roomManager.join(host.room.code, "Grace");
+    const guest = roomManager.join(host.room.code, "Grace", "chart-2");
     if (!guest.ok) throw new Error(guest.code);
-    const frankPlayer = { id: host.playerId, nickname: "Frank" };
-    const gracePlayer = { id: guest.playerId, nickname: "Grace" };
+    const frankPlayer: Player = { id: host.playerId, nickname: "Frank", color: "chart-2" };
+    const gracePlayer: Player = { id: guest.playerId, nickname: "Grace", color: "chart-2" };
     expect(await frank.next()).toEqual({
       type: "players_updated",
       payload: { hostId: host.playerId, players: [frankPlayer, gracePlayer] },
