@@ -36,4 +36,4 @@ L'objet `errorReporter` (`src/infra/sentry.ts`) est le seul point d'envoi vers S
 
 ## OpenTelemetry
 
-`@sentry/bun` installe sa propre instrumentation OpenTelemetry. Quand l'instrumentation OpenTelemetry du back (SCRUM-366) sera en place, passer `skipOpenTelemetrySetup: true` à `Sentry.init` pour éviter la double instrumentation.
+Les traces et les métriques passent par OpenTelemetry (voir [`observabilite.md`](observabilite.md)), pas par Sentry. `@sentry/bun` n'enregistre pas son propre fournisseur OpenTelemetry tant que `enableOpenTelemetrySetup` reste à `false` (valeur par défaut) : ne pas l'activer, il entrerait en concurrence avec celui de `src/infra/telemetry.ts`.

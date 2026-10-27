@@ -6,6 +6,7 @@ export const env = {
     dsn: process.env.SENTRY_DSN,
     release: process.env.SENTRY_RELEASE,
   },
+  otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
   frontOrigin: process.env.FRONT_ORIGIN ?? "http://localhost:5173",
   clientIpHeader: process.env.CLIENT_IP_HEADER || undefined,
   trustedProxies: (process.env.TRUSTED_PROXIES ?? "")

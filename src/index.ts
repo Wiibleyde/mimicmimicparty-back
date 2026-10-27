@@ -1,7 +1,9 @@
+import "./infra/telemetry";
 import "./infra/sentry";
 import { app } from "./http/app";
 import { prisma } from "./infra/prisma";
 import { storage } from "./infra/storage";
+import { shutdownTelemetry } from "./infra/telemetry";
 import { env } from "./lib/env";
 import { logger } from "./lib/logger";
 import { websocketHandler } from "./ws/handler";
@@ -29,6 +31,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     logger.info({ signal }, "Shutting down");
     await server.stop(true);
     await prisma.$disconnect();
+    await shutdownTelemetry();
     process.exit(0);
   });
 }
