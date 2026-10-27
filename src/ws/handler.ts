@@ -73,7 +73,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           typeof event.data === "string" ? event.data : Buffer.from(event.data as ArrayBuffer);
         const result = parseClientMessage(raw);
         if (!result.ok) {
-          log.warn({ code: result.code }, "Invalid WebSocket message");
+          log.warn({ errorCode: result.code }, "Invalid WebSocket message");
           sendError(ws, result.code, result.message);
           return;
         }
@@ -90,7 +90,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           case "start_game": {
             const started = roomManager.start(code, playerId);
             if (!started.ok) {
-              log.warn({ code: started.code }, "Game start refused");
+              log.warn({ errorCode: started.code }, "Game start refused");
               sendError(ws, started.code, startErrors[started.code]);
               break;
             }

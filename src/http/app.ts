@@ -11,7 +11,8 @@ import { healthRoutes } from "./routes/health";
 
 export const app = createRouter();
 
-app.use(requestId());
+// limitLength 0 : on ignore le X-Request-Id envoyé par le client, l'identifiant est toujours généré.
+app.use(requestId({ limitLength: 0 }));
 app.use(requestLogger);
 app.use(cors({ origin: env.frontOrigin }));
 

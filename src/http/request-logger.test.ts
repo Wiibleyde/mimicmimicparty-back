@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { logger } from "../lib/logger";
 import { app } from "./app";
 
@@ -11,6 +11,12 @@ describe("logs des requêtes HTTP", () => {
     info.mockClear();
     warn.mockClear();
     debug.mockClear();
+  });
+
+  afterAll(() => {
+    info.mockRestore();
+    warn.mockRestore();
+    debug.mockRestore();
   });
 
   test("logue la requête avec le requestId renvoyé au client", async () => {
@@ -27,6 +33,11 @@ describe("logs des requêtes HTTP", () => {
       }),
       "HTTP request",
     );
+  });
+
+  test("ignore le X-Request-Id envoyé par le client", async () => {
+    const res = await app.request("/openapi.json", { headers: { "X-Request-Id": "forged" } });
+    expect(res.headers.get("x-request-id")).not.toBe("forged");
   });
 
   test("logue les erreurs client en warn", async () => {

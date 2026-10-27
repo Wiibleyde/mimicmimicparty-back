@@ -24,6 +24,7 @@ Le niveau minimal se règle avec `LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, 
 
 | Niveau | Usage |
 |---|---|
+| `fatal` | Exception non capturée hors Hono (`uncaughtException`, `unhandledRejection`), log `Uncaught error` puis arrêt du process |
 | `error` | Exception non gérée (avec la stack), réponse HTTP 5xx |
 | `warn` | Réponse HTTP 4xx, message WebSocket invalide, action refusée (ex. `start_game` par un non-hôte) |
 | `info` | Démarrage et arrêt du serveur, requête HTTP, connexion et déconnexion WebSocket, partie lancée |
@@ -39,7 +40,7 @@ Middleware `requestLogger` (`src/http/request-logger.ts`), un log `HTTP request`
 
 | Champ | Contenu |
 |---|---|
-| `requestId` | Identifiant de la requête (`hono/request-id`), renvoyé au client dans l'en-tête `X-Request-Id` |
+| `requestId` | Identifiant de la requête (`hono/request-id`), toujours généré par le serveur (le `X-Request-Id` du client est ignoré), renvoyé au client dans l'en-tête `X-Request-Id` |
 | `method` | Méthode HTTP |
 | `route` | Route Hono qui a répondu (`/rooms/:code/join`), `null` si aucune (404 sur une route inconnue) |
 | `path` | Chemin appelé, **sans la query string** |
@@ -56,10 +57,10 @@ Une exception non gérée produit en plus un log `Unhandled error` avec `err` (t
 |---|---|---|
 | `WebSocket connected` | `info` | |
 | `WebSocket disconnected` | `info` | `closeCode` |
-| `Invalid WebSocket message` | `warn` | `code` (`INVALID_JSON`, `INVALID_MESSAGE`) |
+| `Invalid WebSocket message` | `warn` | `errorCode` (`INVALID_JSON`, `INVALID_MESSAGE`) |
 | `WebSocket message` | `debug` | `type` |
 | `Game started` | `info` | |
-| `Game start refused` | `warn` | `code` (`NOT_HOST`, `GAME_ALREADY_STARTED`) |
+| `Game start refused` | `warn` | `errorCode` (`NOT_HOST`, `GAME_ALREADY_STARTED`) |
 
 Une connexion refusée (token invalide, requête sans upgrade) n'ouvre pas de WebSocket : elle apparaît dans le log HTTP de `/ws` (401 ou 426).
 

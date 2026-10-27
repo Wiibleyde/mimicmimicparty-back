@@ -5,6 +5,13 @@ import { env } from "./lib/env";
 import { logger } from "./lib/logger";
 import { websocketHandler } from "./ws/handler";
 
+for (const event of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(event, (err) => {
+    logger.fatal({ err }, "Uncaught error");
+    process.exit(1);
+  });
+}
+
 await prisma.$queryRaw`SELECT 1`;
 await storage.check();
 
