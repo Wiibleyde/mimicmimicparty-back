@@ -101,3 +101,17 @@ describe("roomManager.connect", () => {
     expect(rooms.join(room.code, "Bob").ok).toBe(true);
   });
 });
+
+describe("roomManager.onPlayersChange", () => {
+  test("prévient à chaque arrivée et départ, sauf quand la salle est supprimée", () => {
+    const rooms = createRoomManager();
+    const updates: string[][] = [];
+    rooms.onPlayersChange((room) => updates.push(room.players.map((p) => p.nickname)));
+    const { room, playerId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.leave(room.code, playerId);
+    rooms.leave(room.code, bob.playerId);
+    expect(updates).toEqual([["Alice"], ["Alice", "Bob"], ["Bob"]]);
+  });
+});

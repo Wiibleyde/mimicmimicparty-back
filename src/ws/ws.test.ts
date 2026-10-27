@@ -34,28 +34,40 @@ describe("parseClientMessage", () => {
 describe("serveur WebSocket", () => {
   let server: ReturnType<typeof Bun.serve>;
   let ws: WebSocket;
+  let next: () => Promise<ServerMessage>;
   let playerId: string;
   let token: string;
-  const inbox: ServerMessage[] = [];
-  const waiters: ((message: ServerMessage) => void)[] = [];
 
-  function next(): Promise<ServerMessage> {
-    const message = inbox.shift();
-    if (message) return Promise.resolve(message);
-    return new Promise((resolve) => waiters.push(resolve));
+  async function openClient(token: string) {
+    const client = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
+    const messages: ServerMessage[] = [];
+    const pending: ((message: ServerMessage) => void)[] = [];
+    client.onmessage = (event) => {
+      const message = JSON.parse(event.data) as ServerMessage;
+      const resolve = pending.shift();
+      if (resolve) resolve(message);
+      else messages.push(message);
+    };
+    await new Promise((resolve) => client.addEventListener("open", resolve, { once: true }));
+    const nextMessage = (): Promise<ServerMessage> => {
+      const message = messages.shift();
+      if (message) return Promise.resolve(message);
+      return new Promise((resolve) => pending.push(resolve));
+    };
+    return { ws: client, next: nextMessage };
+  }
+
+  async function openClientInRoom(token: string) {
+    const client = await openClient(token);
+    await client.next();
+    await client.next();
+    return client;
   }
 
   beforeAll(async () => {
     server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ({ playerId, token } = roomManager.create("Alice"));
-    ws = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
-    ws.onmessage = (event) => {
-      const message = JSON.parse(event.data) as ServerMessage;
-      const waiter = waiters.shift();
-      if (waiter) waiter(message);
-      else inbox.push(message);
-    };
-    await new Promise((resolve) => ws.addEventListener("open", resolve, { once: true }));
+    ({ ws, next } = await openClient(token));
   });
 
   afterAll(() => {
@@ -63,8 +75,12 @@ describe("serveur WebSocket", () => {
     server.stop(true);
   });
 
-  test("envoie un welcome avec l'id du joueur à la connexion", async () => {
+  test("envoie un welcome puis la liste des joueurs à la connexion", async () => {
     expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
+    expect(await next()).toEqual({
+      type: "players_updated",
+      payload: { hostId: playerId, players: [{ id: playerId, nickname: "Alice" }] },
+    });
   });
 
   test("répond pong à un ping", async () => {
@@ -104,6 +120,27 @@ describe("serveur WebSocket", () => {
       ok: false,
       code: "ROOM_NOT_FOUND",
     });
+  });
+
+  test("diffuse la liste des joueurs à chaque arrivée et départ", async () => {
+    const host = roomManager.create("Frank");
+    const frank = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Grace");
+    if (!guest.ok) throw new Error(guest.code);
+    const frankPlayer = { id: host.playerId, nickname: "Frank" };
+    const gracePlayer = { id: guest.playerId, nickname: "Grace" };
+    expect(await frank.next()).toEqual({
+      type: "players_updated",
+      payload: { hostId: host.playerId, players: [frankPlayer, gracePlayer] },
+    });
+
+    const grace = await openClientInRoom(guest.token);
+    frank.ws.close();
+    expect(await grace.next()).toEqual({
+      type: "players_updated",
+      payload: { hostId: guest.playerId, players: [gracePlayer] },
+    });
+    grace.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {

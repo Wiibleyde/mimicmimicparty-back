@@ -1,7 +1,7 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { roomManager, type Session } from "../game/runtime/room-manager";
+import { type Room, roomManager, type Session } from "../game/runtime/room-manager";
 import { errorBody } from "../lib/errors";
 import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
@@ -12,6 +12,19 @@ function send(ws: WSContext, message: ServerMessage) {
 function sendError(ws: WSContext, code: ErrorCode, message: string) {
   send(ws, { type: "error", payload: { code, message } });
 }
+
+function sendPlayers(ws: WSContext, { hostId, players }: Room) {
+  send(ws, { type: "players_updated", payload: { hostId, players } });
+}
+
+const socketsByPlayer = new Map<string, WSContext>();
+
+roomManager.onPlayersChange((room) => {
+  for (const { id } of room.players) {
+    const ws = socketsByPlayer.get(id);
+    if (ws) sendPlayers(ws, room);
+  }
+});
 
 export const websocketHandler = { ...websocket, idleTimeout: 60, sendPings: true };
 
@@ -30,7 +43,10 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
 
     return {
       onOpen(_event, ws) {
+        socketsByPlayer.set(playerId, ws);
         send(ws, { type: "welcome", payload: { clientId: playerId } });
+        const room = roomManager.get(code);
+        if (room) sendPlayers(ws, room);
       },
 
       onMessage(event, ws) {
@@ -54,6 +70,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       },
 
       onClose() {
+        socketsByPlayer.delete(playerId);
         roomManager.leave(code, playerId);
       },
     };

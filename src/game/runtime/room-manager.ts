@@ -23,18 +23,28 @@ export function createRoomManager({
 } = {}) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
+  const listeners = new Set<(room: Room) => void>();
+
+  function notify(room: Room) {
+    for (const listener of listeners) listener(room);
+  }
 
   function leave(code: string, playerId: string) {
     const room = rooms.get(code);
     if (!room) return;
     room.players = room.players.filter((p) => p.id !== playerId);
     const [oldestPlayer] = room.players;
-    if (!oldestPlayer) rooms.delete(code);
-    else if (room.hostId === playerId) room.hostId = oldestPlayer.id;
+    if (!oldestPlayer) {
+      rooms.delete(code);
+      return;
+    }
+    if (room.hostId === playerId) room.hostId = oldestPlayer.id;
+    notify(room);
   }
 
   function admit(room: Room, player: Player): Admission {
     room.players.push(player);
+    notify(room);
     const token = crypto.randomUUID();
     pendingSessions.set(token, { code: room.code, playerId: player.id });
     setTimeout(() => {
@@ -68,6 +78,14 @@ export function createRoomManager({
       const session = pendingSessions.get(token);
       pendingSessions.delete(token);
       return session;
+    },
+
+    get(code: string): Room | undefined {
+      return rooms.get(code);
+    },
+
+    onPlayersChange(listener: (room: Room) => void) {
+      listeners.add(listener);
     },
 
     leave,
