@@ -1,7 +1,7 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { type Room, roomManager, type Session } from "../game/runtime/room-manager";
+import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
 import { errorBody } from "../lib/errors";
 import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
@@ -15,6 +15,14 @@ function sendError(ws: WSContext, code: ErrorCode, message: string) {
 
 function playersUpdated({ hostId, players }: Room): ServerMessage {
   return { type: "players_updated", payload: { hostId, players } };
+}
+
+function roundUpdate(room: Room, round: Round): ServerMessage {
+  if (round.started) return { type: "round_started", payload: { roundId: round.id } };
+  return {
+    type: "ready_progress",
+    payload: { roundId: round.id, ready: round.readyIds.size, total: room.players.length },
+  };
 }
 
 const socketsByPlayer = new Map<string, WSContext>();
@@ -32,6 +40,7 @@ const startErrors = {
 } as const;
 
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
+roomManager.onRoundChange((room, round) => broadcast(room, roundUpdate(room, round)));
 
 export const websocketHandler = { ...websocket, idleTimeout: 60, sendPings: true };
 
@@ -75,8 +84,18 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
             break;
           case "start_game": {
             const started = roomManager.start(code, playerId);
-            if (started.ok) broadcast(started.room, { type: "game_started" });
-            else sendError(ws, started.code, startErrors[started.code]);
+            if (!started.ok) {
+              sendError(ws, started.code, startErrors[started.code]);
+              break;
+            }
+            const { room } = started;
+            broadcast(room, { type: "game_started" });
+            if (room.round) broadcast(room, roundUpdate(room, room.round));
+            break;
+          }
+          case "ready": {
+            const ready = roomManager.ready(code, playerId, message.payload.roundId);
+            if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
             break;
           }
         }

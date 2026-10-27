@@ -137,6 +137,64 @@ describe("roomManager.start", () => {
   });
 });
 
+describe("roomManager.ready", () => {
+  function startedRoom(options?: Parameters<typeof createRoomManager>[0]) {
+    const rooms = createRoomManager(options);
+    const updates: string[] = [];
+    rooms.onRoundChange((room, round) =>
+      updates.push(round.started ? "started" : `${round.readyIds.size}/${room.players.length}`),
+    );
+    const { room, playerId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.start(room.code, playerId);
+    const roundId = room.round?.id ?? "";
+    return { rooms, room, roundId, updates, aliceId: playerId, bobId: bob.playerId };
+  }
+
+  test("crée un round en chargement au lancement de la partie", () => {
+    const { room, roundId } = startedRoom();
+    expect(roundId).toBeString();
+    expect(room.round?.started).toBe(false);
+  });
+
+  test("démarre le round quand tous les joueurs sont prêts, une seule fois", () => {
+    const { rooms, room, roundId, updates, aliceId, bobId } = startedRoom();
+    expect(rooms.ready(room.code, bobId, roundId)).toEqual({ ok: true });
+    expect(rooms.ready(room.code, bobId, roundId)).toEqual({ ok: true });
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.ready(room.code, aliceId, roundId);
+    expect(updates).toEqual(["1/2", "started"]);
+  });
+
+  test("refuse un roundId inconnu", () => {
+    const { rooms, room, bobId } = startedRoom();
+    expect(rooms.ready(room.code, bobId, "nope")).toEqual({ ok: false, code: "ROUND_NOT_FOUND" });
+    expect(rooms.ready("00000", bobId, "nope")).toEqual({ ok: false, code: "ROUND_NOT_FOUND" });
+  });
+
+  test("démarre le round quand le dernier joueur pas prêt quitte", () => {
+    const { rooms, room, roundId, updates, aliceId, bobId } = startedRoom();
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.leave(room.code, bobId);
+    expect(updates).toEqual(["1/2", "started"]);
+  });
+
+  test("retire un joueur prêt qui quitte du décompte", () => {
+    const { rooms, room, roundId, updates, aliceId } = startedRoom();
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.leave(room.code, aliceId);
+    expect(updates).toEqual(["1/2", "0/1"]);
+  });
+
+  test("démarre le round au délai maximum de chargement", async () => {
+    const { room, updates } = startedRoom({ loadingTimeoutMs: 5 });
+    await Bun.sleep(20);
+    expect(room.round?.started).toBe(true);
+    expect(updates).toEqual(["started"]);
+  });
+});
+
 describe("roomManager.onPlayersChange", () => {
   test("prévient à chaque arrivée et départ, sauf quand la salle est supprimée", () => {
     const rooms = createRoomManager();

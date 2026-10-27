@@ -73,7 +73,7 @@ L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur passe la 
 | `NOT_HOST` | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`) |
 | `GAME_ALREADY_STARTED` | La partie est déjà lancée |
 
-Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
+Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
 ## Départ
 
@@ -88,4 +88,3 @@ Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitt
 
 - Pas de reconnexion : le token est consommé à la première connexion.
 - Pas de nombre minimum de joueurs pour lancer la partie.
-- `game_started` ne fait que changer d'écran : le déroulé du round n'existe pas encore.
