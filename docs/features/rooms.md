@@ -8,7 +8,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec son pseudo, sans compte.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
-3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP.
+3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs.
 
 ## Créer une salle (SCRUM-33)
 
@@ -49,11 +49,25 @@ Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. Le co
 
 Le `token` est à usage unique. `/ws` répond 401 `INVALID_TOKEN` si le token est absent, inconnu, déjà utilisé ou expiré. Une requête avec un token valide mais sans upgrade WebSocket reçoit un 426 et libère la place.
 
+## Liste des joueurs en temps réel (SCRUM-35)
+
+Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changement de la liste :
+
+```json
+{ "type": "players_updated", "payload": { "hostId": "...", "players": [{ "id": "...", "nickname": "Alice" }] } }
+```
+
+- `players` est dans l'ordre d'arrivée, `hostId` identifie l'hôte.
+- Envoyé dès qu'un joueur rejoint en HTTP : un joueur qui n'a pas encore ouvert son WebSocket apparaît déjà, puisqu'il occupe une place.
+- Envoyé à chaque départ (voir ci-dessous), avec le nouvel `hostId` si l'hôte est parti.
+
+`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée et départ tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+
 ## Départ
 
 Le joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
 
-- à la fermeture de sa connexion WebSocket ;
+- à la fermeture de sa connexion WebSocket, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s (connexion perdue sans fermeture propre) ;
 - s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP.
 
 Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitte une salle non vide, `hostId` passe au plus ancien joueur restant.
@@ -61,4 +75,3 @@ Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitt
 ## Limites
 
 - Pas de reconnexion : le token est consommé à la première connexion.
-- Les autres joueurs ne sont pas prévenus d'une arrivée ou d'un départ.

@@ -4,6 +4,10 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { type: "welcome"; payload: { clientId: string } }
+  | {
+      type: "players_updated";
+      payload: { hostId: string; players: { id: string; nickname: string }[] };
+    }
   | { type: "pong"; payload: { ts: number } }
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };

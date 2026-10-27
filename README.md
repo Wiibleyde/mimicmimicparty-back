@@ -86,6 +86,7 @@ Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`
 | Sens              | `type`    | `payload`                     | Description                              |
 | ----------------- | --------- | ----------------------------- | ---------------------------------------- |
 | serveur → client  | `welcome` | `{ clientId: string }`        | Envoyé à la connexion, `clientId` = `playerId` |
+| serveur → client  | `players_updated` | `{ hostId, players: { id, nickname }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
 | client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif                     |
 | serveur → client  | `pong`    | `{ ts: number }`              | Réponse au `ping` (même `ts`)            |
 | client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
