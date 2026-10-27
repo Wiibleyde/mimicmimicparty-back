@@ -6,15 +6,15 @@ Protections du back contre les abus et les failles courantes. Les seuils sont re
 
 `secureHeaders` (`hono/secure-headers`, réglages par défaut) s'applique à toutes les réponses :
 
-| En-tête | Valeur |
-|---|---|
-| `X-Content-Type-Options` | `nosniff` |
-| `X-Frame-Options` | `SAMEORIGIN` |
-| `Strict-Transport-Security` | `max-age=15552000; includeSubDomains` |
-| `Referrer-Policy` | `no-referrer` |
-| `Cross-Origin-Opener-Policy` | `same-origin` |
-| `Cross-Origin-Resource-Policy` | `same-origin` |
-| `X-XSS-Protection` | `0` |
+| En-tête                        | Valeur                                |
+| ------------------------------ | ------------------------------------- |
+| `X-Content-Type-Options`       | `nosniff`                             |
+| `X-Frame-Options`              | `SAMEORIGIN`                          |
+| `Strict-Transport-Security`    | `max-age=15552000; includeSubDomains` |
+| `Referrer-Policy`              | `no-referrer`                         |
+| `Cross-Origin-Opener-Policy`   | `same-origin`                         |
+| `Cross-Origin-Resource-Policy` | `same-origin`                         |
+| `X-XSS-Protection`             | `0`                                   |
 
 Vérification : `curl -I http://localhost:3000/health`.
 
@@ -22,10 +22,10 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 
 ## Taille des requêtes
 
-| Cible | Limite | Dépassement |
-|---|---|---|
-| Corps d'une requête HTTP | 16 Kio | 413 `PAYLOAD_TOO_LARGE` |
-| Message WebSocket | 16 Kio (`maxPayloadLength`) | Connexion coupée par Bun (le client voit le code 1006) |
+| Cible                    | Limite                      | Dépassement                                            |
+| ------------------------ | --------------------------- | ------------------------------------------------------ |
+| Corps d'une requête HTTP | 16 Kio                      | 413 `PAYLOAD_TOO_LARGE`                                |
+| Message WebSocket        | 16 Kio (`maxPayloadLength`) | Connexion coupée par Bun (le client voit le code 1006) |
 
 16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal, elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
 
@@ -35,10 +35,10 @@ L'upload des sons, quand il existera, aura sa propre limite plus large sur sa ro
 
 Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mémoire par IP, sur une fenêtre fixe d'une minute. Au-delà du seuil, l'API répond 429 `TOO_MANY_REQUESTS` avec un en-tête `Retry-After` (en secondes).
 
-| Routes | Seuil par IP |
-|---|---|
-| Toutes | 300 requêtes / min |
-| `POST /rooms/create` | 10 / min |
+| Routes                    | Seuil par IP                                            |
+| ------------------------- | ------------------------------------------------------- |
+| Toutes                    | 300 requêtes / min                                      |
+| `POST /rooms/create`      | 10 / min                                                |
 | `POST /rooms/{code}/join` | 30 / min (limite aussi la recherche de codes au hasard) |
 
 Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances (un seul serveur, voir [ADR 0005](../adr/0005-deploiement-mono-serveur.md)).
@@ -47,10 +47,10 @@ Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage 
 
 Par défaut, l'IP est celle de la connexion TCP (`getConnInfo` de `@hono/bun`). Derrière un ou plusieurs proxys, toutes les requêtes viendraient du dernier proxy : on lit alors l'adresse du client dans un en-tête, avec deux variables (`src/http/client-ip.ts`) :
 
-| Variable | Rôle |
-|---|---|
+| Variable           | Rôle                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `CLIENT_IP_HEADER` | En-tête qui porte la chaîne d'adresses, en général `X-Forwarded-For`. Vide = adresse de la connexion TCP, en-têtes ignorés |
-| `TRUSTED_PROXIES` | Proxys de confiance, IP ou plages CIDR séparées par des virgules (IPv4 et IPv6) |
+| `TRUSTED_PROXIES`  | Proxys de confiance, IP ou plages CIDR séparées par des virgules (IPv4 et IPv6)                                            |
 
 Chaque proxy ajoute à droite de `X-Forwarded-For` l'adresse qui lui parle. Le back part de la connexion TCP, retire de droite à gauche les adresses de `TRUSTED_PROXIES` et garde la première qui n'en fait pas partie : c'est le client. Conséquences :
 
@@ -86,4 +86,4 @@ En production, `docker-compose.prod.yml` exige son propre `GARAGE_RPC_SECRET` (p
 
 - Dependabot (`.github/dependabot.yml`) propose chaque semaine les mises à jour des dépendances bun, des GitHub Actions et de l'image Docker de base. Les montées mineures et correctives sont groupées en une PR.
 - Le job `trivy` de la CI analyse dépendances, secrets et mauvaises configurations (voir [`ci.md`](ci.md)).
-- Secret scanning et push protection : à activer dans *Settings > Code security* du dépôt.
+- Secret scanning et push protection : à activer dans _Settings > Code security_ du dépôt.

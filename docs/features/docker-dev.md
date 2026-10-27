@@ -4,12 +4,12 @@ Le `docker-compose.yml` lance la stack de dev. Choix d'organisation : [ADR 0003]
 
 ## Services
 
-| Service    | Rôle                                | Port hôte (défaut) |
-| ---------- | ----------------------------------- | ------------------ |
-| `postgres` | Base PostgreSQL 18                  | 5432               |
-| `garage`   | Stockage objet S3 ([ADR 0002](../adr/0002-stockage-garage.md)) | 3900 |
-| `back`     | Serveur Bun avec rechargement à chaud | 3000             |
-| `front`    | Vite (profil `front`, voir ci-dessous) | 5173            |
+| Service    | Rôle                                                           | Port hôte (défaut) |
+| ---------- | -------------------------------------------------------------- | ------------------ |
+| `postgres` | Base PostgreSQL 18                                             | 5432               |
+| `garage`   | Stockage objet S3 ([ADR 0002](../adr/0002-stockage-garage.md)) | 3900               |
+| `back`     | Serveur Bun avec rechargement à chaud                          | 3000               |
+| `front`    | Vite (profil `front`, voir ci-dessous)                         | 5173               |
 
 ## Commandes
 
@@ -39,13 +39,13 @@ Le dépôt est monté dans `/app`. Une modification de code relance le serveur (
 
 Le compose lit le `.env` du back. `DATABASE_URL` et `S3_ENDPOINT` du `.env` servent au back lancé sur l'hôte (`localhost`) ; dans le conteneur ils sont remplacés pour pointer vers `postgres` et `garage`. Les autres variables `S3_*` sont transmises telles quelles.
 
-| Variable            | Défaut             | Usage                          |
-| ------------------- | ------------------ | ------------------------------ |
-| `PORT`              | `3000`             | Port exposé du back            |
-| `FRONT_PORT`        | `5173`             | Port exposé du front, origine CORS |
-| `POSTGRES_USER`     | `mimic`            | Utilisateur PostgreSQL         |
-| `POSTGRES_PASSWORD` | `mimic`            | Mot de passe PostgreSQL        |
-| `POSTGRES_DB`       | `mimicmimicparty`  | Nom de la base                 |
+| Variable            | Défaut            | Usage                              |
+| ------------------- | ----------------- | ---------------------------------- |
+| `PORT`              | `3000`            | Port exposé du back                |
+| `FRONT_PORT`        | `5173`            | Port exposé du front, origine CORS |
+| `POSTGRES_USER`     | `mimic`           | Utilisateur PostgreSQL             |
+| `POSTGRES_PASSWORD` | `mimic`           | Mot de passe PostgreSQL            |
+| `POSTGRES_DB`       | `mimicmimicparty` | Nom de la base                     |
 
 ## Front
 
