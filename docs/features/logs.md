@@ -1,0 +1,84 @@
+# Logs
+
+Tous les logs du back passent par le logger [pino](https://getpino.io) partagé de `src/lib/logger.ts`. Pas de `console.log` dans `src/`.
+
+## Format
+
+| `NODE_ENV` | Sortie |
+|---|---|
+| `development` (défaut, dont le compose de dev) | Une ligne lisible par log, colorée, via `pino-pretty` |
+| `production` (image Docker) | Une ligne JSON par log, sur la sortie standard |
+| `test` (`bun test`) | Rien : `LOG_LEVEL` vaut `silent` par défaut |
+
+`pino-pretty` est une dépendance de dev : il n'est chargé qu'en `development`, l'image de production ne l'embarque pas.
+
+Exemple de log JSON :
+
+```json
+{"level":"info","time":"2026-10-27T10:43:08.880Z","pid":1,"hostname":"back","requestId":"23f9278e-...","method":"GET","route":"/rooms/:code/join","path":"/rooms/12345/join","status":200,"durationMs":11,"msg":"HTTP request"}
+```
+
+## Niveaux
+
+Le niveau minimal se règle avec `LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`), `info` par défaut.
+
+| Niveau | Usage |
+|---|---|
+| `error` | Exception non gérée (avec la stack), réponse HTTP 5xx |
+| `warn` | Réponse HTTP 4xx, message WebSocket invalide, action refusée (ex. `start_game` par un non-hôte) |
+| `info` | Démarrage et arrêt du serveur, requête HTTP, connexion et déconnexion WebSocket, partie lancée |
+| `debug` | Requêtes sur `/health` (appelé toutes les 5 s par le healthcheck Docker), type de chaque message WebSocket reçu |
+
+## Champs
+
+Champs communs ajoutés par pino : `level`, `time` (ISO 8601), `pid`, `hostname`, `msg`.
+
+### Requêtes HTTP
+
+Middleware `requestLogger` (`src/http/request-logger.ts`), un log `HTTP request` par requête, une fois la réponse produite :
+
+| Champ | Contenu |
+|---|---|
+| `requestId` | Identifiant de la requête (`hono/request-id`), renvoyé au client dans l'en-tête `X-Request-Id` |
+| `method` | Méthode HTTP |
+| `route` | Route Hono qui a répondu (`/rooms/:code/join`) |
+| `path` | Chemin appelé, **sans la query string** |
+| `status` | Statut de la réponse |
+| `durationMs` | Durée de traitement en millisecondes |
+
+Une exception non gérée produit en plus un log `Unhandled error` avec `err` (type, message, stack) et le `requestId`.
+
+### WebSocket
+
+`src/ws/handler.ts` crée un logger enfant par connexion : chaque log porte `clientId` (l'identifiant du joueur) et `roomCode`.
+
+| Message | Niveau | Champs en plus |
+|---|---|---|
+| `WebSocket connected` | `info` | |
+| `WebSocket disconnected` | `info` | `closeCode` |
+| `Invalid WebSocket message` | `warn` | `code` (`INVALID_JSON`, `INVALID_MESSAGE`) |
+| `WebSocket message` | `debug` | `type` |
+| `Game started` | `info` | |
+| `Game start refused` | `warn` | `code` (`NOT_HOST`, `GAME_ALREADY_STARTED`) |
+
+Une connexion refusée (token invalide, requête sans upgrade) n'ouvre pas de WebSocket : elle apparaît dans le log HTTP de `/ws` (401 ou 426).
+
+## Données sensibles
+
+On ne logue jamais :
+
+- les tokens de connexion WebSocket : ils passent dans la query string de `/ws`, d'où `path` sans query ;
+- les secrets et la configuration (`DATABASE_URL`, clés S3...) ;
+- le contenu des messages WebSocket et des sons, seulement leur type.
+
+Pour suivre un joueur, on utilise `clientId` et `roomCode`, pas son pseudo.
+
+## Ajouter un log
+
+```ts
+import { logger } from "../lib/logger";
+
+logger.info({ roomCode, round }, "Round started");
+```
+
+Le contexte va dans l'objet en premier argument (des champs, pas de texte interpolé), le message reste fixe pour pouvoir filtrer dessus. Dans le handler WebSocket, on utilise le logger enfant `log` de la connexion.

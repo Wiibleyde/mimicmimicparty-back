@@ -1,0 +1,29 @@
+import type { MiddlewareHandler } from "hono";
+import { logger } from "../lib/logger";
+
+const quietPaths = new Set(["/health"]);
+
+export const requestLogger: MiddlewareHandler = async (c, next) => {
+  const start = performance.now();
+  await next();
+  const { status } = c.res;
+  const level =
+    status >= 500
+      ? "error"
+      : status >= 400
+        ? "warn"
+        : quietPaths.has(c.req.path)
+          ? "debug"
+          : "info";
+  logger[level](
+    {
+      requestId: c.get("requestId"),
+      method: c.req.method,
+      route: c.req.routePath,
+      path: c.req.path,
+      status,
+      durationMs: Math.round(performance.now() - start),
+    },
+    "HTTP request",
+  );
+};

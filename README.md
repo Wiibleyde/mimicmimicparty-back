@@ -128,6 +128,10 @@ Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.js
 
 GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `develop`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy` et `image` (build et scan). Une version se publie avec le workflow manuel `Release`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
 
+## Logs
+
+Logs pino : lisibles en dev, JSON en production, niveau réglé par `LOG_LEVEL` (`info` par défaut). Champs et niveaux : [`docs/features/logs.md`](docs/features/logs.md).
+
 ## Déploiement
 
 Cible : un serveur Linux avec Docker Compose (`docker-compose.prod.yml`, image publiée sur GHCR). Procédure : [`docs/features/deploiement.md`](docs/features/deploiement.md).

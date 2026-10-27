@@ -1,16 +1,18 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
-import { logger } from "hono/logger";
+import { requestId } from "hono/request-id";
 import { env } from "../lib/env";
 import { errorHandler, notFoundHandler } from "../lib/errors";
 import { roomRoutes } from "../modules/rooms/routes";
 import { wsRoutes } from "../ws/handler";
+import { requestLogger } from "./request-logger";
 import { createRouter } from "./router";
 import { healthRoutes } from "./routes/health";
 
 export const app = createRouter();
 
-app.use(logger());
+app.use(requestId());
+app.use(requestLogger);
 app.use(cors({ origin: env.frontOrigin }));
 
 app.route("/", healthRoutes);

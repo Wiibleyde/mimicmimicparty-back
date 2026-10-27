@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createRoute, z } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
 import { app } from "../http/app";
 import { createRouter } from "../http/router";
 import { errorHandler } from "./errors";
+import { logger } from "./logger";
 
 const echoRoute = createRoute({
   method: "get",
@@ -47,8 +48,14 @@ describe("erreurs JSON", () => {
     expect(await res.json()).toEqual({ n: 3 });
   });
 
-  test("renvoie un 500 JSON sans détail sur une exception", async () => {
+  test("renvoie un 500 JSON sans détail sur une exception et logue la stack", async () => {
+    const error = spyOn(logger, "error");
     const res = await testApp.request("/boom");
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.any(Error) }),
+      "Unhandled error",
+    );
+    error.mockRestore();
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({
       error: { code: "INTERNAL_ERROR", message: "Erreur interne" },
