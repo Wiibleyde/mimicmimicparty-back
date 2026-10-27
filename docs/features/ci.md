@@ -4,18 +4,18 @@ Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request et su
 
 ## Jobs
 
-| Job           | Vérifie                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------- |
-| `bun-version` | `Dockerfile` et `Dockerfile.dev` utilisent la même version de Bun que `.bun-version`|
-| `lint`        | `biome ci`                                                                                  |
-| `typecheck`   | `tsc --noEmit`                                                                              |
-| `test`        | `bun test`                                                                                  |
-| `openapi`     | Génération et publication de `openapi.json` en artefact                                     |
+| Job           | Vérifie                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| `bun-version` | `Dockerfile` et `Dockerfile.dev` utilisent la même version de Bun que `.bun-version`             |
+| `lint`        | `biome ci`                                                                                       |
+| `typecheck`   | `tsc --noEmit`                                                                                   |
+| `test`        | `bun test`                                                                                       |
+| `openapi`     | Génération et publication de `openapi.json` en artefact                                          |
 | `migrations`  | Les migrations s'appliquent sur une base vide et le schéma Prisma n'a pas de migration manquante |
-| `s3`          | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                   |
-| `docker`      | La stack `docker compose` démarre et `/health` répond                                       |
-| `trivy`       | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations         |
-| `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement) |
+| `s3`          | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                        |
+| `docker`      | La stack `docker compose` démarre et `/health` répond                                            |
+| `trivy`       | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations              |
+| `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement)       |
 
 Les jobs `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy` et `docker` tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue.
 
@@ -51,17 +51,17 @@ docker run --rm -v "$PWD":/src:ro aquasec/trivy fs --severity HIGH,CRITICAL --ig
 
 `Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production). L'argument de build `SENTRY_RELEASE` (la version publiée, ou le SHA du commit hors release) devient la release des erreurs envoyées à Sentry (voir [`sentry.md`](sentry.md)). Son point d'entrée est `scripts/entrypoint.ts` :
 
-| Commande                          | Effet                                                              |
-| --------------------------------- | ------------------------------------------------------------------ |
-| `start` (défaut)                  | Démarre le serveur                                                 |
-| `migrate`                         | `prisma migrate deploy`                                            |
-| `prisma <arguments>`              | Passe les arguments au CLI Prisma (`prisma migrate status`, ...)   |
+| Commande             | Effet                                                            |
+| -------------------- | ---------------------------------------------------------------- |
+| `start` (défaut)     | Démarre le serveur                                               |
+| `migrate`            | `prisma migrate deploy`                                          |
+| `prisma <arguments>` | Passe les arguments au CLI Prisma (`prisma migrate status`, ...) |
 
 ```bash
 docker run --rm --env-file .env ghcr.io/<organisation>/<dépôt>:<tag> migrate
 ```
 
-`DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement. 
+`DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement.
 `docker-compose.prod.yml` montre l'ordre attendu au déploiement : le service `migrate` (une seule exécution, `restart: "no"`) doit se terminer avec succès avant que `back` ne démarre (`service_completed_successfully`). Sur un autre orchestrateur, c'est l'équivalent d'un job ou d'un init container. `GARAGE_RPC_SECRET` y est obligatoire, sans valeur par défaut.
 
 ```bash

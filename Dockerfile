@@ -4,7 +4,9 @@ WORKDIR /app
 
 COPY package.json bun.lock prisma.config.ts ./
 COPY prisma ./prisma
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --production \
+    # typescript arrive comme peer optionnel de prisma, inutile au runtime (binaire Go de TS 7 signalé par trivy)
+    && rm -rf node_modules/typescript node_modules/@typescript
 
 
 FROM oven/bun:1.4.2-alpine
