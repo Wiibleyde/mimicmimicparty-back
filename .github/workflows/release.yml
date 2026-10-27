@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Type de nouvelle version
+        type: choice
+        options: [patch, minor, major]
+        required: true
+
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: echo "version=$(npm version "$BUMP" --no-git-tag-version | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+      - name: Commit sur develop, merge dans main et tag
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git commit -am "chore(release): v$VERSION"
+          git checkout -B main origin/main
+          git merge --no-ff develop -m "chore(release): merge develop into main for v$VERSION"
+          git tag -a "v$VERSION" -m "v$VERSION"
+          git push --atomic origin develop main "v$VERSION"
+
+  # Les push faits avec le GITHUB_TOKEN ne déclenchent pas d'autre workflow : la CI est appelée ici.
+  publish:
+    needs: release
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: read
+      packages: write

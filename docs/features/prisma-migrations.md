@@ -56,7 +56,7 @@ bun run db:generate
 
 ## Règles
 
-- Ne jamais modifier une migration déjà mergée sur `main` : en créer une nouvelle.
+- Ne jamais modifier une migration déjà mergée sur `develop` : en créer une nouvelle.
 - Ne pas supprimer ni renommer un dossier de `prisma/migrations`.
 - Ne pas éditer `prisma/migrations/migration_lock.toml`.
 - Une migration = un changement cohérent, liée à un ticket.
