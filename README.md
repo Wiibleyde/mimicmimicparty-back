@@ -83,20 +83,20 @@ Endpoint : `ws://localhost:3000/ws?token=<token>`, avec le token obtenu en créa
 une salle en HTTP (`POST /rooms/create`, `POST /rooms/{code}/join`, voir `docs/features/rooms.md`).
 Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`).
 
-| Sens              | `type`    | `payload`                     | Description                              |
-| ----------------- | --------- | ----------------------------- | ---------------------------------------- |
-| serveur → client  | `welcome` | `{ clientId: string }`        | Envoyé à la connexion, `clientId` = `playerId` |
-| serveur → client  | `players_updated` | `{ hostId, players: { id, nickname, color }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
-| client → serveur  | `start_game` | aucun                      | Lance la partie, réservé à l'hôte        |
-| serveur → client  | `game_started` | aucun                    | Partie lancée, envoyé à tous les joueurs de la salle |
-| client → serveur  | `ready`   | `{ roundId: string }`         | Son du round chargé, voir `docs/features/round-loading.md` |
-| serveur → client  | `ready_progress` | `{ roundId, ready, total }` | Progression du chargement, envoyée au lancement puis à chaque `ready` ou départ |
-| serveur → client  | `round_started` | `{ roundId }`            | Tous les joueurs sont prêts, ou délai de chargement dépassé |
-| client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif et synchronisation d'horloge |
-| serveur → client  | `pong`    | `{ ts: number, serverTs: number }` | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md` |
-| client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
-| serveur → client  | `echo`    | `{ text: string }`            | Renvoie le texte reçu                    |
-| serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `ROUND_NOT_FOUND`) |
+| Sens             | `type`            | `payload`                                        | Description                                                                                              |
+| ---------------- | ----------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| serveur → client | `welcome`         | `{ clientId: string }`                           | Envoyé à la connexion, `clientId` = `playerId`                                                           |
+| serveur → client | `players_updated` | `{ hostId, players: { id, nickname, color }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ                   |
+| client → serveur | `start_game`      | aucun                                            | Lance la partie, réservé à l'hôte                                                                        |
+| serveur → client | `game_started`    | aucun                                            | Partie lancée, envoyé à tous les joueurs de la salle                                                     |
+| client → serveur | `ready`           | `{ roundId: string }`                            | Son du round chargé, voir `docs/features/round-loading.md`                                               |
+| serveur → client | `ready_progress`  | `{ roundId, ready, total }`                      | Progression du chargement, envoyée au lancement puis à chaque `ready` ou départ                          |
+| serveur → client | `round_started`   | `{ roundId }`                                    | Tous les joueurs sont prêts, ou délai de chargement dépassé                                              |
+| client → serveur | `ping`            | `{ ts: number }`                                 | Heartbeat applicatif et synchronisation d'horloge                                                        |
+| serveur → client | `pong`            | `{ ts: number, serverTs: number }`               | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md`  |
+| client → serveur | `echo`            | `{ text: string }`                               | Message de test                                                                                          |
+| serveur → client | `echo`            | `{ text: string }`                               | Renvoie le texte reçu                                                                                    |
+| serveur → client | `error`           | `{ code, message }`                              | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `ROUND_NOT_FOUND`) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
 connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
@@ -109,22 +109,22 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 
 ## Scripts
 
-| Commande            | Description                                   |
-| ------------------- | --------------------------------------------- |
-| `bun dev`           | Lance le serveur avec rechargement à chaud    |
-| `bun start`         | Lance le serveur                              |
-| `bun test`          | Lance les tests                               |
-| `bun run test:s3`   | Lance les tests, y compris l'intégration S3   |
-| `bun run typecheck` | Vérification des types (`tsc --noEmit`)       |
-| `bun run lint`      | Lint avec Biome                               |
-| `bun run format`    | Formate le code avec Biome                    |
-| `bun run check`     | Lint + format + tri des imports (sans écrire) |
-| `bun run check:fix` | Idem, en appliquant les corrections           |
-| `bun run db:migrate` | Crée et applique les migrations (dev)        |
-| `bun run db:deploy` | Applique les migrations existantes            |
-| `bun run db:check`  | Détecte un changement de schéma sans migration |
-| `bun run db:generate` | Régénère le client Prisma                   |
-| `bun run db:studio` | Ouvre Prisma Studio pour consulter la base    |
+| Commande              | Description                                    |
+| --------------------- | ---------------------------------------------- |
+| `bun dev`             | Lance le serveur avec rechargement à chaud     |
+| `bun start`           | Lance le serveur                               |
+| `bun test`            | Lance les tests                                |
+| `bun run test:s3`     | Lance les tests, y compris l'intégration S3    |
+| `bun run typecheck`   | Vérification des types (`tsc --noEmit`)        |
+| `bun run lint`        | Lint avec Biome                                |
+| `bun run format`      | Formate le code avec Biome                     |
+| `bun run check`       | Lint + format + tri des imports (sans écrire)  |
+| `bun run check:fix`   | Idem, en appliquant les corrections            |
+| `bun run db:migrate`  | Crée et applique les migrations (dev)          |
+| `bun run db:deploy`   | Applique les migrations existantes             |
+| `bun run db:check`    | Détecte un changement de schéma sans migration |
+| `bun run db:generate` | Régénère le client Prisma                      |
+| `bun run db:studio`   | Ouvre Prisma Studio pour consulter la base     |
 
 ## Lint & format
 
@@ -137,6 +137,11 @@ GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et su
 ## Logs
 
 Logs pino : lisibles en dev, JSON en production, niveau réglé par `LOG_LEVEL` (`info` par défaut). Champs et niveaux : [`docs/features/logs.md`](docs/features/logs.md).
+
+## Erreurs (Sentry)
+
+Les erreurs 5xx et les exceptions du WebSocket remontent dans Sentry quand `SENTRY_DSN` est défini
+(vide par défaut : désactivé en local). Détails : [`docs/features/sentry.md`](docs/features/sentry.md).
 
 ## Déploiement
 

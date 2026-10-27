@@ -33,15 +33,15 @@ Toutes les erreurs HTTP ont le même corps JSON (`src/lib/errors.ts`) :
 { "error": { "code": "NOT_FOUND", "message": "Route introuvable" } }
 ```
 
-| Cas | Statut | `code` |
-|---|---|---|
-| `/ws` sans token valide | 401 | `INVALID_TOKEN` |
-| Route inconnue | 404 | `NOT_FOUND` |
-| Requête qui ne passe pas la validation zod | 400 | `INVALID_REQUEST` |
-| Corps de requête trop volumineux | 413 | `PAYLOAD_TOO_LARGE` |
-| Limite de débit dépassée | 429 | `TOO_MANY_REQUESTS` (avec `Retry-After`) |
-| `HTTPException` levée par un handler | son statut | `HTTP_ERROR` |
-| Exception non gérée | 500 | `INTERNAL_ERROR` (message générique, stack dans les logs, voir [`logs.md`](logs.md)) |
+| Cas                                        | Statut     | `code`                                                                               |
+| ------------------------------------------ | ---------- | ------------------------------------------------------------------------------------ |
+| `/ws` sans token valide                    | 401        | `INVALID_TOKEN`                                                                      |
+| Route inconnue                             | 404        | `NOT_FOUND`                                                                          |
+| Requête qui ne passe pas la validation zod | 400        | `INVALID_REQUEST`                                                                    |
+| Corps de requête trop volumineux           | 413        | `PAYLOAD_TOO_LARGE`                                                                  |
+| Limite de débit dépassée                   | 429        | `TOO_MANY_REQUESTS` (avec `Retry-After`)                                             |
+| `HTTPException` levée par un handler       | son statut | `HTTP_ERROR`                                                                         |
+| Exception non gérée                        | 500        | `INTERNAL_ERROR` (message générique, stack dans les logs, voir [`logs.md`](logs.md)) |
 
 `errorResponseSchema` est le schéma zod de ce corps (composant OpenAPI `ErrorResponse`) : les routes l'utilisent pour déclarer leurs réponses d'erreur.
 
