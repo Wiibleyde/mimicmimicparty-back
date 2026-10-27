@@ -90,14 +90,20 @@ describe("serveur WebSocket", () => {
     });
   });
 
-  test("répond pong à un ping", async () => {
+  test("répond pong à un ping avec l'heure du serveur", async () => {
+    const before = Date.now();
     ws.send(JSON.stringify({ type: "ping", payload: { ts: 123 } }));
-    expect(await next()).toEqual({ type: "pong", payload: { ts: 123 } });
+    const pong = await next();
+    const after = Date.now();
+    if (pong.type !== "pong") throw new Error(pong.type);
+    expect(pong.payload.ts).toBe(123);
+    expect(pong.payload.serverTs).toBeGreaterThanOrEqual(before);
+    expect(pong.payload.serverTs).toBeLessThanOrEqual(after);
   });
 
   test("accepte un message binaire", async () => {
     ws.send(new TextEncoder().encode(JSON.stringify({ type: "ping", payload: { ts: 7 } })));
-    expect(await next()).toEqual({ type: "pong", payload: { ts: 7 } });
+    expect(await next()).toMatchObject({ type: "pong", payload: { ts: 7 } });
   });
 
   test("renvoie un echo", async () => {

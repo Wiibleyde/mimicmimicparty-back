@@ -89,8 +89,8 @@ Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`
 | serveur → client  | `players_updated` | `{ hostId, players: { id, nickname }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
 | client → serveur  | `start_game` | aucun                      | Lance la partie, réservé à l'hôte        |
 | serveur → client  | `game_started` | aucun                    | Partie lancée, envoyé à tous les joueurs de la salle |
-| client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif                     |
-| serveur → client  | `pong`    | `{ ts: number }`              | Réponse au `ping` (même `ts`)            |
+| client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif et synchronisation d'horloge |
+| serveur → client  | `pong`    | `{ ts: number, serverTs: number }` | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md` |
 | client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
 | serveur → client  | `echo`    | `{ text: string }`            | Renvoie le texte reçu                    |
 | serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`) |

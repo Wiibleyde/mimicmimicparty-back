@@ -10,7 +10,7 @@ export type ServerMessage =
       payload: { hostId: string; players: { id: string; nickname: string }[] };
     }
   | { type: "game_started" }
-  | { type: "pong"; payload: { ts: number } }
+  | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
