@@ -48,7 +48,8 @@ Crée le dossier s'il n'existe pas. Mets à jour la doc concernée dans la même
 
 ## Git
 
-- Branches : `feature/SCRUM-XX-description-courte`.
+- Branches : `feature/SCRUM-XX-description-courte`, créées depuis `develop`.
+- Les PR ciblent `develop` (branche par défaut). Ne jamais merger ni pousser sur `main` : seul le workflow `Release` le fait (voir `docs/features/ci.md`).
 - Commits au format Conventional Commits avec le ticket Jira : `feat: add X (SCRUM-XX)`.
 - Titre de PR : `[SCRUM-XX] Description`.
 - Pas de ligne `Co-Authored-By` ni de mention "Generated with" dans les commits et PR.

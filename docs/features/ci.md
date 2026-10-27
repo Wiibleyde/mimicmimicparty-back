@@ -1,6 +1,6 @@
 # CI
 
-Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request, sur `main` et sur les tags `v*`. Un nouveau push annule le run en cours de la même branche.
+Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request et sur `develop`, et appelé par le workflow `Release` (voir plus bas). Un nouveau push annule le run en cours de la même branche.
 
 ## Jobs
 
@@ -15,7 +15,7 @@ Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request, sur 
 | `s3`          | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                   |
 | `docker`      | La stack `docker compose` démarre et `/health` répond                                       |
 | `trivy`       | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations         |
-| `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (hors pull request)   |
+| `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement) |
 
 Les jobs `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy` et `docker` tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue.
 
@@ -72,12 +72,17 @@ COMPOSE_FILE=docker-compose.prod.yml ./scripts/garage-init.sh
 
 Le job `image` démarre cette stack avec l'image construite (PostgreSQL vide, migrations, démarrage du back, `/health`).
 
-Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN` :
+Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN`, uniquement par le workflow `Release`, avec les tags `X.Y.Z`, `X.Y` et `latest`. Les pull requests et les push sur `develop` construisent et scannent l'image sans la publier.
 
-| Événement           | Tags                                      |
-| ------------------- | ----------------------------------------- |
-| push sur `main`     | `edge`, `sha-<commit>`                    |
-| tag `vX.Y.Z`        | `X.Y.Z`, `X.Y`, `latest`, `sha-<commit>`  |
-| pull request        | build et scan uniquement, pas de publication |
+## Release
 
-Pour publier une version : `git tag v1.2.3 && git push origin v1.2.3`.
+Branches ([ADR 0007](../adr/0007-branches-develop-main-et-release.md)) : `develop` est la branche par défaut, les PR la ciblent. `main` ne contient que les versions publiées : on n'y merge jamais à la main.
+
+Pour publier une version : onglet Actions, workflow `Release`, `Run workflow` sur `develop`, puis choisir `patch`, `minor` ou `major`. Le workflow :
+
+1. monte la version de `package.json` et commite `chore(release): vX.Y.Z` sur `develop` ;
+2. merge `develop` dans `main` avec `--no-ff` et pose le tag `vX.Y.Z` ;
+3. pousse `develop`, `main` et le tag (push atomique : tout ou rien) ;
+4. relance la CI complète sur le tag, puis publie l'image.
+
+La CI est appelée par le workflow (`workflow_call`) parce qu'un push fait avec le `GITHUB_TOKEN` ne déclenche pas d'autre workflow. Si elle échoue, le tag existe sans image : corriger sur `develop` et publier une nouvelle version.
