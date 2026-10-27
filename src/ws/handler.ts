@@ -68,7 +68,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         const { message } = result;
         switch (message.type) {
           case "ping":
-            send(ws, { type: "pong", payload: { ts: message.payload.ts } });
+            send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
             break;
           case "echo":
             send(ws, { type: "echo", payload: { text: message.payload.text } });
