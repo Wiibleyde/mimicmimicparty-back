@@ -42,6 +42,7 @@ Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. Le co
 |---|---|---|
 | 400 | `INVALID_REQUEST` | Pseudo ou code invalide |
 | 404 | `ROOM_NOT_FOUND` | Aucune salle ne correspond au code |
+| 409 | `GAME_STARTED` | La partie de la salle est déjà lancée |
 | 409 | `ROOM_FULL` | La salle a atteint sa capacité (8 joueurs par défaut) |
 | 409 | `NICKNAME_TAKEN` | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
 
@@ -63,6 +64,17 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
 
 `room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée et départ tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
 
+## Lancer la partie (SCRUM-36)
+
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur passe la salle en partie lancée (`started`) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+
+| `error.code` | Cas |
+|---|---|
+| `NOT_HOST` | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`) |
+| `GAME_ALREADY_STARTED` | La partie est déjà lancée |
+
+Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
+
 ## Départ
 
 Le joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
@@ -75,3 +87,5 @@ Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitt
 ## Limites
 
 - Pas de reconnexion : le token est consommé à la première connexion.
+- Pas de nombre minimum de joueurs pour lancer la partie.
+- `game_started` ne fait que changer d'écran : le déroulé du round n'existe pas encore.

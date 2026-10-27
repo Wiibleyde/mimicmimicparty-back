@@ -1,5 +1,6 @@
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
+  | { type: "start_game" }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -8,11 +9,12 @@ export type ServerMessage =
       type: "players_updated";
       payload: { hostId: string; players: { id: string; nickname: string }[] };
     }
+  | { type: "game_started" }
   | { type: "pong"; payload: { ts: number } }
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
-export type ErrorCode = "INVALID_JSON" | "INVALID_MESSAGE";
+export type ErrorCode = "INVALID_JSON" | "INVALID_MESSAGE" | "NOT_HOST" | "GAME_ALREADY_STARTED";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }
@@ -46,6 +48,8 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         code: "INVALID_MESSAGE",
         message: "`ping` requires a numeric `payload.ts`",
       };
+    case "start_game":
+      return { ok: true, message: { type: "start_game" } };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };
