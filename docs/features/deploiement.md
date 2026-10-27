@@ -19,7 +19,7 @@ Sur le serveur, récupérer `docker-compose.prod.yml`, `garage.toml` et `scripts
 | `FRONT_ORIGIN`                            | Origine du front (CORS), par exemple `https://mimic.example.com` |
 | `PORT`                                    | Port exposé du back                                    |
 | `GARAGE_RPC_SECRET`                       | 64 caractères hexadécimaux (obligatoire)               |
-| `TRUST_PROXY`                             | `true` derrière le reverse proxy, pour limiter le débit par IP réelle (voir [`securite.md`](securite.md)) |
+| `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`     | Derrière des proxys : en-tête portant l'IP du client (`X-Forwarded-For`) et proxys de confiance, pour limiter le débit par IP réelle (voir [`securite.md`](securite.md#adresse-du-client)) |
 
 ```bash
 export COMPOSE_FILE=docker-compose.prod.yml

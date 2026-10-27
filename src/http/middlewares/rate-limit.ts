@@ -3,19 +3,26 @@ import type { Context, MiddlewareHandler } from "hono";
 import { env } from "../../lib/env";
 import { errorBody } from "../../lib/errors";
 import type { RateWindow } from "../../lib/limits";
+import { createClientIpResolver } from "../client-ip";
 
 type Window = { count: number; resetAt: number };
 
-export function clientIp(c: Context): string | undefined {
-  if (env.trustProxy) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
-  }
+const resolveClientIp = createClientIpResolver({
+  header: env.clientIpHeader,
+  trustedProxies: env.trustedProxies,
+});
+
+function remoteAddress(c: Context) {
   try {
     return getConnInfo(c).remote.address;
   } catch {
     return undefined;
   }
+}
+
+export function clientIp(c: Context): string | undefined {
+  const headerValue = env.clientIpHeader ? c.req.header(env.clientIpHeader) : undefined;
+  return resolveClientIp(remoteAddress(c), headerValue);
 }
 
 export function rateLimit({ max, windowMs }: RateWindow): MiddlewareHandler {

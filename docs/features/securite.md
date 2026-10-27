@@ -45,7 +45,30 @@ Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage 
 
 ### Adresse du client
 
-Par défaut, l'IP est celle de la connexion TCP (`getConnInfo` de `@hono/bun`). Derrière un reverse proxy, toutes les requêtes viendraient du proxy : il faut alors `TRUST_PROXY=true` pour lire la première adresse de `X-Forwarded-For`. Ne l'activer que si le proxy réécrit cet en-tête, sinon un client peut le forger pour contourner la limite.
+Par défaut, l'IP est celle de la connexion TCP (`getConnInfo` de `@hono/bun`). Derrière un ou plusieurs proxys, toutes les requêtes viendraient du dernier proxy : on lit alors l'adresse du client dans un en-tête, avec deux variables (`src/http/client-ip.ts`) :
+
+| Variable | Rôle |
+|---|---|
+| `CLIENT_IP_HEADER` | En-tête qui porte la chaîne d'adresses, en général `X-Forwarded-For`. Vide = adresse de la connexion TCP, en-têtes ignorés |
+| `TRUSTED_PROXIES` | Proxys de confiance, IP ou plages CIDR séparées par des virgules (IPv4 et IPv6) |
+
+Chaque proxy ajoute à droite de `X-Forwarded-For` l'adresse qui lui parle. Le back part de la connexion TCP, retire de droite à gauche les adresses de `TRUSTED_PROXIES` et garde la première qui n'en fait pas partie : c'est le client. Conséquences :
+
+- une adresse ajoutée par le client lui-même, à gauche de la chaîne, n'est jamais lue ;
+- une requête qui n'arrive pas par un proxy de confiance garde l'adresse de sa connexion, quel que soit l'en-tête envoyé ;
+- si toute la chaîne est de confiance, l'adresse la plus à gauche est retenue.
+
+Exemple avec Cloudflare devant un reverse proxy (client -> Cloudflare -> reverse proxy -> back) :
+
+```bash
+CLIENT_IP_HEADER=X-Forwarded-For
+# IP du reverse proxy (réseau Docker), puis les plages publiées sur https://www.cloudflare.com/ips/
+TRUSTED_PROXIES=172.16.0.0/12,173.245.48.0/20,103.21.244.0/22,...
+```
+
+Avec un seul reverse proxy, `TRUSTED_PROXIES` ne contient que lui. Le back refuse de démarrer si `CLIENT_IP_HEADER` est défini sans `TRUSTED_PROXIES`, ou si une entrée n'est ni une IP ni une plage CIDR.
+
+Les plages Cloudflare changent rarement mais peuvent changer : les revérifier lors d'un déploiement.
 
 Une requête sans IP connue (`app.request` dans les tests) n'est pas limitée.
 

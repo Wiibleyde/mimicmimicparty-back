@@ -37,7 +37,7 @@ bun dev
 Le back vérifie la connexion à la base et au stockage (bucket et clé S3) au démarrage, et s'arrête
 si l'un des deux est injoignable.
 
-Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`). `TRUST_PROXY=true` fait lire l'IP du client dans `X-Forwarded-For`, derrière un reverse proxy uniquement.
+Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`). Derrière des proxys, `CLIENT_IP_HEADER` et `TRUSTED_PROXIES` indiquent où lire l'IP du client (voir [`docs/features/securite.md`](docs/features/securite.md#adresse-du-client)).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
 
 ## API HTTP
