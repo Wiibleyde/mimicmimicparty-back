@@ -8,7 +8,9 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 - `src/lib/logger.ts` : logger pino partagé, seul moyen de loguer (pas de `console.log`), voir `docs/features/logs.md`.
 - `src/infra/prisma.ts` : client Prisma partagé. Schéma et migrations dans `prisma/`, client généré dans `src/generated/prisma` (ne pas éditer).
 - `src/infra/storage.ts` : interface `Storage` du stockage objet, implémentation S3 (Garage, client S3 de Bun) et implémentation mémoire pour les tests. Config Garage dans `garage.toml`, init via `scripts/garage-init.sh`.
-- `src/ws/handler.ts` : gestion des connexions WebSocket.
+- `src/ws/handler.ts` : gestion des connexions WebSocket (taille max et quota de messages par client).
+- `src/http/middlewares/rate-limit.ts` : limite de débit par IP. Tous les seuils (débit, tailles) sont dans `src/lib/limits.ts`, voir `docs/features/securite.md`.
+- `scripts/init-env.sh` : crée le `.env` et génère les secrets. Aucun secret ne doit être commité.
 - `src/game/runtime/room-manager.ts` : salles en mémoire (code -> joueurs) et tokens de connexion WebSocket, voir `docs/features/rooms.md`.
 - `src/modules/rooms/routes.ts` : créer et rejoindre une salle en HTTP. Le WebSocket ne sert qu'au temps réel (ADR 0006).
 - `src/ws/protocol.ts` : types et validation des messages. **Doit rester synchronisé** avec `src/lib/ws/protocol.ts` du repo front : toute modification du protocole se fait dans les deux repos, et le tableau du `README.md` est mis à jour.

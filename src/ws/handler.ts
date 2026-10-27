@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
 import { errorBody } from "../lib/errors";
+import { limits, type RateWindow } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
@@ -43,7 +44,27 @@ const startErrors = {
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
 roomManager.onRoundChange((room, round) => broadcast(room, roundUpdate(room, round)));
 
-export const websocketHandler = { ...websocket, idleTimeout: 60, sendPings: true };
+export const POLICY_VIOLATION = 1008;
+
+export const websocketHandler = {
+  ...websocket,
+  idleTimeout: 60,
+  sendPings: true,
+  maxPayloadLength: limits.wsPayloadMaxBytes,
+};
+
+function messageQuota({ max, windowMs }: RateWindow) {
+  let count = 0;
+  let resetAt = 0;
+  return () => {
+    const now = Date.now();
+    if (now >= resetAt) {
+      count = 0;
+      resetAt = now + windowMs;
+    }
+    return ++count <= max;
+  };
+}
 
 export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
@@ -58,6 +79,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   upgradeWebSocket((c) => {
     const { code, playerId } = c.get("session");
     const log = logger.child({ clientId: playerId, roomCode: code });
+    const withinQuota = messageQuota(limits.wsMessages);
 
     return {
       onOpen(_event, ws) {
@@ -69,6 +91,10 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       },
 
       onMessage(event, ws) {
+        if (!withinQuota()) {
+          ws.close(POLICY_VIOLATION, "Too many messages");
+          return;
+        }
         const raw =
           typeof event.data === "string" ? event.data : Buffer.from(event.data as ArrayBuffer);
         const result = parseClientMessage(raw);

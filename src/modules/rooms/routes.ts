@@ -1,7 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type Admission, PLAYER_COLORS, roomManager } from "../../game/runtime/room-manager";
+import { rateLimit } from "../../http/middlewares/rate-limit";
 import { createRouter } from "../../http/router";
 import { errorBody, errorResponseSchema } from "../../lib/errors";
+import { limits } from "../../lib/limits";
 
 export const NICKNAME_MAX_LENGTH = 20;
 
@@ -43,6 +45,7 @@ const createRoomRoute = createRoute({
       content: { "application/json": { schema: admissionSchema } },
     },
     400: { description: "Pseudo ou couleur invalide", content: errorContent },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });
 
@@ -69,6 +72,7 @@ const joinRoomRoute = createRoute({
       description: "`GAME_STARTED`, `ROOM_FULL` ou `NICKNAME_TAKEN`",
       content: errorContent,
     },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });
 
@@ -83,7 +87,11 @@ function toBody({ room, playerId, token }: Admission) {
   return { code: room.code, playerId, hostId: room.hostId, players: room.players, token };
 }
 
-export const roomRoutes = createRouter()
+const router = createRouter();
+router.use("/rooms/create", rateLimit(limits.createRoomRate));
+router.use("/rooms/:code/join", rateLimit(limits.joinRoomRate));
+
+export const roomRoutes = router
   .openapi(createRoomRoute, (c) => {
     const { nickname, color } = c.req.valid("json");
     return c.json(toBody(roomManager.create(nickname, color)), 201);

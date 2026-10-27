@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Player, roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
-import { websocketHandler } from "./handler";
+import { limits } from "../lib/limits";
+import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
 describe("parseClientMessage", () => {
@@ -221,6 +222,32 @@ describe("serveur WebSocket", () => {
     expect(await karl.next()).toEqual(roundStarted);
     judy.ws.close();
     karl.ws.close();
+  });
+
+  async function closeCodeAfter(send: (client: WebSocket) => void) {
+    const { ws: client } = await openClient(roomManager.create("Mallory").token);
+    const closed = new Promise<number>((resolve) =>
+      client.addEventListener("close", (event) => resolve(event.code), { once: true }),
+    );
+    send(client);
+    return closed;
+  }
+
+  test("ferme la connexion d'un client qui dépasse son quota de messages", async () => {
+    const code = await closeCodeAfter((client) => {
+      for (let i = 0; i <= limits.wsMessages.max; i++) {
+        client.send(JSON.stringify({ type: "ping", payload: { ts: i } }));
+      }
+    });
+    expect(code).toBe(POLICY_VIOLATION);
+  });
+
+  test("ferme la connexion sur un message trop volumineux", async () => {
+    const code = await closeCodeAfter((client) => {
+      client.send("x".repeat(limits.wsPayloadMaxBytes + 1));
+    });
+    // Bun coupe la connexion sans trame de fermeture : le client voit 1006 plutôt que 1009.
+    expect([1006, 1009]).toContain(code);
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {

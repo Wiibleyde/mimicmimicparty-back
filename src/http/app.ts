@@ -1,10 +1,14 @@
 import { swaggerUI } from "@hono/swagger-ui";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
+import { secureHeaders } from "hono/secure-headers";
 import { env } from "../lib/env";
-import { errorHandler, notFoundHandler } from "../lib/errors";
+import { errorBody, errorHandler, notFoundHandler } from "../lib/errors";
+import { limits } from "../lib/limits";
 import { roomRoutes } from "../modules/rooms/routes";
 import { wsRoutes } from "../ws/handler";
+import { rateLimit } from "./middlewares/rate-limit";
 import { requestLogger } from "./request-logger";
 import { createRouter } from "./router";
 import { healthRoutes } from "./routes/health";
@@ -14,7 +18,15 @@ export const app = createRouter();
 // limitLength 0 : on ignore le X-Request-Id envoyé par le client, l'identifiant est toujours généré.
 app.use(requestId({ limitLength: 0 }));
 app.use(requestLogger);
+app.use(secureHeaders());
 app.use(cors({ origin: env.frontOrigin }));
+app.use(rateLimit(limits.globalRate));
+app.use(
+  bodyLimit({
+    maxSize: limits.bodyMaxBytes,
+    onError: (c) => c.json(errorBody("PAYLOAD_TOO_LARGE", "Requête trop volumineuse"), 413),
+  }),
+);
 
 app.route("/", healthRoutes);
 app.route("/", roomRoutes);

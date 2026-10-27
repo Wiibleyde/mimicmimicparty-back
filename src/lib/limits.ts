@@ -1,0 +1,12 @@
+export type RateWindow = { max: number; windowMs: number };
+
+const MINUTE_MS = 60_000;
+
+export const limits = {
+  bodyMaxBytes: 16 * 1024,
+  globalRate: { max: 300, windowMs: MINUTE_MS },
+  createRoomRate: { max: 10, windowMs: MINUTE_MS },
+  joinRoomRate: { max: 30, windowMs: MINUTE_MS },
+  wsPayloadMaxBytes: 16 * 1024,
+  wsMessages: { max: 20, windowMs: 1_000 },
+} satisfies Record<string, number | RateWindow>;

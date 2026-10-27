@@ -10,15 +10,16 @@ Cible : un serveur Linux avec Docker et le plugin Compose. Choix : [ADR 0005](..
 
 ## Installation
 
-Sur le serveur, récupérer `docker-compose.prod.yml`, `garage.toml` et `scripts/garage-init.sh` du dépôt (par exemple en clonant le tag déployé), puis créer le `.env` à partir de `.env.example` en remplaçant toutes les valeurs de dev :
+Sur le serveur, récupérer `docker-compose.prod.yml`, `garage.toml`, `.env.example`, `scripts/init-env.sh` et `scripts/garage-init.sh` du dépôt (par exemple en clonant le tag déployé), puis lancer `./scripts/init-env.sh` : il crée le `.env` et génère les secrets vides. Compléter ensuite le `.env` en remplaçant les valeurs de dev :
 
 | Variable                                  | À définir                                              |
 | ----------------------------------------- | ------------------------------------------------------ |
 | `POSTGRES_PASSWORD`                       | Mot de passe fort (obligatoire)                        |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Nouvelle paire de clés, importée par `garage-init.sh`  |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Générées par `init-env.sh`, importées par `garage-init.sh` |
 | `FRONT_ORIGIN`                            | Origine du front (CORS), par exemple `https://mimic.example.com` |
 | `PORT`                                    | Port exposé du back                                    |
-| `GARAGE_RPC_SECRET`                       | 64 caractères hexadécimaux (obligatoire)               |
+| `GARAGE_RPC_SECRET`                       | Généré par `init-env.sh` (obligatoire)                 |
+| `TRUST_PROXY`                             | `true` derrière le reverse proxy, pour limiter le débit par IP réelle (voir [`securite.md`](securite.md)) |
 
 ```bash
 export COMPOSE_FILE=docker-compose.prod.yml

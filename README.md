@@ -12,13 +12,14 @@ API de MimicMimicParty (Bun + TypeScript).
 Avec Docker (PostgreSQL, Garage et back, rechargement à chaud) :
 
 ```bash
-cp .env.example .env
+./scripts/init-env.sh
 docker compose up -d --build
 ./scripts/garage-init.sh
 docker compose down
 ```
 
-`garage-init.sh` n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket
+`init-env.sh` crée le `.env` et génère les secrets (clé S3, secret RPC de Garage) : aucun secret
+n'est commité. `garage-init.sh` n'est nécessaire qu'au premier lancement (ou après `down -v`). Tant que le bucket
 n'existe pas, le back s'arrête au démarrage puis redémarre tout seul une fois Garage initialisé.
 
 Le front s'ajoute avec `--profile front` (voir [`docs/features/docker-dev.md`](docs/features/docker-dev.md)).
@@ -27,7 +28,7 @@ Sans Docker pour le back :
 
 ```bash
 bun install
-cp .env.example .env
+./scripts/init-env.sh
 docker compose up -d postgres garage
 ./scripts/garage-init.sh
 bun run db:migrate
@@ -37,7 +38,7 @@ bun dev
 Le back vérifie la connexion à la base et au stockage (bucket et clé S3) au démarrage, et s'arrête
 si l'un des deux est injoignable.
 
-Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`).
+Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`). `TRUST_PROXY=true` fait lire l'IP du client dans `X-Forwarded-For`, derrière un reverse proxy uniquement.
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
 
 ## API HTTP
@@ -99,7 +100,13 @@ Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`
 | serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `ROUND_NOT_FOUND`) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
-connexions inactives depuis plus de 60 s.
+connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
+de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/features/securite.md`](docs/features/securite.md)).
+
+## Sécurité
+
+En-têtes de sécurité, limites de taille et de débit (429), quota WebSocket, secrets générés et
+Dependabot : [`docs/features/securite.md`](docs/features/securite.md).
 
 ## Scripts
 

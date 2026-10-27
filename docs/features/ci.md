@@ -31,7 +31,7 @@ Pour monter de version, modifier `.bun-version`, `Dockerfile` et `Dockerfile.dev
 
 ## S3
 
-Le job démarre Garage, exécute `scripts/garage-init.sh` puis `bun run test:s3`. Les clés viennent de `.env.example` (valeurs de dev uniquement).
+Le job démarre Garage, exécute `scripts/garage-init.sh` puis `bun run test:s3`. Les clés sont générées dans le `.env` par `scripts/init-env.sh`.
 
 ## Cache
 
@@ -62,10 +62,10 @@ docker run --rm --env-file .env ghcr.io/<organisation>/<dépôt>:<tag> migrate
 ```
 
 `DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement. 
-`docker-compose.prod.yml` montre l'ordre attendu au déploiement : le service `migrate` (une seule exécution, `restart: "no"`) doit se terminer avec succès avant que `back` ne démarre (`service_completed_successfully`). Sur un autre orchestrateur, c'est l'équivalent d'un job ou d'un init container. `GARAGE_RPC_SECRET` y est obligatoire, sans valeur par défaut.
+`docker-compose.prod.yml` montre l'ordre attendu au déploiement : le service `migrate` (une seule exécution, `restart: "no"`) doit se terminer avec succès avant que `back` ne démarre (`service_completed_successfully`). Sur un autre orchestrateur, c'est l'équivalent d'un job ou d'un init container. `GARAGE_RPC_SECRET` y est obligatoire, sans valeur par défaut : `init-env.sh` le génère dans le `.env`.
 
 ```bash
-export GARAGE_RPC_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+./scripts/init-env.sh
 BACK_IMAGE=ghcr.io/<organisation>/<dépôt>:<tag> docker compose -f docker-compose.prod.yml up -d
 COMPOSE_FILE=docker-compose.prod.yml ./scripts/garage-init.sh
 ```
