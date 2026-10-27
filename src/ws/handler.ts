@@ -13,18 +13,25 @@ function sendError(ws: WSContext, code: ErrorCode, message: string) {
   send(ws, { type: "error", payload: { code, message } });
 }
 
-function sendPlayers(ws: WSContext, { hostId, players }: Room) {
-  send(ws, { type: "players_updated", payload: { hostId, players } });
+function playersUpdated({ hostId, players }: Room): ServerMessage {
+  return { type: "players_updated", payload: { hostId, players } };
 }
 
 const socketsByPlayer = new Map<string, WSContext>();
 
-roomManager.onPlayersChange((room) => {
+function broadcast(room: Room, message: ServerMessage) {
   for (const { id } of room.players) {
     const ws = socketsByPlayer.get(id);
-    if (ws) sendPlayers(ws, room);
+    if (ws) send(ws, message);
   }
-});
+}
+
+const startErrors = {
+  NOT_HOST: "Seul l'hôte peut lancer la partie",
+  GAME_ALREADY_STARTED: "La partie est déjà lancée",
+} as const;
+
+roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
 
 export const websocketHandler = { ...websocket, idleTimeout: 60, sendPings: true };
 
@@ -46,7 +53,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         socketsByPlayer.set(playerId, ws);
         send(ws, { type: "welcome", payload: { clientId: playerId } });
         const room = roomManager.get(code);
-        if (room) sendPlayers(ws, room);
+        if (room) send(ws, playersUpdated(room));
       },
 
       onMessage(event, ws) {
@@ -66,6 +73,12 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           case "echo":
             send(ws, { type: "echo", payload: { text: message.payload.text } });
             break;
+          case "start_game": {
+            const started = roomManager.start(code, playerId);
+            if (started.ok) broadcast(started.room, { type: "game_started" });
+            else sendError(ws, started.code, startErrors[started.code]);
+            break;
+          }
         }
       },
 

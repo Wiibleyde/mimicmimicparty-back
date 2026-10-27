@@ -62,12 +62,16 @@ const joinRoomRoute = createRoute({
     },
     400: { description: "Code ou pseudo invalide", content: errorContent },
     404: { description: "`ROOM_NOT_FOUND`", content: errorContent },
-    409: { description: "`ROOM_FULL` ou `NICKNAME_TAKEN`", content: errorContent },
+    409: {
+      description: "`GAME_STARTED`, `ROOM_FULL` ou `NICKNAME_TAKEN`",
+      content: errorContent,
+    },
   },
 });
 
 const joinErrors = {
   ROOM_NOT_FOUND: { status: 404, message: "Aucune salle ne correspond à ce code" },
+  GAME_STARTED: { status: 409, message: "La partie a déjà commencé" },
   ROOM_FULL: { status: 409, message: "La salle est pleine" },
   NICKNAME_TAKEN: { status: 409, message: "Ce pseudo est déjà pris dans la salle" },
 } as const;

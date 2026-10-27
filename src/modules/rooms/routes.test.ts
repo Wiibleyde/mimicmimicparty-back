@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { roomManager } from "../../game/runtime/room-manager";
 import { app } from "../../http/app";
 
 function post(path: string, body: unknown) {
@@ -71,6 +72,14 @@ describe("POST /rooms/{code}/join", () => {
     const res = await post(`/rooms/${code}/join`, { nickname: "alice" });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "NICKNAME_TAKEN" } });
+  });
+
+  test("renvoie 409 GAME_STARTED quand la partie est lancée", async () => {
+    const { code, playerId } = await createRoom();
+    roomManager.start(code, playerId);
+    const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "GAME_STARTED" } });
   });
 
   test("renvoie 409 ROOM_FULL quand la salle est pleine", async () => {

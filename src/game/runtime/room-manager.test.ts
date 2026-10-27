@@ -102,6 +102,41 @@ describe("roomManager.connect", () => {
   });
 });
 
+describe("roomManager.start", () => {
+  test("lance la partie pour l'hôte, une seule fois", () => {
+    const rooms = createRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    expect(rooms.start(room.code, playerId)).toEqual({ ok: true, room });
+    expect(room.started).toBe(true);
+    expect(rooms.start(room.code, playerId)).toEqual({ ok: false, code: "GAME_ALREADY_STARTED" });
+  });
+
+  test("refuse un joueur qui n'est pas l'hôte", () => {
+    const rooms = createRoomManager();
+    const { room } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    expect(rooms.start(room.code, bob.playerId)).toEqual({ ok: false, code: "NOT_HOST" });
+    expect(room.started).toBe(false);
+  });
+
+  test("laisse le nouvel hôte lancer la partie après le départ de l'ancien", () => {
+    const rooms = createRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.leave(room.code, playerId);
+    expect(rooms.start(room.code, bob.playerId).ok).toBe(true);
+  });
+
+  test("refuse de rejoindre une partie lancée", () => {
+    const rooms = createRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    rooms.start(room.code, playerId);
+    expect(rooms.join(room.code, "Bob")).toEqual({ ok: false, code: "GAME_STARTED" });
+  });
+});
+
 describe("roomManager.onPlayersChange", () => {
   test("prévient à chaque arrivée et départ, sauf quand la salle est supprimée", () => {
     const rooms = createRoomManager();

@@ -12,6 +12,13 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("accepte un start_game sans payload", () => {
+    expect(parseClientMessage('{"type":"start_game"}')).toEqual({
+      ok: true,
+      message: { type: "start_game" },
+    });
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });
@@ -141,6 +148,30 @@ describe("serveur WebSocket", () => {
       payload: { hostId: guest.playerId, players: [gracePlayer] },
     });
     grace.ws.close();
+  });
+
+  test("lance la partie pour tous les joueurs quand l'hôte le demande", async () => {
+    const host = roomManager.create("Heidi");
+    const heidi = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Ivan");
+    if (!guest.ok) throw new Error(guest.code);
+    await heidi.next();
+    const ivan = await openClientInRoom(guest.token);
+
+    ivan.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await ivan.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
+
+    heidi.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await heidi.next()).toEqual({ type: "game_started" });
+    expect(await ivan.next()).toEqual({ type: "game_started" });
+
+    heidi.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await heidi.next()).toMatchObject({
+      type: "error",
+      payload: { code: "GAME_ALREADY_STARTED" },
+    });
+    heidi.ws.close();
+    ivan.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {
