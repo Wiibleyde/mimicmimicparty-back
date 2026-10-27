@@ -170,6 +170,11 @@ describe("serveur WebSocket", () => {
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
+    const progress = await heidi.next();
+    if (progress.type !== "ready_progress") throw new Error(progress.type);
+    const { roundId } = progress.payload;
+    expect(progress.payload).toEqual({ roundId, ready: 0, total: 2 });
+    expect(await ivan.next()).toEqual(progress);
 
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toMatchObject({
@@ -178,6 +183,41 @@ describe("serveur WebSocket", () => {
     });
     heidi.ws.close();
     ivan.ws.close();
+  });
+
+  test("démarre le round quand tous les joueurs sont prêts", async () => {
+    const host = roomManager.create("Judy");
+    const judy = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Karl");
+    if (!guest.ok) throw new Error(guest.code);
+    await judy.next();
+    const karl = await openClientInRoom(guest.token);
+
+    judy.ws.send(JSON.stringify({ type: "start_game" }));
+    await judy.next();
+    await karl.next();
+    const progress = await judy.next();
+    await karl.next();
+    if (progress.type !== "ready_progress") throw new Error(progress.type);
+    const { roundId } = progress.payload;
+
+    karl.ws.send(JSON.stringify({ type: "ready", payload: { roundId: "nope" } }));
+    expect(await karl.next()).toMatchObject({
+      type: "error",
+      payload: { code: "ROUND_NOT_FOUND" },
+    });
+
+    karl.ws.send(JSON.stringify({ type: "ready", payload: { roundId } }));
+    const halfReady = { type: "ready_progress", payload: { roundId, ready: 1, total: 2 } } as const;
+    expect(await judy.next()).toEqual(halfReady);
+    expect(await karl.next()).toEqual(halfReady);
+
+    judy.ws.send(JSON.stringify({ type: "ready", payload: { roundId } }));
+    const roundStarted = { type: "round_started", payload: { roundId } } as const;
+    expect(await judy.next()).toEqual(roundStarted);
+    expect(await karl.next()).toEqual(roundStarted);
+    judy.ws.close();
+    karl.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {

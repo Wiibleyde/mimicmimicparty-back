@@ -89,11 +89,14 @@ Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`
 | serveur → client  | `players_updated` | `{ hostId, players: { id, nickname }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
 | client → serveur  | `start_game` | aucun                      | Lance la partie, réservé à l'hôte        |
 | serveur → client  | `game_started` | aucun                    | Partie lancée, envoyé à tous les joueurs de la salle |
+| client → serveur  | `ready`   | `{ roundId: string }`         | Son du round chargé, voir `docs/features/round-loading.md` |
+| serveur → client  | `ready_progress` | `{ roundId, ready, total }` | Progression du chargement, envoyée au lancement puis à chaque `ready` ou départ |
+| serveur → client  | `round_started` | `{ roundId }`            | Tous les joueurs sont prêts, ou délai de chargement dépassé |
 | client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif et synchronisation d'horloge |
 | serveur → client  | `pong`    | `{ ts: number, serverTs: number }` | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md` |
 | client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
 | serveur → client  | `echo`    | `{ text: string }`            | Renvoie le texte reçu                    |
-| serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`) |
+| serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `ROUND_NOT_FOUND`) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
 connexions inactives depuis plus de 60 s.

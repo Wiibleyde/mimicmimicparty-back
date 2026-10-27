@@ -1,7 +1,15 @@
 export const MAX_PLAYERS = 8;
 export const CONNECT_TIMEOUT_MS = 30_000;
+export const LOADING_TIMEOUT_MS = 15_000;
 
 export type Player = { id: string; nickname: string };
+
+export type Round = {
+  id: string;
+  readyIds: Set<string>;
+  started: boolean;
+  loadingTimeout?: ReturnType<typeof setTimeout>;
+};
 
 export type Room = {
   code: string;
@@ -9,6 +17,7 @@ export type Room = {
   capacity: number;
   players: Player[];
   started: boolean;
+  round?: Round;
 };
 
 export type Session = { code: string; playerId: string };
@@ -23,6 +32,8 @@ export type StartResult =
   | { ok: true; room: Room }
   | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" };
 
+export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
+
 export function generateRoomCode(): string {
   return String(10000 + Math.floor(Math.random() * 90000));
 }
@@ -30,13 +41,30 @@ export function generateRoomCode(): string {
 export function createRoomManager({
   generateCode = generateRoomCode,
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
+  loadingTimeoutMs = LOADING_TIMEOUT_MS,
 } = {}) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
   const listeners = new Set<(room: Room) => void>();
+  const roundListeners = new Set<(room: Room, round: Round) => void>();
 
   function notify(room: Room) {
     for (const listener of listeners) listener(room);
+  }
+
+  function notifyRound(room: Room, round: Round) {
+    for (const listener of roundListeners) listener(room, round);
+  }
+
+  function startRound(room: Room, round: Round) {
+    round.started = true;
+    clearTimeout(round.loadingTimeout);
+    notifyRound(room, round);
+  }
+
+  function updateReadiness(room: Room, round: Round) {
+    if (round.readyIds.size >= room.players.length) startRound(room, round);
+    else notifyRound(room, round);
   }
 
   function leave(code: string, playerId: string) {
@@ -45,11 +73,17 @@ export function createRoomManager({
     room.players = room.players.filter((p) => p.id !== playerId);
     const [oldestPlayer] = room.players;
     if (!oldestPlayer) {
+      clearTimeout(room.round?.loadingTimeout);
       rooms.delete(code);
       return;
     }
     if (room.hostId === playerId) room.hostId = oldestPlayer.id;
     notify(room);
+    const { round } = room;
+    if (round && !round.started) {
+      round.readyIds.delete(playerId);
+      updateReadiness(room, round);
+    }
   }
 
   function admit(room: Room, player: Player): Admission {
@@ -96,7 +130,21 @@ export function createRoomManager({
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
       if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
       room.started = true;
+      const round: Round = { id: crypto.randomUUID(), readyIds: new Set(), started: false };
+      round.loadingTimeout = setTimeout(() => startRound(room, round), loadingTimeoutMs);
+      round.loadingTimeout.unref();
+      room.round = round;
       return { ok: true, room };
+    },
+
+    ready(code: string, playerId: string, roundId: string): ReadyResult {
+      const room = rooms.get(code);
+      const round = room?.round;
+      if (!room || !round || round.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      if (round.started || round.readyIds.has(playerId)) return { ok: true };
+      round.readyIds.add(playerId);
+      updateReadiness(room, round);
+      return { ok: true };
     },
 
     get(code: string): Room | undefined {
@@ -105,6 +153,10 @@ export function createRoomManager({
 
     onPlayersChange(listener: (room: Room) => void) {
       listeners.add(listener);
+    },
+
+    onRoundChange(listener: (room: Room, round: Round) => void) {
+      roundListeners.add(listener);
     },
 
     leave,

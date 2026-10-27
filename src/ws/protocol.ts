@@ -1,6 +1,7 @@
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "start_game" }
+  | { type: "ready"; payload: { roundId: string } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -10,11 +11,18 @@ export type ServerMessage =
       payload: { hostId: string; players: { id: string; nickname: string }[] };
     }
   | { type: "game_started" }
+  | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
+  | { type: "round_started"; payload: { roundId: string } }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
-export type ErrorCode = "INVALID_JSON" | "INVALID_MESSAGE" | "NOT_HOST" | "GAME_ALREADY_STARTED";
+export type ErrorCode =
+  | "INVALID_JSON"
+  | "INVALID_MESSAGE"
+  | "NOT_HOST"
+  | "GAME_ALREADY_STARTED"
+  | "ROUND_NOT_FOUND";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }
@@ -50,6 +58,15 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       };
     case "start_game":
       return { ok: true, message: { type: "start_game" } };
+    case "ready":
+      if (isRecord(payload) && typeof payload.roundId === "string") {
+        return { ok: true, message: { type: "ready", payload: { roundId: payload.roundId } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`ready` requires a string `payload.roundId`",
+      };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };
