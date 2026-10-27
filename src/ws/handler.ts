@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
 import { errorBody } from "../lib/errors";
+import { logger } from "../lib/logger";
 import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
 
 function send(ws: WSContext, message: ServerMessage) {
@@ -56,10 +57,12 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   },
   upgradeWebSocket((c) => {
     const { code, playerId } = c.get("session");
+    const log = logger.child({ clientId: playerId, roomCode: code });
 
     return {
       onOpen(_event, ws) {
         socketsByPlayer.set(playerId, ws);
+        log.info("WebSocket connected");
         send(ws, { type: "welcome", payload: { clientId: playerId } });
         const room = roomManager.get(code);
         if (room) send(ws, playersUpdated(room));
@@ -70,11 +73,13 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           typeof event.data === "string" ? event.data : Buffer.from(event.data as ArrayBuffer);
         const result = parseClientMessage(raw);
         if (!result.ok) {
+          log.warn({ errorCode: result.code }, "Invalid WebSocket message");
           sendError(ws, result.code, result.message);
           return;
         }
 
         const { message } = result;
+        log.debug({ type: message.type }, "WebSocket message");
         switch (message.type) {
           case "ping":
             send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
@@ -85,10 +90,12 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           case "start_game": {
             const started = roomManager.start(code, playerId);
             if (!started.ok) {
+              log.warn({ errorCode: started.code }, "Game start refused");
               sendError(ws, started.code, startErrors[started.code]);
               break;
             }
             const { room } = started;
+            log.info("Game started");
             broadcast(room, { type: "game_started" });
             if (room.round) broadcast(room, roundUpdate(room, room.round));
             break;
@@ -101,7 +108,8 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         }
       },
 
-      onClose() {
+      onClose(event) {
+        log.info({ closeCode: event.code }, "WebSocket disconnected");
         socketsByPlayer.delete(playerId);
         roomManager.leave(code, playerId);
       },

@@ -16,7 +16,8 @@ Chaque route se déclare avec `createRoute` puis `router.openapi(route, handler)
 
 ## Middlewares
 
-- `logger` (`hono/logger`) journalise chaque requête.
+- `requestId` (`hono/request-id`) attribue un identifiant à chaque requête, renvoyé dans l'en-tête `X-Request-Id`.
+- `requestLogger` (`src/http/request-logger.ts`) logue chaque requête avec ce `requestId`, voir [`logs.md`](logs.md).
 - `cors` (`hono/cors`) autorise l'origine `FRONT_ORIGIN` (défaut `http://localhost:5173`), preflight compris.
 
 ## Erreurs
@@ -33,7 +34,7 @@ Toutes les erreurs HTTP ont le même corps JSON (`src/lib/errors.ts`) :
 | Route inconnue | 404 | `NOT_FOUND` |
 | Requête qui ne passe pas la validation zod | 400 | `INVALID_REQUEST` |
 | `HTTPException` levée par un handler | son statut | `HTTP_ERROR` |
-| Exception non gérée | 500 | `INTERNAL_ERROR` (message générique, détail dans les logs) |
+| Exception non gérée | 500 | `INTERNAL_ERROR` (message générique, stack dans les logs, voir [`logs.md`](logs.md)) |
 
 `errorResponseSchema` est le schéma zod de ce corps (composant OpenAPI `ErrorResponse`) : les routes l'utilisent pour déclarer leurs réponses d'erreur.
 
