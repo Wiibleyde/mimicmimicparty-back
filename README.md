@@ -145,8 +145,12 @@ Les erreurs 5xx et les exceptions du WebSocket remontent dans Sentry quand `SENT
 
 ## Observabilité (OpenTelemetry)
 
-Traces (requêtes HTTP, messages WebSocket, Prisma) et métriques (salles actives, joueurs connectés, messages WebSocket, durée des requêtes) envoyées en OTLP HTTP quand `OTEL_EXPORTER_OTLP_ENDPOINT` est défini
+Traces (requêtes HTTP, messages WebSocket, Prisma), métriques (salles actives, connexions WebSocket, messages WebSocket, durée des requêtes) et logs envoyés en OTLP HTTP quand `OTEL_EXPORTER_OTLP_ENDPOINT` est défini
 (vide par défaut : désactivé). Liste des spans et métriques : [`docs/features/observabilite.md`](docs/features/observabilite.md).
+
+En local, `docker compose up -d` démarre aussi Grafana sur http://localhost:3001 (accès anonyme, ou `admin` / `admin`), déjà relié au back :
+logs, traces, métriques, dashboards _API_ et _Santé du jeu_. Ajouter un dashboard : l'exporter en JSON dans `observability/grafana/dashboards/`.
+Détails : [`docs/features/grafana.md`](docs/features/grafana.md).
 
 ## Déploiement
 
