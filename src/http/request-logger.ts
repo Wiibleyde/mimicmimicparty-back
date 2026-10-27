@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { matchedRoutes } from "hono/route";
 import { logger } from "../lib/logger";
 
 const quietPaths = new Set(["/health"]);
@@ -19,7 +20,8 @@ export const requestLogger: MiddlewareHandler = async (c, next) => {
     {
       requestId: c.get("requestId"),
       method: c.req.method,
-      route: c.req.routePath,
+      // Les middlewares app.use sont en ALL : sans route de méthode, aucune route n'a répondu (404).
+      route: matchedRoutes(c).findLast((r) => r.method !== "ALL")?.path ?? null,
       path: c.req.path,
       status,
       durationMs: Math.round(performance.now() - start),

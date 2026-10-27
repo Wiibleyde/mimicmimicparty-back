@@ -41,7 +41,7 @@ Middleware `requestLogger` (`src/http/request-logger.ts`), un log `HTTP request`
 |---|---|
 | `requestId` | Identifiant de la requête (`hono/request-id`), renvoyé au client dans l'en-tête `X-Request-Id` |
 | `method` | Méthode HTTP |
-| `route` | Route Hono qui a répondu (`/rooms/:code/join`) |
+| `route` | Route Hono qui a répondu (`/rooms/:code/join`), `null` si aucune (404 sur une route inconnue) |
 | `path` | Chemin appelé, **sans la query string** |
 | `status` | Statut de la réponse |
 | `durationMs` | Durée de traitement en millisecondes |

@@ -18,7 +18,13 @@ describe("logs des requêtes HTTP", () => {
     const requestId = res.headers.get("x-request-id");
     expect(requestId).toBeTruthy();
     expect(info).toHaveBeenCalledWith(
-      expect.objectContaining({ requestId, method: "GET", path: "/openapi.json", status: 200 }),
+      expect.objectContaining({
+        requestId,
+        method: "GET",
+        route: "/openapi.json",
+        path: "/openapi.json",
+        status: 200,
+      }),
       "HTTP request",
     );
   });
@@ -26,7 +32,15 @@ describe("logs des requêtes HTTP", () => {
   test("logue les erreurs client en warn", async () => {
     await app.request("/nope");
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "/nope", status: 404 }),
+      expect.objectContaining({ route: null, path: "/nope", status: 404 }),
+      "HTTP request",
+    );
+  });
+
+  test("logue la route paramétrée", async () => {
+    await app.request("/rooms/12345/join", { method: "POST" });
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ route: "/rooms/:code/join", path: "/rooms/12345/join" }),
       "HTTP request",
     );
   });
