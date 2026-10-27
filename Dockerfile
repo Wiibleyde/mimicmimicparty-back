@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2-alpine AS deps
+FROM oven/bun:1.4.4-alpine AS deps
 
 WORKDIR /app
 
@@ -7,7 +7,7 @@ COPY prisma ./prisma
 RUN bun install --frozen-lockfile --production
 
 
-FROM oven/bun:1.4.2-alpine
+FROM oven/bun:1.4.4-alpine
 
 WORKDIR /app
 
