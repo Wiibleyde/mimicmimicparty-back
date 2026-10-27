@@ -49,7 +49,7 @@ docker run --rm -v "$PWD":/src:ro aquasec/trivy fs --severity HIGH,CRITICAL --ig
 
 ## Image de production
 
-`Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production). Son point d'entrée est `scripts/entrypoint.ts` :
+`Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production). L'argument de build `SENTRY_RELEASE` (la version publiée, ou le SHA du commit hors release) devient la release des erreurs envoyées à Sentry (voir [`sentry.md`](sentry.md)). Son point d'entrée est `scripts/entrypoint.ts` :
 
 | Commande             | Effet                                                            |
 | -------------------- | ---------------------------------------------------------------- |

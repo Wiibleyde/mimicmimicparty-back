@@ -1,3 +1,4 @@
+import "./infra/sentry";
 import { app } from "./http/app";
 import { prisma } from "./infra/prisma";
 import { storage } from "./infra/storage";

@@ -1,8 +1,9 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createRoute, z } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
 import { app } from "../http/app";
 import { createRouter } from "../http/router";
+import { errorReporter } from "../infra/sentry";
 import { errorHandler } from "./errors";
 import { logger } from "./logger";
 
@@ -25,8 +26,34 @@ const testApp = createRouter()
   })
   .get("/forbidden", () => {
     throw new HTTPException(403, { message: "Interdit" });
+  })
+  .get("/unavailable", () => {
+    throw new HTTPException(503, { message: "Indisponible" });
   });
 testApp.onError(errorHandler);
+
+describe("remontée des erreurs à Sentry", () => {
+  const capture = spyOn(errorReporter, "capture");
+
+  afterEach(() => capture.mockClear());
+
+  test("remonte une exception non gérée", async () => {
+    await testApp.request("/boom");
+    expect(capture).toHaveBeenCalledWith(expect.any(Error), expect.any(Object));
+  });
+
+  test("remonte une HTTPException 5xx", async () => {
+    await testApp.request("/unavailable");
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  test("ne remonte pas les erreurs 4xx", async () => {
+    await testApp.request("/forbidden");
+    await testApp.request("/echo?n=abc");
+    await app.request("/nope");
+    expect(capture).not.toHaveBeenCalled();
+  });
+});
 
 describe("erreurs JSON", () => {
   test("renvoie un 404 JSON sur une route inconnue", async () => {

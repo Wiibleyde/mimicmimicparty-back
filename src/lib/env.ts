@@ -2,6 +2,10 @@ export const env = {
   port: Number(process.env.PORT ?? 3000),
   nodeEnv: process.env.NODE_ENV ?? "development",
   logLevel: process.env.LOG_LEVEL ?? (process.env.NODE_ENV === "test" ? "silent" : "info"),
+  sentry: {
+    dsn: process.env.SENTRY_DSN,
+    release: process.env.SENTRY_RELEASE,
+  },
   frontOrigin: process.env.FRONT_ORIGIN ?? "http://localhost:5173",
   clientIpHeader: process.env.CLIENT_IP_HEADER || undefined,
   trustedProxies: (process.env.TRUSTED_PROXIES ?? "")
