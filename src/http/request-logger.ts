@@ -20,7 +20,6 @@ export const requestLogger: MiddlewareHandler = async (c, next) => {
     {
       requestId: c.get("requestId"),
       method: c.req.method,
-      // Les middlewares app.use sont en ALL : sans route de méthode, aucune route n'a répondu (404).
       route: matchedRoutes(c).findLast((r) => r.method !== "ALL")?.path ?? null,
       path: c.req.path,
       status,
