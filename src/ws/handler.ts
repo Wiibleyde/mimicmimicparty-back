@@ -2,10 +2,17 @@ import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
+import { errorReporter } from "../infra/sentry";
 import { errorBody } from "../lib/errors";
 import { limits, type RateWindow } from "../lib/limits";
 import { logger } from "../lib/logger";
-import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
+import {
+  type ClientMessage,
+  type ErrorCode,
+  parseClientMessage,
+  type ServerMessage,
+  serialize,
+} from "./protocol";
 
 function send(ws: WSContext, message: ServerMessage) {
   ws.send(serialize(message));
@@ -81,6 +88,36 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
     const log = logger.child({ clientId: playerId, roomCode: code });
     const withinQuota = messageQuota(limits.wsMessages);
 
+    function dispatch(message: ClientMessage, ws: WSContext) {
+      log.debug({ type: message.type }, "WebSocket message");
+      switch (message.type) {
+        case "ping":
+          send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
+          break;
+        case "echo":
+          send(ws, { type: "echo", payload: { text: message.payload.text } });
+          break;
+        case "start_game": {
+          const started = roomManager.start(code, playerId);
+          if (!started.ok) {
+            log.warn({ errorCode: started.code }, "Game start refused");
+            sendError(ws, started.code, startErrors[started.code]);
+            break;
+          }
+          const { room } = started;
+          log.info("Game started");
+          broadcast(room, { type: "game_started" });
+          if (room.round) broadcast(room, roundUpdate(room, room.round));
+          break;
+        }
+        case "ready": {
+          const ready = roomManager.ready(code, playerId, message.payload.roundId);
+          if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
+          break;
+        }
+      }
+    }
+
     return {
       onOpen(_event, ws) {
         socketsByPlayer.set(playerId, ws);
@@ -104,33 +141,12 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           return;
         }
 
-        const { message } = result;
-        log.debug({ type: message.type }, "WebSocket message");
-        switch (message.type) {
-          case "ping":
-            send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
-            break;
-          case "echo":
-            send(ws, { type: "echo", payload: { text: message.payload.text } });
-            break;
-          case "start_game": {
-            const started = roomManager.start(code, playerId);
-            if (!started.ok) {
-              log.warn({ errorCode: started.code }, "Game start refused");
-              sendError(ws, started.code, startErrors[started.code]);
-              break;
-            }
-            const { room } = started;
-            log.info("Game started");
-            broadcast(room, { type: "game_started" });
-            if (room.round) broadcast(room, roundUpdate(room, room.round));
-            break;
-          }
-          case "ready": {
-            const ready = roomManager.ready(code, playerId, message.payload.roundId);
-            if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
-            break;
-          }
+        const { type } = result.message;
+        try {
+          dispatch(result.message, ws);
+        } catch (err) {
+          log.error({ err, type }, "WebSocket message failed");
+          errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
         }
       },
 

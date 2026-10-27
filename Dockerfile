@@ -11,7 +11,9 @@ FROM oven/bun:1.4.2-alpine
 
 WORKDIR /app
 
+ARG SENTRY_RELEASE
 ENV NODE_ENV=production
+ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
 RUN apk upgrade --no-cache
 

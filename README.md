@@ -138,6 +138,11 @@ GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et su
 
 Logs pino : lisibles en dev, JSON en production, niveau réglé par `LOG_LEVEL` (`info` par défaut). Champs et niveaux : [`docs/features/logs.md`](docs/features/logs.md).
 
+## Erreurs (Sentry)
+
+Les erreurs 5xx et les exceptions du WebSocket remontent dans Sentry quand `SENTRY_DSN` est défini
+(vide par défaut : désactivé en local). Détails : [`docs/features/sentry.md`](docs/features/sentry.md).
+
 ## Déploiement
 
 Cible : un serveur Linux avec Docker Compose (`docker-compose.prod.yml`, image publiée sur GHCR). Procédure : [`docs/features/deploiement.md`](docs/features/deploiement.md).
