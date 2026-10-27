@@ -27,6 +27,8 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 | Corps d'une requête HTTP | 16 Kio | 413 `PAYLOAD_TOO_LARGE` |
 | Message WebSocket | 16 Kio (`maxPayloadLength`) | Connexion coupée par Bun (le client voit le code 1006) |
 
+16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal, elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
+
 L'upload des sons, quand il existera, aura sa propre limite plus large sur sa route.
 
 ## Limite de débit HTTP
