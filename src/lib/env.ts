@@ -3,6 +3,11 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   logLevel: process.env.LOG_LEVEL ?? (process.env.NODE_ENV === "test" ? "silent" : "info"),
   frontOrigin: process.env.FRONT_ORIGIN ?? "http://localhost:5173",
+  clientIpHeader: process.env.CLIENT_IP_HEADER || undefined,
+  trustedProxies: (process.env.TRUSTED_PROXIES ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean),
   databaseUrl: process.env.DATABASE_URL,
   s3: {
     endpoint: process.env.S3_ENDPOINT,

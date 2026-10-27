@@ -37,7 +37,7 @@ bun dev
 Le back vérifie la connexion à la base et au stockage (bucket et clé S3) au démarrage, et s'arrête
 si l'un des deux est injoignable.
 
-Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`).
+Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`). Derrière des proxys, `CLIENT_IP_HEADER` et `TRUSTED_PROXIES` indiquent où lire l'IP du client (voir [`docs/features/securite.md`](docs/features/securite.md#adresse-du-client)).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
 
 ## API HTTP
@@ -99,7 +99,13 @@ Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`
 | serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `ROUND_NOT_FOUND`) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
-connexions inactives depuis plus de 60 s.
+connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
+de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/features/securite.md`](docs/features/securite.md)).
+
+## Sécurité
+
+En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSocket et Dependabot :
+[`docs/features/securite.md`](docs/features/securite.md).
 
 ## Scripts
 

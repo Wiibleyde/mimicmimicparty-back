@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { limits } from "../lib/limits";
 import { app } from "./app";
 
 describe("app HTTP", () => {
@@ -26,6 +27,24 @@ describe("app HTTP", () => {
   test("autorise l'origine du front via CORS", async () => {
     const res = await app.request("/health", { headers: { Origin: "http://localhost:5173" } });
     expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+  });
+
+  test("ajoute les en-têtes de sécurité", async () => {
+    const res = await app.request("/health");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res.headers.get("strict-transport-security")).toBeTruthy();
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  test("refuse un corps trop volumineux avec un 413 JSON", async () => {
+    const res = await app.request("/rooms/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nickname: "a".repeat(limits.bodyMaxBytes) }),
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
   });
 
   test("répond au preflight CORS", async () => {

@@ -22,4 +22,6 @@ Le calcul suppose un trajet aller égal au trajet retour : l'erreur sur `offset`
 
 ## Côté serveur
 
-`src/ws/handler.ts` répond au `ping` sans état ni limite de fréquence : `ts` est renvoyé tel quel, `serverTs` est lu au traitement du message. Le temps de traitement est négligeable devant le RTT, d'où un seul horodatage serveur au lieu de deux (réception et envoi).
+`src/ws/handler.ts` répond au `ping` sans état : `ts` est renvoyé tel quel, `serverTs` est lu au traitement du message. Le temps de traitement est négligeable devant le RTT, d'où un seul horodatage serveur au lieu de deux (réception et envoi).
+
+Les `ping` comptent dans le quota de messages WebSocket (20 par seconde et par connexion, voir [`securite.md`](securite.md)) : les 5 à 10 `ping` d'une mesure restent très en dessous.
