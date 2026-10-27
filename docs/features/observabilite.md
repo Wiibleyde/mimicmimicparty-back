@@ -2,6 +2,24 @@
 
 Le back produit des traces, des métriques et des logs [OpenTelemetry](https://opentelemetry.io) et les envoie en OTLP HTTP. En local, la stack Grafana du compose les reçoit : voir [`grafana.md`](grafana.md).
 
+## Vue d'ensemble : Sentry, OpenTelemetry, Grafana
+
+Trois outils se partagent le suivi du back. Ils se complètent, aucun ne remplace l'autre.
+
+| Outil                      | Question à laquelle il répond                                              | Rôle                                                                                                                                                                                        |
+| -------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Sentry](sentry.md)        | Est-ce que quelque chose a planté, où et chez qui ?                        | Service en ligne qui collecte les erreurs (stack trace, requête, joueur, salle, version déployée), regroupe les erreurs identiques et prévient l'équipe par e-mail à la première occurrence |
+| OpenTelemetry (cette page) | Comment le back se comporte : qu'est-ce qui est lent, combien de joueurs ? | Standard ouvert, pas un service : le back décrit son fonctionnement en traces, métriques et logs, et les envoie à l'outil de son choix (OTLP)                                               |
+| [Grafana](grafana.md)      | Où lit-on ces données ?                                                    | Interface qui affiche ce qu'envoie OpenTelemetry : dashboards, recherche de logs, traces, alertes                                                                                           |
+
+Les trois types de données OpenTelemetry :
+
+- **Traces** : le parcours détaillé d'une requête HTTP ou d'un message WebSocket, découpé en étapes (spans) avec leur durée. Exemple : « ce `start_game` a pris 12 ms, dont 8 ms de requête SQL ».
+- **Métriques** : des chiffres dans le temps (salles actives, joueurs connectés, messages par seconde, temps de réponse).
+- **Logs** : les logs pino ([`logs.md`](logs.md)), rattachés à la trace qui les a produits.
+
+En pratique : une alerte Sentry signale une erreur ; Grafana aide à comprendre le contexte (pic de messages, synchronisation lente, route qui ralentit) en passant du log à la trace.
+
 ## Activation
 
 `src/infra/telemetry.ts` initialise le SDK (`@opentelemetry/sdk-node`) au chargement du module. C'est le premier import de `src/index.ts`, avant Sentry et le reste du serveur.
@@ -56,14 +74,14 @@ Un log émis pendant un span porte `traceId` et `spanId` (mixin pino de `src/lib
 
 Quand la télémétrie est active, chaque log part aussi en OTLP (`src/infra/otlp-log-stream.ts`, un second flux pino à côté de la console) :
 
-| Log pino | Log OpenTelemetry |
-|---|---|
-| `msg` | Corps |
-| `level` | Sévérité (`SeverityNumber` et texte) |
-| `time` | Horodatage |
-| `err` | Attributs `exception.type`, `exception.message`, `exception.stacktrace` |
-| Autres champs (`requestId`, `roomCode`...) | Attributs |
-| Span actif | Contexte de trace du log (`trace_id`, `span_id` dans Loki) |
+| Log pino                                   | Log OpenTelemetry                                                       |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| `msg`                                      | Corps                                                                   |
+| `level`                                    | Sévérité (`SeverityNumber` et texte)                                    |
+| `time`                                     | Horodatage                                                              |
+| `err`                                      | Attributs `exception.type`, `exception.message`, `exception.stacktrace` |
+| Autres champs (`requestId`, `roomCode`...) | Attributs                                                               |
+| Span actif                                 | Contexte de trace du log (`trace_id`, `span_id` dans Loki)              |
 
 `pid` et `hostname` ne sont pas repris : la ressource OpenTelemetry porte déjà le processus et la machine.
 

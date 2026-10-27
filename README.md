@@ -152,6 +152,8 @@ En local, `docker compose up -d` démarre aussi Grafana sur http://localhost:300
 logs, traces, métriques, dashboards _API_ et _Santé du jeu_. Ajouter un dashboard : l'exporter en JSON dans `observability/grafana/dashboards/`.
 Détails : [`docs/features/grafana.md`](docs/features/grafana.md).
 
+Rôle de chaque outil (Sentry pour les erreurs, OpenTelemetry pour produire les données, Grafana pour les lire) : [`docs/features/observabilite.md`](docs/features/observabilite.md#vue-densemble--sentry-opentelemetry-grafana).
+
 ## Déploiement
 
 Cible : un serveur Linux avec Docker Compose (`docker-compose.prod.yml`, image publiée sur GHCR). Procédure : [`docs/features/deploiement.md`](docs/features/deploiement.md).
