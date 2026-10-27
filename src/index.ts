@@ -14,3 +14,11 @@ const server = Bun.serve({
 });
 
 console.log(`Server listening on ${server.url}`);
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, async () => {
+    await server.stop(true);
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+}

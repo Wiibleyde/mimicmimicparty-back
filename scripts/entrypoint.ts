@@ -13,9 +13,6 @@ async function runPrisma(args: string[]) {
 const [command = "start", ...args] = process.argv.slice(2);
 
 if (command === "start") {
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => process.exit(0));
-  }
   await import("../src/index");
 } else if (command === "migrate") {
   process.exit(await runPrisma(["migrate", "deploy"]));

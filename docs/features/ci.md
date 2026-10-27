@@ -17,7 +17,7 @@ Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request, sur 
 | `trivy`       | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations         |
 | `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (hors pull request)   |
 
-Les jobs `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy` et `docker` tournent en parallèle. `image` attend `lint`, `typecheck`, `test` et `trivy`.
+Les jobs `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy` et `docker` tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue.
 
 ## Version de Bun
 

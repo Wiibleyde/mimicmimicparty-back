@@ -106,7 +106,7 @@ jobs:
           trivyignores: .trivyignore.yaml
 
   image:
-    needs: [lint, typecheck, test, trivy]
+    needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
