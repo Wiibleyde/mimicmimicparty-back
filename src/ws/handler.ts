@@ -3,7 +3,7 @@ import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
-import { gameMetrics, observeActiveRooms } from "../infra/metrics";
+import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes, tracer } from "../infra/telemetry";
 import { errorBody } from "../lib/errors";
@@ -53,7 +53,6 @@ const startErrors = {
 
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
 roomManager.onRoundChange((room, round) => broadcast(room, roundUpdate(room, round)));
-observeActiveRooms(() => roomManager.count());
 
 export const POLICY_VIOLATION = 1008;
 
@@ -150,7 +149,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
     return {
       onOpen(_event, ws) {
         socketsByPlayer.set(playerId, ws);
-        gameMetrics.connectedPlayers.add(1);
+        instruments().connectedPlayers.add(1);
         log.info("WebSocket connected");
         send(ws, { type: "welcome", payload: { clientId: playerId } });
         const room = roomManager.get(code);
@@ -159,6 +158,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
 
       onMessage(event, ws) {
         if (!withinQuota()) {
+          instruments().wsMessages.add(1, { [telemetryAttributes.wsMessageType]: "rate_limited" });
           ws.close(POLICY_VIOLATION, "Too many messages");
           return;
         }
@@ -172,15 +172,15 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
             span.updateName(`ws ${type}`);
             span.setAttributes(attributes);
             span.end();
-            gameMetrics.wsMessages.add(1, attributes);
-            gameMetrics.wsMessageDuration.record((performance.now() - start) / 1000, attributes);
+            instruments().wsMessages.add(1, attributes);
+            instruments().wsMessageDuration.record((performance.now() - start) / 1000, attributes);
           },
         );
       },
 
       onClose(event) {
         log.info({ closeCode: event.code }, "WebSocket disconnected");
-        gameMetrics.connectedPlayers.add(-1);
+        instruments().connectedPlayers.add(-1);
         socketsByPlayer.delete(playerId);
         roomManager.leave(code, playerId);
       },

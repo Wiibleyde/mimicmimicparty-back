@@ -14,7 +14,7 @@ Les exporteurs ajoutent eux-mêmes `/v1/traces` et `/v1/metrics` à l'URL. Les a
 
 Désactivée, la télémétrie ne coûte rien : l'API OpenTelemetry renvoie des spans et des instruments vides, et le back démarre normalement.
 
-À l'arrêt (`SIGINT`, `SIGTERM`), `shutdownTelemetry()` envoie les dernières données avant de quitter.
+À l'arrêt (`SIGINT`, `SIGTERM`), `shutdownTelemetry()` envoie les dernières données avant de quitter. L'envoi est limité à 3 s : un collecteur qui ne répond pas ne bloque pas l'arrêt (Docker tue le conteneur 10 s après `SIGTERM`).
 
 Ressource : `service.name=mimicmimicparty-back`.
 
@@ -38,13 +38,13 @@ Chaque message WebSocket a sa propre trace. Les logs émis à l'ouverture de la 
 
 Exportées toutes les 60 s. Les durées sont en secondes, comme le recommandent les conventions OpenTelemetry.
 
-| Métrique                       | Type                        | Unité       | Attributs                                                        | Contenu                                                                                      |
-| ------------------------------ | --------------------------- | ----------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `http.server.request.duration` | Histogramme                 | `s`         | `http.request.method`, `http.route`, `http.response.status_code` | Durée des requêtes HTTP (convention OpenTelemetry). Sert aussi au débit et au taux d'erreurs |
-| `mimic.rooms.active`           | Jauge                       | `{room}`    |                                                                  | Salles ouvertes                                                                              |
-| `mimic.players.connected`      | Compteur montant/descendant | `{player}`  |                                                                  | Joueurs connectés en WebSocket                                                               |
-| `mimic.ws.messages`            | Compteur                    | `{message}` | `mimic.ws.message.type`                                          | Messages WebSocket reçus (`invalid` pour un message illisible)                               |
-| `mimic.ws.message.duration`    | Histogramme                 | `s`         | `mimic.ws.message.type`                                          | Durée de traitement d'un message WebSocket                                                   |
+| Métrique                       | Type                        | Unité          | Attributs                                                        | Contenu                                                                                                                                                                                                                                         |
+| ------------------------------ | --------------------------- | -------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `http.server.request.duration` | Histogramme                 | `s`            | `http.request.method`, `http.route`, `http.response.status_code` | Durée des requêtes HTTP (convention OpenTelemetry). Sert aussi au débit et au taux d'erreurs. Une méthode hors de la liste standard (`PROPFIND`...) est notée `_OTHER`, la valeur d'origine reste dans le span (`http.request.method_original`) |
+| `mimic.rooms.active`           | Jauge                       | `{room}`       |                                                                  | Salles ouvertes                                                                                                                                                                                                                                 |
+| `mimic.players.connected`      | Compteur montant/descendant | `{connection}` |                                                                  | Connexions WebSocket ouvertes. Compte des connexions, pas des joueurs : un joueur qui se reconnecte compte deux fois tant que l'ancienne connexion n'est pas fermée                                                                             |
+| `mimic.ws.messages`            | Compteur                    | `{message}`    | `mimic.ws.message.type`                                          | Messages WebSocket reçus : `invalid` pour un message illisible, `rate_limited` pour un message refusé par le quota (la connexion est alors fermée, sans span)                                                                                   |
+| `mimic.ws.message.duration`    | Histogramme                 | `s`            | `mimic.ws.message.type`                                          | Durée de traitement d'un message WebSocket                                                                                                                                                                                                      |
 
 Les attributs des métriques restent à faible cardinalité : pas de code de salle ni d'identifiant de joueur, qui sont réservés aux spans.
 
@@ -73,7 +73,7 @@ tracer.startActiveSpan(
 );
 ```
 
-Les instruments sont déclarés dans `src/infra/metrics.ts` à partir de `meter`. Nommer une métrique en minuscules, par espace de noms séparé par des points (`mimic.<domaine>.<mesure>`), avec une unité UCUM (`s`, `By`, `{room}`...). Reprendre une convention OpenTelemetry existante quand il y en a une (`http.*`, `error.type`...).
+Les instruments sont déclarés dans `createInstruments()` (`src/infra/metrics.ts`) et s'utilisent via `instruments()`. Ils sont créés au premier usage : le meter OpenTelemetry n'a pas de proxy, un instrument créé avant le démarrage du SDK resterait inactif. Pour la même raison, la jauge des salles est enregistrée au démarrage, dans `src/index.ts`. Nommer une métrique en minuscules, par espace de noms séparé par des points (`mimic.<domaine>.<mesure>`), avec une unité UCUM (`s`, `By`, `{room}`...). Reprendre une convention OpenTelemetry existante quand il y en a une (`http.*`, `error.type`...).
 
 ## Tests
 

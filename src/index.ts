@@ -1,6 +1,8 @@
 import "./infra/telemetry";
 import "./infra/sentry";
+import { roomManager } from "./game/runtime/room-manager";
 import { app } from "./http/app";
+import { observeActiveRooms } from "./infra/metrics";
 import { prisma } from "./infra/prisma";
 import { storage } from "./infra/storage";
 import { shutdownTelemetry } from "./infra/telemetry";
@@ -24,14 +26,23 @@ const server = Bun.serve({
   websocket: websocketHandler,
 });
 
+observeActiveRooms(() => roomManager.count());
+
 logger.info({ url: server.url.href }, "Server listening");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     logger.info({ signal }, "Shutting down");
-    await server.stop(true);
-    await prisma.$disconnect();
-    await shutdownTelemetry();
-    process.exit(0);
+    let exitCode = 0;
+    try {
+      await server.stop(true);
+      await prisma.$disconnect();
+      await shutdownTelemetry();
+    } catch (err) {
+      logger.error({ err }, "Shutdown failed");
+      exitCode = 1;
+    } finally {
+      process.exit(exitCode);
+    }
   });
 }

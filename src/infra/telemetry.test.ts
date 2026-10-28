@@ -5,11 +5,12 @@ import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-tr
 import { Hono } from "hono";
 import { roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
-import { httpTelemetry } from "../http/telemetry";
+import { httpTelemetry, normalizedMethod } from "../http/telemetry";
 import { errorHandler } from "../lib/errors";
+import { limits } from "../lib/limits";
 import { traceContext } from "../lib/logger";
 import { websocketHandler } from "../ws/handler";
-import { gameMetrics, httpRequestDuration } from "./metrics";
+import { instruments } from "./metrics";
 import { tracer } from "./telemetry";
 
 const exporter = new InMemorySpanExporter();
@@ -32,13 +33,16 @@ afterEach(() => exporter.reset());
 
 function spanNamed(name: string) {
   const span = exporter.getFinishedSpans().find((s) => s.name === name);
-  if (!span) throw new Error(`Span ${name} absent`);
+  if (!span) {
+    const names = exporter.getFinishedSpans().map((s) => s.name);
+    throw new Error(`Span ${name} absent (spans : ${names.join(", ")})`);
+  }
   return span;
 }
 
 describe("traces et métriques HTTP", () => {
   test("crée un span serveur nommé d'après la route", async () => {
-    const record = spyOn(httpRequestDuration, "record");
+    const record = spyOn(instruments().httpRequestDuration, "record");
     await app.request("/health");
 
     const span = spanNamed("GET /health");
@@ -55,6 +59,12 @@ describe("traces et métriques HTTP", () => {
       "http.response.status_code": 200,
     });
     record.mockRestore();
+  });
+
+  test("ramène une méthode hors de la liste standard à _OTHER", () => {
+    expect(normalizedMethod("GET")).toBe("GET");
+    expect(normalizedMethod("PATCH")).toBe("PATCH");
+    expect(normalizedMethod("PROPFIND")).toBe("_OTHER");
   });
 
   test("marque le span en erreur sur une exception non gérée", async () => {
@@ -115,7 +125,7 @@ describe("traces et métriques WebSocket", () => {
   }
 
   test("crée un span par message, nommé d'après son type", async () => {
-    const add = spyOn(gameMetrics.wsMessages, "add");
+    const add = spyOn(instruments().wsMessages, "add");
     const client = await connect();
     client.ws.send(JSON.stringify({ type: "ping", payload: { ts: 1 } }));
     await client.nextMessage();
@@ -157,14 +167,28 @@ describe("traces et métriques WebSocket", () => {
   });
 
   test("compte les joueurs connectés", async () => {
-    const add = spyOn(gameMetrics.connectedPlayers, "add");
+    const add = spyOn(instruments().connectedPlayers, "add");
     const client = await connect();
     expect(add).toHaveBeenCalledWith(1);
 
     client.ws.close();
-    while (!add.mock.calls.some((args) => args.length === 1 && args[0] === -1)) {
-      await Bun.sleep(5);
+    const disconnected = () => add.mock.calls.some((args) => args.length === 1 && args[0] === -1);
+    const deadline = Date.now() + 1_000;
+    while (!disconnected() && Date.now() < deadline) await Bun.sleep(5);
+    expect(add).toHaveBeenCalledWith(-1);
+    add.mockRestore();
+  });
+
+  test("compte les messages refusés par le quota", async () => {
+    const add = spyOn(instruments().wsMessages, "add");
+    const client = await connect();
+    const closed = new Promise((resolve) => client.ws.addEventListener("close", resolve));
+    for (let i = 0; i <= limits.wsMessages.max; i++) {
+      client.ws.send(JSON.stringify({ type: "ping", payload: { ts: i } }));
     }
+    await closed;
+
+    expect(add).toHaveBeenCalledWith(1, { "mimic.ws.message.type": "rate_limited" });
     add.mockRestore();
   });
 });

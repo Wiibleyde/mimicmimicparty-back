@@ -20,13 +20,18 @@ const sdk = env.otlpEndpoint
 
 sdk?.start();
 
+const SHUTDOWN_TIMEOUT_MS = 3_000;
+
+// Docker envoie SIGKILL 10 s après SIGTERM : un collecteur qui ne répond pas ne doit pas bloquer l'arrêt.
 export async function shutdownTelemetry() {
-  await sdk?.shutdown();
+  if (!sdk) return;
+  await Promise.race([sdk.shutdown(), Bun.sleep(SHUTDOWN_TIMEOUT_MS)]);
 }
 
 export const tracer = trace.getTracer(SERVICE_NAME);
-// Contrairement au tracer, le meter n'a pas de proxy : il doit être obtenu après sdk.start().
-export const meter = metrics.getMeter(SERVICE_NAME);
+// Contrairement au tracer, le meter n'a pas de proxy : un instrument créé avant sdk.start() reste inactif.
+// D'où un meter obtenu à la demande, et des instruments créés au premier usage (src/infra/metrics.ts).
+export const meter = () => metrics.getMeter(SERVICE_NAME);
 
 export const telemetryAttributes = {
   roomCode: "mimic.room.code",
