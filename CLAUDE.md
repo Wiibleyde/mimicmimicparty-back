@@ -6,6 +6,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 
 - `src/index.ts` : démarrage (`Bun.serve`). `src/http/app.ts` : application Hono et routes HTTP.
 - `src/lib/logger.ts` : logger pino partagé, seul moyen de loguer (pas de `console.log`), voir `docs/features/logs.md`.
+- `src/infra/telemetry.ts` : init OpenTelemetry (désactivé sans `OTEL_EXPORTER_OTLP_ENDPOINT`), `tracer` et `meter`. Instruments dans `src/infra/metrics.ts`, spans HTTP dans `src/http/telemetry.ts`, voir `docs/features/observabilite.md`.
 - `src/infra/sentry.ts` : init Sentry (désactivé sans `SENTRY_DSN`) et `errorReporter`, seul point d'envoi des erreurs, voir `docs/features/sentry.md`.
 - `src/infra/prisma.ts` : client Prisma partagé. Schéma et migrations dans `prisma/`, client généré dans `src/generated/prisma` (ne pas éditer).
 - `src/infra/storage.ts` : interface `Storage` du stockage objet, implémentation S3 (Garage, client S3 de Bun) et implémentation mémoire pour les tests. Config Garage dans `garage.toml`, init via `scripts/garage-init.sh`.

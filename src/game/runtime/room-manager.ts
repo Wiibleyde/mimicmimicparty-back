@@ -155,6 +155,10 @@ export function createRoomManager({
       return rooms.get(code);
     },
 
+    count(): number {
+      return rooms.size;
+    },
+
     onPlayersChange(listener: (room: Room) => void) {
       listeners.add(listener);
     },

@@ -46,6 +46,8 @@ Le niveau minimal se règle avec `LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, 
 
 Champs communs ajoutés par pino : `level`, `time` (ISO 8601), `pid`, `hostname`, `msg`.
 
+Quand la télémétrie est active et qu'un span est en cours (requête HTTP, message WebSocket), le log porte aussi `traceId` et `spanId` : ils relient le log à sa trace (voir [`observabilite.md`](observabilite.md)).
+
 ### Requêtes HTTP
 
 Middleware `requestLogger` (`src/http/request-logger.ts`), un log `HTTP request` par requête, une fois la réponse produite :

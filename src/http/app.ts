@@ -12,11 +12,13 @@ import { rateLimit } from "./middlewares/rate-limit";
 import { requestLogger } from "./request-logger";
 import { createRouter } from "./router";
 import { healthRoutes } from "./routes/health";
+import { httpTelemetry } from "./telemetry";
 
 export const app = createRouter();
 
 // limitLength 0 : on ignore le X-Request-Id envoyé par le client, l'identifiant est toujours généré.
 app.use(requestId({ limitLength: 0 }));
+app.use(httpTelemetry);
 app.use(requestLogger);
 app.use(secureHeaders());
 app.use(cors({ origin: env.frontOrigin }));

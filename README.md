@@ -143,6 +143,11 @@ Logs pino : lisibles en dev, JSON en production, niveau réglé par `LOG_LEVEL` 
 Les erreurs 5xx et les exceptions du WebSocket remontent dans Sentry quand `SENTRY_DSN` est défini
 (vide par défaut : désactivé en local). Détails : [`docs/features/sentry.md`](docs/features/sentry.md).
 
+## Observabilité (OpenTelemetry)
+
+Traces (requêtes HTTP, messages WebSocket, Prisma) et métriques (salles actives, joueurs connectés, messages WebSocket, durée des requêtes) envoyées en OTLP HTTP quand `OTEL_EXPORTER_OTLP_ENDPOINT` est défini
+(vide par défaut : désactivé). Liste des spans et métriques : [`docs/features/observabilite.md`](docs/features/observabilite.md).
+
 ## Déploiement
 
 Cible : un serveur Linux avec Docker Compose (`docker-compose.prod.yml`, image publiée sur GHCR). Procédure : [`docs/features/deploiement.md`](docs/features/deploiement.md).

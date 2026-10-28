@@ -1,8 +1,11 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
+import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
+import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
+import { telemetryAttributes, tracer } from "../infra/telemetry";
 import { errorBody } from "../lib/errors";
 import { limits, type RateWindow } from "../lib/limits";
 import { logger } from "../lib/logger";
@@ -87,6 +90,10 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
     const { code, playerId } = c.get("session");
     const log = logger.child({ clientId: playerId, roomCode: code });
     const withinQuota = messageQuota(limits.wsMessages);
+    const spanAttributes = {
+      [telemetryAttributes.roomCode]: code,
+      [telemetryAttributes.playerId]: playerId,
+    };
 
     function dispatch(message: ClientMessage, ws: WSContext) {
       log.debug({ type: message.type }, "WebSocket message");
@@ -118,9 +125,31 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       }
     }
 
+    function receive(data: unknown, ws: WSContext, span: Span): string {
+      const raw = typeof data === "string" ? data : Buffer.from(data as ArrayBuffer);
+      const result = parseClientMessage(raw);
+      if (!result.ok) {
+        log.warn({ errorCode: result.code }, "Invalid WebSocket message");
+        sendError(ws, result.code, result.message);
+        return "invalid";
+      }
+
+      const { type } = result.message;
+      try {
+        dispatch(result.message, ws);
+      } catch (err) {
+        log.error({ err, type }, "WebSocket message failed");
+        errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
+        span.recordException(err as Error);
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      }
+      return type;
+    }
+
     return {
       onOpen(_event, ws) {
         socketsByPlayer.set(playerId, ws);
+        instruments().connectedPlayers.add(1);
         log.info("WebSocket connected");
         send(ws, { type: "welcome", payload: { clientId: playerId } });
         const room = roomManager.get(code);
@@ -129,29 +158,29 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
 
       onMessage(event, ws) {
         if (!withinQuota()) {
+          instruments().wsMessages.add(1, { [telemetryAttributes.wsMessageType]: "rate_limited" });
           ws.close(POLICY_VIOLATION, "Too many messages");
           return;
         }
-        const raw =
-          typeof event.data === "string" ? event.data : Buffer.from(event.data as ArrayBuffer);
-        const result = parseClientMessage(raw);
-        if (!result.ok) {
-          log.warn({ errorCode: result.code }, "Invalid WebSocket message");
-          sendError(ws, result.code, result.message);
-          return;
-        }
-
-        const { type } = result.message;
-        try {
-          dispatch(result.message, ws);
-        } catch (err) {
-          log.error({ err, type }, "WebSocket message failed");
-          errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
-        }
+        tracer.startActiveSpan(
+          "ws",
+          { kind: SpanKind.SERVER, attributes: spanAttributes },
+          (span) => {
+            const start = performance.now();
+            const type = receive(event.data, ws, span);
+            const attributes = { [telemetryAttributes.wsMessageType]: type };
+            span.updateName(`ws ${type}`);
+            span.setAttributes(attributes);
+            span.end();
+            instruments().wsMessages.add(1, attributes);
+            instruments().wsMessageDuration.record((performance.now() - start) / 1000, attributes);
+          },
+        );
       },
 
       onClose(event) {
         log.info({ closeCode: event.code }, "WebSocket disconnected");
+        instruments().connectedPlayers.add(-1);
         socketsByPlayer.delete(playerId);
         roomManager.leave(code, playerId);
       },
