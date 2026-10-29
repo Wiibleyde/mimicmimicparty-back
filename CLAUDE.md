@@ -14,6 +14,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 - `src/ws/handler.ts` : gestion des connexions WebSocket (taille max et quota de messages par client).
 - `src/http/middlewares/rate-limit.ts` : limite de débit par IP. Tous les seuils (débit, tailles) sont dans `src/lib/limits.ts`, voir `docs/features/securite.md`.
 - `src/game/runtime/room-manager.ts` : salles en mémoire (code -> joueurs) et tokens de connexion WebSocket, voir `docs/features/rooms.md`.
+- `src/game/core/machine.ts` : machine à états de la partie (fonction pure `transition`), exécutée par `room-manager`. Modes dans `src/game/modes/`, voir `docs/features/game-phases.md`.
 - `src/modules/rooms/routes.ts` : créer et rejoindre une salle en HTTP. Le WebSocket ne sert qu'au temps réel (ADR 0006).
 - `src/ws/protocol.ts` : types et validation des messages. **Doit rester synchronisé** avec `src/lib/ws/protocol.ts` du repo front : toute modification du protocole se fait dans les deux repos, et le tableau du `README.md` est mis à jour.
 - Tests avec `bun test` (fichiers `*.test.ts` à côté du code testé).

@@ -1,4 +1,14 @@
+import type { Phase } from "../game/core/machine";
 import type { PlaybackReport, Player } from "../game/runtime/room-manager";
+
+export type PhaseRound = {
+  id: string;
+  index: number;
+  total: number;
+  soundId: string | null;
+  startAt: number | null;
+  scores: Record<string, number>;
+};
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
@@ -6,6 +16,7 @@ export type ClientMessage =
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
+  | { type: "imitation_submitted"; payload: { roundId: string } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -15,6 +26,10 @@ export type ServerMessage =
       payload: { hostId: string; players: Player[] };
     }
   | { type: "game_started" }
+  | {
+      type: "phase_changed";
+      payload: { phase: Phase; round: PhaseRound | null; deadline: number | null };
+    }
   | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
   | { type: "round_started"; payload: { roundId: string; startAt: number } }
   | { type: "playback_report"; payload: PlaybackReport }
@@ -28,7 +43,8 @@ export type ErrorCode =
   | "NOT_HOST"
   | "GAME_ALREADY_STARTED"
   | "PLAYERS_NOT_READY"
-  | "ROUND_NOT_FOUND";
+  | "ROUND_NOT_FOUND"
+  | "INVALID_PHASE";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }
@@ -96,6 +112,18 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         code: "INVALID_MESSAGE",
         message:
           "`playback_started` requires a string `payload.roundId` and a numeric `payload.playedAt`",
+      };
+    case "imitation_submitted":
+      if (isRecord(payload) && typeof payload.roundId === "string") {
+        return {
+          ok: true,
+          message: { type: "imitation_submitted", payload: { roundId: payload.roundId } },
+        };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`imitation_submitted` requires a string `payload.roundId`",
       };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {

@@ -45,6 +45,13 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("rejette un imitation_submitted sans roundId", () => {
+    expect(parseClientMessage('{"type":"imitation_submitted","payload":{}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("rejette un payload invalide", () => {
     expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
       ok: false,
@@ -212,6 +219,23 @@ describe("serveur WebSocket", () => {
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
+    const loading = await heidi.next();
+    expect(loading).toEqual({
+      type: "phase_changed",
+      payload: {
+        phase: "loading",
+        round: {
+          id: expect.any(String),
+          index: 0,
+          total: 3,
+          soundId: null,
+          startAt: null,
+          scores: {},
+        },
+        deadline: expect.any(Number),
+      },
+    });
+    expect(await ivan.next()).toEqual(loading);
     const progress = await heidi.next();
     if (progress.type !== "ready_progress") throw new Error(progress.type);
     const { roundId } = progress.payload;
@@ -239,12 +263,20 @@ describe("serveur WebSocket", () => {
     await karl.next();
 
     judy.ws.send(JSON.stringify({ type: "start_game" }));
-    await judy.next();
-    await karl.next();
+    for (const client of [judy, karl]) {
+      await client.next();
+      await client.next();
+    }
     const progress = await judy.next();
     await karl.next();
     if (progress.type !== "ready_progress") throw new Error(progress.type);
     const { roundId } = progress.payload;
+
+    karl.ws.send(JSON.stringify({ type: "imitation_submitted", payload: { roundId } }));
+    expect(await karl.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_PHASE" },
+    });
 
     karl.ws.send(JSON.stringify({ type: "ready", payload: { roundId: "nope" } }));
     expect(await karl.next()).toMatchObject({
@@ -258,6 +290,12 @@ describe("serveur WebSocket", () => {
     expect(await karl.next()).toEqual(halfReady);
 
     judy.ws.send(JSON.stringify({ type: "ready", payload: { roundId } }));
+    const listening = await judy.next();
+    expect(listening).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "listening", round: { id: roundId, startAt: expect.any(Number) } },
+    });
+    expect(await karl.next()).toEqual(listening);
     const roundStarted = await judy.next();
     expect(roundStarted).toEqual({
       type: "round_started",
