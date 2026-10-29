@@ -21,7 +21,7 @@ Chaque route se déclare avec `createRoute` puis `router.openapi(route, handler)
 - `secureHeaders` (`hono/secure-headers`) ajoute les en-têtes de sécurité.
 - `cors` (`hono/cors`) autorise l'origine `FRONT_ORIGIN` (défaut `http://localhost:5173`), preflight compris.
 - `rateLimit` (`src/http/middlewares/rate-limit.ts`) limite le débit par IP, plus strictement sur les routes de salle.
-- `bodyLimit` (`hono/body-limit`) refuse les corps de plus de 16 Kio.
+- `bodyLimit` (`hono/body-limit`) refuse les corps de plus de 16 Kio, sauf l'ajout d'un son qui a sa propre limite (voir [`sounds.md`](sounds.md)).
 
 Seuils et détails : [`securite.md`](securite.md).
 

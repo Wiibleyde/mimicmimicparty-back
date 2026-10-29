@@ -83,6 +83,8 @@ export const ffmpegAudio: AudioProcessor = {
       "1",
       "-af",
       "loudnorm",
+      "-ar",
+      "44100",
       "-c:a",
       "libmp3lame",
       "-b:a",

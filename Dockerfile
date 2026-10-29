@@ -23,7 +23,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/src/generated ./src/generated
 COPY package.json tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma
-COPY scripts/entrypoint.ts ./scripts/entrypoint.ts
+COPY scripts/entrypoint.ts scripts/sounds-import.ts ./scripts/
 COPY src ./src
 
 USER bun

@@ -1,4 +1,5 @@
-const usage = "Usage: entrypoint (start | migrate | garage-init | prisma <args...>)";
+const usage =
+  "Usage: entrypoint (start | migrate | garage-init | prisma <args...> | sounds:import <dossier>)";
 
 async function runPrisma(args: string[]) {
   const child = Bun.spawn([process.execPath, "run", "prisma", ...args], {
@@ -36,6 +37,9 @@ if (command === "start") {
   }
 } else if (command === "prisma") {
   process.exit(await runPrisma(args));
+} else if (command === "sounds:import" && args[0]) {
+  const { importSounds } = await import("./sounds-import");
+  process.exit(await importSounds(args[0]));
 } else {
   console.error(usage);
   process.exit(1);

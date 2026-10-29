@@ -22,14 +22,15 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 
 ## Taille des requêtes
 
-| Cible                    | Limite                      | Dépassement                                            |
-| ------------------------ | --------------------------- | ------------------------------------------------------ |
-| Corps d'une requête HTTP | 16 Kio                      | 413 `PAYLOAD_TOO_LARGE`                                |
-| Message WebSocket        | 16 Kio (`maxPayloadLength`) | Connexion coupée par Bun (le client voit le code 1006) |
+| Cible                                 | Limite                               | Dépassement                                            |
+| ------------------------------------- | ------------------------------------ | ------------------------------------------------------ |
+| Corps d'une requête HTTP              | 16 Kio                               | 413 `PAYLOAD_TOO_LARGE`                                |
+| Ajout d'un son (`POST /admin/sounds`) | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                   |
+| Message WebSocket                     | 16 Kio (`maxPayloadLength`)          | Connexion coupée par Bun (le client voit le code 1006) |
 
 16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal, elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
 
-L'upload des sons, quand il existera, aura sa propre limite plus large sur sa route.
+L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)).
 
 ## Limite de débit HTTP
 
@@ -81,6 +82,10 @@ Chaque connexion a droit à 20 messages par seconde. Au-delà, le serveur ferme 
 Les valeurs commitées (clés S3 et identifiants PostgreSQL de `.env.example`, `GARAGE_RPC_SECRET` du `docker-compose.yml`) sont des valeurs de dev, pour la stack locale uniquement.
 
 En production, `docker-compose.prod.yml` exige son propre `GARAGE_RPC_SECRET` (pas de valeur par défaut) et toutes les valeurs du `.env` sont à remplacer (voir [`deploiement.md`](deploiement.md)).
+
+## Routes admin
+
+Les routes `/admin/*` exigent `Authorization: Bearer <ADMIN_API_KEY>`, comparée en temps constant. Sans `ADMIN_API_KEY`, elles répondent 404 : c'est la configuration par défaut, en local comme en production. En production, choisir une clé longue et aléatoire (`openssl rand -hex 32`). Cette clé partagée est une solution d'attente, à remplacer par des rôles avec les comptes (SCRUM-228).
 
 ## Dépôt GitHub
 

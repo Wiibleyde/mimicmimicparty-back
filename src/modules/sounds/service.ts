@@ -1,8 +1,14 @@
 import { extractFeatures, FEATURES_SAMPLE_RATE } from "../../game/scoring/features";
-import { AudioError, type AudioProcessor, withTempFile } from "../../infra/audio";
-import type { Storage } from "../../infra/storage";
+import { AudioError, type AudioProcessor, ffmpegAudio, withTempFile } from "../../infra/audio";
+import { prisma } from "../../infra/prisma";
+import { type Storage, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
-import type { SoundPatch, SoundRepository, SoundSummary } from "./repository";
+import {
+  createPrismaSoundRepository,
+  type SoundPatch,
+  type SoundRepository,
+  type SoundSummary,
+} from "./repository";
 
 const FORMATS: Record<string, { extension: string; type: string }> = {
   mp3: { extension: "mp3", type: "audio/mpeg" },
@@ -110,3 +116,9 @@ export function createSoundService({
     },
   };
 }
+
+export const soundService = createSoundService({
+  repository: createPrismaSoundRepository(prisma),
+  storage,
+  audio: ffmpegAudio,
+});

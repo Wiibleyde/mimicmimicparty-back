@@ -68,6 +68,7 @@ Les `container_name` sont fixes : ces commandes marchent depuis n'importe quel d
 docker logs -f mimicmimicparty-back
 docker exec mimicmimicparty-back bun scripts/entrypoint.ts prisma migrate status
 docker exec mimicmimicparty-back-postgres pg_dump -U mimic mimicmimicparty | gzip > backup.sql.gz
+docker cp ./demo mimicmimicparty-back:/tmp/sounds && docker exec mimicmimicparty-back bun scripts/entrypoint.ts sounds:import /tmp/sounds
 ```
 
 ## Sauvegarde de Garage

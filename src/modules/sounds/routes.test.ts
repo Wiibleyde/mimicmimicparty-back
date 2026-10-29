@@ -1,0 +1,214 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { app } from "../../http/app";
+import type { AudioProcessor } from "../../infra/audio";
+import { createMemoryStorage } from "../../infra/storage";
+import { env } from "../../lib/env";
+import { limits } from "../../lib/limits";
+import { createMemorySoundRepository } from "./repository";
+import { createSoundRoutes, parseAliases } from "./routes";
+import { createSoundService } from "./service";
+
+const KEY = "test-admin-key";
+const auth = { Authorization: `Bearer ${KEY}` };
+
+const beep = Float32Array.from({ length: 16_000 }, (_, i) =>
+  i >= 1600 && i < 6400 ? 0.5 * Math.sin((2 * Math.PI * 440 * i) / 16_000) : 0,
+);
+
+function routes(
+  probe: AudioProcessor["probe"] = async () => ({ format: "wav", durationMs: 1000 }),
+) {
+  const service = createSoundService({
+    repository: createMemorySoundRepository(),
+    storage: createMemoryStorage(),
+    audio: {
+      probe,
+      decodeToPcm: async () => beep,
+      transcodeForPlayback: async () => new ArrayBuffer(3),
+    },
+  });
+  return createSoundRoutes({ service, adminApiKey: () => KEY });
+}
+
+function form(fields: Record<string, string | Blob>) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(fields)) body.append(key, value);
+  return body;
+}
+
+const wav = new Blob(["RIFF"], { type: "audio/wav" });
+
+type Sound = {
+  id: string;
+  name: string;
+  aliases: string[];
+  category: string | null;
+  active: boolean;
+};
+
+async function addSound(router = routes(), fields: Record<string, string | Blob> = {}) {
+  const res = await router.request("/admin/sounds", {
+    method: "POST",
+    headers: auth,
+    body: form({ file: wav, name: "Chat", ...fields }),
+  });
+  return { res, router };
+}
+
+function patch(router: ReturnType<typeof routes>, id: string, body: unknown) {
+  return router.request(`/admin/sounds/${id}`, {
+    method: "PATCH",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("clé admin", () => {
+  test("répond 404 quand ADMIN_API_KEY n'est pas configurée", async () => {
+    const router = createSoundRoutes({
+      service: createSoundService({
+        repository: createMemorySoundRepository(),
+        storage: createMemoryStorage(),
+        audio: {} as AudioProcessor,
+      }),
+      adminApiKey: () => undefined,
+    });
+    const res = await router.request("/admin/sounds", { headers: auth });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+  });
+
+  test.each<Record<string, string>>([
+    {},
+    { Authorization: "Bearer mauvaise-cle" },
+    { Authorization: KEY },
+  ])("répond 401 avec l'en-tête %p", async (headers) => {
+    const res = await routes().request("/admin/sounds", { headers });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+  });
+});
+
+describe("POST /admin/sounds", () => {
+  test("ajoute un son", async () => {
+    const { res } = await addSound(routes(), {
+      aliases: " miaou, matou,,miaou ",
+      category: "animaux",
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Sound & { playbackUrl: string };
+    expect(body).toMatchObject({
+      name: "Chat",
+      aliases: ["miaou", "matou"],
+      category: "animaux",
+      durationMs: 1000,
+      featuresVersion: 1,
+      active: true,
+    });
+    expect(body.playbackUrl).toEndWith("/playback.mp3");
+    expect(body).not.toHaveProperty("features");
+  });
+
+  test("enregistre une catégorie vide comme absente", async () => {
+    const { res } = await addSound(routes(), { category: " " });
+    expect(((await res.json()) as Sound).category).toBeNull();
+  });
+
+  test.each([
+    ["sans fichier", { file: "" }],
+    ["sans nom", { name: " " }],
+    ["avec trop d'alias", { aliases: Array.from({ length: 11 }, (_, i) => `a${i}`).join(",") }],
+  ])("refuse un ajout %s", async (_, fields) => {
+    const { res } = await addSound(routes(), fields);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+  });
+
+  test.each([
+    [{ format: "mov,mp4,m4a,3gp,3g2,mj2", durationMs: 1000 }, 415, "UNSUPPORTED_FORMAT"],
+    [{ format: "mp3", durationMs: 16_000 }, 422, "SOUND_TOO_LONG"],
+    [null, 422, "INVALID_AUDIO"],
+  ])("traduit le résultat de l'analyse %p en %i", async (probe, status, code) => {
+    const { res } = await addSound(routes(async () => probe));
+    expect(res.status).toBe(status);
+    expect(await res.json()).toMatchObject({ error: { code } });
+  });
+
+  test("refuse un corps de plus de 5 Mio avec un 413", async () => {
+    const file = new Blob([new Uint8Array(limits.soundMaxBytes + 128 * 1024)]);
+    const { res } = await addSound(routes(), { file });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ error: { code: "FILE_TOO_LARGE" } });
+  });
+});
+
+describe("GET /admin/sounds", () => {
+  test("liste les sons ajoutés", async () => {
+    const { router } = await addSound();
+    const res = await router.request("/admin/sounds", { headers: auth });
+    expect(res.status).toBe(200);
+    const { sounds } = (await res.json()) as { sounds: Sound[] };
+    expect(sounds.map((sound) => sound.name)).toEqual(["Chat"]);
+  });
+});
+
+describe("PATCH /admin/sounds/{id}", () => {
+  test("modifie et désactive un son", async () => {
+    const { res, router } = await addSound(routes(), { category: "animaux" });
+    const { id } = (await res.json()) as Sound;
+    const updated = await patch(router, id, { aliases: ["matou"], category: "", active: false });
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({
+      id,
+      name: "Chat",
+      aliases: ["matou"],
+      category: null,
+      active: false,
+    });
+  });
+
+  test("renvoie 404 SOUND_NOT_FOUND pour un id inconnu", async () => {
+    const res = await patch(routes(), crypto.randomUUID(), { active: false });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "SOUND_NOT_FOUND" } });
+  });
+
+  test("refuse un id qui n'est pas un UUID", async () => {
+    const res = await patch(routes(), "42", { active: false });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("app", () => {
+  const original = env.adminApiKey;
+  afterEach(() => {
+    env.adminApiKey = original;
+  });
+
+  test("ne lit pas le corps d'un ajout sans clé valide", async () => {
+    env.adminApiKey = KEY;
+    const res = await app.request("/admin/sounds", {
+      method: "POST",
+      body: form({ file: new Blob([new Uint8Array(32 * 1024)]), name: "Chat" }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test("garde la limite globale de 16 Kio sur les autres routes admin", async () => {
+    env.adminApiKey = KEY;
+    const res = await app.request(`/admin/sounds/${crypto.randomUUID()}`, {
+      method: "PATCH",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "a".repeat(limits.bodyMaxBytes) }),
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
+  });
+});
+
+describe("parseAliases", () => {
+  test("découpe, nettoie et dédoublonne", () => {
+    expect(parseAliases(" a, b,,a ")).toEqual(["a", "b"]);
+    expect(parseAliases(undefined)).toEqual([]);
+  });
+});

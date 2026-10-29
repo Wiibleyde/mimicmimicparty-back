@@ -14,6 +14,7 @@ export const env = {
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean),
+  adminApiKey: process.env.ADMIN_API_KEY || undefined,
   databaseUrl: process.env.DATABASE_URL,
   garageAdmin: {
     url: process.env.GARAGE_ADMIN_URL,
