@@ -107,6 +107,11 @@ En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et
 connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
 de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/features/securite.md`](docs/features/securite.md)).
 
+## Scoring
+
+Features d'un son (contour de pitch, onsets) et scores de pitch et de rythme, en TypeScript pur dans `src/game/scoring/` :
+[`docs/features/scoring.md`](docs/features/scoring.md).
+
 ## Sécurité
 
 En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSocket et Dependabot :

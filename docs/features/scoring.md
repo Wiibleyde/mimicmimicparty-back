@@ -6,6 +6,7 @@ Le scoring compare l'imitation d'un joueur au son de référence sur deux critè
 | ------------------------------ | --------------------------------------------------------------------- | -------- |
 | `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets   | SCRUM-45 |
 | `src/game/scoring/pitch.ts`    | `scorePitch(reference, imitation, options)` : score de pitch, 0 à 100 | SCRUM-47 |
+| `src/game/scoring/rhythm.ts`   | `scoreRhythm(reference, imitation, options)` : score de rythme        | SCRUM-48 |
 
 Ces fichiers sont purs (aucune I/O, aucune dépendance) : une règle Biome `noRestrictedImports` limite les imports de `src/game/core/`, `src/game/modes/` et `src/game/scoring/` à `game/` et `lib/` (ADR 0001). Ils se testent avec des signaux générés, sans fichier audio.
 
@@ -64,3 +65,21 @@ Limite : un changement de note sans changement de volume (legato) ne produit pas
 5. si l'imitation a moins de 30 % des trames voisées de la référence, le score est réduit d'autant.
 
 Cas limites : sans trame voisée dans l'imitation, le score est 0. Une référence sans trame voisée (son percussif) renvoie `null` : le pitch ne compte pas pour ce son.
+
+## Score de rythme
+
+`scoreRhythm` renvoie `{ score, meanOffsetMs, matched, missed, extra }` :
+
+1. l'imitation est recalée sur le premier onset de la référence : le temps de réaction du joueur ne compte pas ;
+2. les deux suites d'onsets sont alignées par DTW (coût : écart en ms), puis chaque onset est apparié au plus une fois, au plus proche sur le chemin ;
+3. un appariement n'est gardé que si l'écart est inférieur à `toleranceMs` (120 ms par défaut) ;
+4. chaque onset apparié rapporte `1 - |écart| / (2 * toleranceMs)` : 1 s'il tombe juste, 0,5 à la limite de la tolérance ;
+5. `score = 100 * 2 * total / (onsets de la référence + onsets de l'imitation)` : les onsets manqués (`missed`) comme ceux en trop (`extra`) font baisser le score.
+
+`meanOffsetMs` est l'écart moyen des onsets appariés, recalage compris : positif si le joueur est en retard, négatif s'il est en avance.
+
+Cas limites : sans onset dans l'imitation, le score est 0. Une référence sans onset renvoie `null`.
+
+## Seuils provisoires
+
+Les seuils (écart maximal de 3 demi-tons, tolérance de 120 ms, 30 % de trames voisées, seuils de YIN et des onsets) sont provisoires, à régler avec la page de test solo (SCRUM-49).
