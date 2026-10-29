@@ -18,8 +18,15 @@ async function consoleStream() {
 }
 
 // Le logger filtre déjà selon LOG_LEVEL : chaque flux reçoit tout ce qu'il laisse passer.
-const streams: pino.StreamEntry[] = [{ level: "trace", stream: await consoleStream() }];
-if (env.otlpEndpoint) streams.push({ level: "trace", stream: otlpLogStream() });
+// Sans OTLP, la console seule suffit : pas de multistream.
+async function destination() {
+  const toConsole = await consoleStream();
+  if (!env.otlpEndpoint) return toConsole;
+  return pino.multistream([
+    { level: "trace", stream: toConsole },
+    { level: "trace", stream: otlpLogStream() },
+  ]);
+}
 
 export const logger = pino(
   {
@@ -28,5 +35,5 @@ export const logger = pino(
     formatters: { level: (label) => ({ level: label }) },
     mixin: traceContext,
   },
-  pino.multistream(streams),
+  await destination(),
 );

@@ -136,6 +136,15 @@ describe("export des logs en OTLP", () => {
       "exception.stacktrace": expect.stringContaining("boom"),
     });
   });
+
+  test("garde la raison d'un rejet qui n'est pas une Error", () => {
+    otlpLogger.fatal({ err: "connexion perdue" }, "Uncaught error");
+    otlpLogger.fatal({ err: { code: 42 } }, "Uncaught error");
+
+    const [text, object] = logExporter.getFinishedLogRecords();
+    expect(text?.attributes).toEqual({ "exception.message": "connexion perdue" });
+    expect(object?.attributes).toEqual({ "exception.message": '{"code":42}' });
+  });
 });
 
 describe("traces et métriques WebSocket", () => {

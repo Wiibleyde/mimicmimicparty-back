@@ -11,9 +11,14 @@ import { logger } from "./lib/logger";
 import { websocketHandler } from "./ws/handler";
 
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
-  process.on(event, (err) => {
+  process.on(event, async (err) => {
     logger.fatal({ err }, "Uncaught error");
-    process.exit(1);
+    // Vide les logs en attente d'export : sans ça, celui-ci n'arrive jamais dans Loki.
+    try {
+      await shutdownTelemetry();
+    } finally {
+      process.exit(1);
+    }
   });
 }
 

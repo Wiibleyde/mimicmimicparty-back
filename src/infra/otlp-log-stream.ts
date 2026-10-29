@@ -17,12 +17,17 @@ const severities: Record<string, SeverityNumber> = {
 
 type SerializedError = { type: string; message: string; stack: string };
 
-function exceptionAttributes(err?: SerializedError) {
-  if (!err) return {};
+// pino ne sérialise que les Error : une autre raison de rejet (chaîne, objet) arrive telle quelle.
+function exceptionAttributes(err: unknown) {
+  if (err === undefined) return {};
+  if (typeof err !== "object" || err === null || !("message" in err)) {
+    return { [ATTR_EXCEPTION_MESSAGE]: typeof err === "string" ? err : JSON.stringify(err) };
+  }
+  const { type, message, stack } = err as SerializedError;
   return {
-    [ATTR_EXCEPTION_TYPE]: err.type,
-    [ATTR_EXCEPTION_MESSAGE]: err.message,
-    [ATTR_EXCEPTION_STACKTRACE]: err.stack,
+    [ATTR_EXCEPTION_TYPE]: type,
+    [ATTR_EXCEPTION_MESSAGE]: message,
+    [ATTR_EXCEPTION_STACKTRACE]: stack,
   };
 }
 

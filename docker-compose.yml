@@ -51,16 +51,16 @@ services:
         condition: service_healthy
       garage:
         condition: service_started
-      otel-lgtm:
-        condition: service_started
 
   otel-lgtm:
+    profiles: ["observability"] # Image d'environ 1 Go : le back exporte sans erreur visible si elle est absente
     image: grafana/otel-lgtm:0.38.1
     restart: unless-stopped
+    # Grafana est en accès anonyme Admin : écoute limitée à la machine locale.
     ports:
-      - "${GRAFANA_PORT:-3001}:3000"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ./observability/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/mimicmimicparty.yaml:ro
       - ./observability/grafana/provisioning/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/mimicmimicparty.yaml:ro

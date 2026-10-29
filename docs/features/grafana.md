@@ -20,9 +20,11 @@ Cette stack sert au développement local. Elle n'est pas dans `docker-compose.pr
 | Identifiants | Accès anonyme avec le rôle Admin, ou compte `admin` / `admin`                     |
 | OTLP         | `4317` (gRPC) et `4318` (HTTP)                                                    |
 
-`docker compose up -d` démarre la stack avec le reste. Le back du compose envoie ses données à `http://otel-lgtm:4318` sans configuration. Les données sont conservées dans le volume `otel-lgtm-data` (`docker compose down -v` les efface).
+Les ports n'écoutent que sur `127.0.0.1` : sur un réseau partagé, personne d'autre ne peut ouvrir Grafana (accès Admin sans mot de passe) ni envoyer de télémétrie.
 
-Pour un back lancé sur l'hôte (`bun dev`), mettre `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` dans le `.env` et démarrer la stack avec `docker compose up -d otel-lgtm`.
+La stack est sous le profil Compose `observability` (image d'environ 1 Go, inutile pour qui ne veut que le back) : `docker compose --profile observability up -d` la démarre avec le reste. Le back du compose envoie ses données à `http://otel-lgtm:4318` sans configuration ; sans la stack, les exports échouent sans rien écrire dans la console. Les données sont conservées dans le volume `otel-lgtm-data` (`docker compose down -v` les efface).
+
+Pour un back lancé sur l'hôte (`bun dev`), mettre `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` dans le `.env` et démarrer la stack avec `docker compose --profile observability up -d otel-lgtm`.
 
 Les métriques sont exportées toutes les 60 s : un dashboard met jusqu'à une minute à afficher les premières valeurs.
 
@@ -67,7 +69,7 @@ Les requêtes filtrent sur `service_name="mimicmimicparty-back"` et utilisent la
 `observability/grafana/provisioning/alerting.yaml` définit la règle _Taux d'erreurs 5xx anormal_ (dossier _MimicMimicParty_) :
 
 - évaluée toutes les minutes ;
-- se déclenche quand plus de 5 % des requêtes HTTP répondent en 5xx pendant 5 minutes ;
+- se déclenche quand plus de 5 % des requêtes HTTP répondent en 5xx pendant 5 minutes, à partir de 0,1 requête par seconde (une erreur isolée sur peu de trafic ne compte pas) ;
 - reste OK sans trafic.
 
 Elle est visible dans _Alerting > Alert rules_. En local, aucun point de contact n'est configuré : l'alerte s'affiche dans Grafana sans notifier personne. En production, les erreurs remontent par Sentry (voir [`sentry.md`](sentry.md)).
