@@ -9,6 +9,7 @@ export type RhythmOptions = { toleranceMs?: number };
 
 export type RhythmScore = {
   score: number;
+  shiftMs: number | null;
   meanOffsetMs: number | null;
   matched: number;
   missed: number;
@@ -25,8 +26,16 @@ export function scoreRhythm(
   const sung = imitation.onsets;
   if (expected.length === 0) return null;
   if (sung.length === 0) {
-    return { score: 0, meanOffsetMs: null, matched: 0, missed: expected.length, extra: 0 };
+    return {
+      score: 0,
+      shiftMs: null,
+      meanOffsetMs: null,
+      matched: 0,
+      missed: expected.length,
+      extra: 0,
+    };
   }
+  let shiftMs = 0;
   let offsets: number[] = [];
   let total = 0;
   for (const shift of anchorShifts(expected, sung)) {
@@ -37,12 +46,14 @@ export function scoreRhythm(
     );
     const candidateTotal = sum(candidate.map((offset) => credit(offset, toleranceMs)));
     if (candidateTotal > total) {
+      shiftMs = shift;
       offsets = candidate;
       total = candidateTotal;
     }
   }
   return {
     score: Math.round((100 * 2 * total) / (expected.length + sung.length)),
+    shiftMs,
     meanOffsetMs: offsets.length === 0 ? null : Math.round(sum(offsets) / offsets.length),
     matched: offsets.length,
     missed: expected.length - offsets.length,
