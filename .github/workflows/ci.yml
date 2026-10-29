@@ -140,6 +140,10 @@ jobs:
       group: docker-compose-host-ports
       queue: max
     timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml:.github/docker-compose.ci.yml
+      COMPOSE_PROJECT_NAME: mimic-ci
+      BACK_IMAGE: mimic-back:scan
     permissions:
       contents: read
       packages: write
@@ -165,26 +169,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: cp .env.example .env
-      - run: echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: |
+          echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "GARAGE_ADMIN_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Démarrer la stack de production avec l'image
-        env:
-          COMPOSE_FILE: docker-compose.prod.yml
-          BACK_IMAGE: mimic-back:scan
         run: |
           docker compose up -d
-          ./scripts/garage-init.sh
           curl --retry 30 --retry-delay 2 --retry-all-errors --fail-with-body http://localhost:3000/health
       - name: Logs de la stack
         if: failure()
-        env:
-          COMPOSE_FILE: docker-compose.prod.yml
-          BACK_IMAGE: mimic-back:scan
         run: docker compose logs
       - run: docker compose down -v
         if: always()
-        env:
-          COMPOSE_FILE: docker-compose.prod.yml
-          BACK_IMAGE: mimic-back:scan
       # v0.36.0
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:

@@ -2,6 +2,7 @@ name: mimicmimicparty-back-prod
 
 services:
   postgres:
+    container_name: mimicmimicparty-back-postgres
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
@@ -17,16 +18,21 @@ services:
       retries: 5
 
   garage:
+    container_name: mimicmimicparty-back-garage
     image: dxflrs/garage:v2.4.1
     restart: unless-stopped
     environment:
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?GARAGE_RPC_SECRET doit être défini}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN doit être défini}
+    configs:
+      - source: garage
+        target: /etc/garage.toml
     volumes:
-      - ./garage.toml:/etc/garage.toml:ro
       - garage-meta:/var/lib/garage/meta
       - garage-data:/var/lib/garage/data
 
   migrate:
+    container_name: mimicmimicparty-back-migrate
     image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
     command: ["migrate"]
     restart: "no"
@@ -36,16 +42,41 @@ services:
       postgres:
         condition: service_healthy
 
+  garage-init:
+    container_name: mimicmimicparty-back-garage-init
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
+    command: ["garage-init"]
+    restart: "no"
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN doit être défini}
+      S3_BUCKET: ${S3_BUCKET:-sounds}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID doit être défini}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY doit être défini}
+    depends_on:
+      garage:
+        condition: service_started
+
   back:
+    container_name: mimicmimicparty-back
     image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
     restart: unless-stopped
-    env_file: .env
     environment:
       PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      ROUND_START_DELAY_MS: ${ROUND_START_DELAY_MS:-2000}
+      FRONT_ORIGIN: ${FRONT_ORIGIN:?FRONT_ORIGIN doit être défini}
       DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit être défini}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
       S3_ENDPOINT: http://garage:3900
-    ports:
-      - "${PORT:-3000}:3000"
+      S3_REGION: garage
+      S3_BUCKET: ${S3_BUCKET:-sounds}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID doit être défini}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY doit être défini}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
       interval: 5s
@@ -54,10 +85,37 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-      garage:
-        condition: service_started
+      garage-init:
+        condition: service_completed_successfully
+    networks:
+      default:
+      proxy:
+
+configs:
+  # Même config que garage.toml (dev), plus l'API d'administration pour garage-init : toute autre option se reporte des deux côtés.
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      metadata_auto_snapshot_interval = "6h"
+      replication_factor = 1
+
+      rpc_bind_addr = "[::]:3901"
+
+      [s3_api]
+      s3_region = "garage"
+      api_bind_addr = "[::]:3900"
+
+      [admin]
+      api_bind_addr = "[::]:3903"
 
 volumes:
   postgres-data:
   garage-meta:
   garage-data:
+
+networks:
+  proxy:
+    name: proxy_network
+    external: true

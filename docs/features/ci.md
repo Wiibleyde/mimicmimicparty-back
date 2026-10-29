@@ -51,26 +51,31 @@ docker run --rm -v "$PWD":/src:ro aquasec/trivy fs --severity HIGH,CRITICAL --ig
 
 `Dockerfile` construit l'image du back (Alpine, utilisateur `bun`, dépendances de production). L'argument de build `SENTRY_RELEASE` (la version publiée, ou le SHA du commit hors release) devient la release des erreurs envoyées à Sentry (voir [`sentry.md`](sentry.md)). Son point d'entrée est `scripts/entrypoint.ts` :
 
-| Commande             | Effet                                                            |
-| -------------------- | ---------------------------------------------------------------- |
-| `start` (défaut)     | Démarre le serveur                                               |
-| `migrate`            | `prisma migrate deploy`                                          |
-| `prisma <arguments>` | Passe les arguments au CLI Prisma (`prisma migrate status`, ...) |
+| Commande             | Effet                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `start` (défaut)     | Démarre le serveur                                                                                                       |
+| `migrate`            | `prisma migrate deploy`                                                                                                  |
+| `garage-init`        | Prépare Garage (layout, bucket, clé S3) par son API d'administration, voir [deploiement.md](deploiement.md#installation) |
+| `prisma <arguments>` | Passe les arguments au CLI Prisma (`prisma migrate status`, ...)                                                         |
 
 ```bash
 docker run --rm --env-file .env ghcr.io/<organisation>/<dépôt>:<tag> migrate
 ```
 
 `DATABASE_URL` doit être définie. Les migrations ne sont jamais appliquées au démarrage du serveur : elles se lancent explicitement avant le déploiement.
-`docker-compose.prod.yml` montre l'ordre attendu au déploiement : le service `migrate` (une seule exécution, `restart: "no"`) doit se terminer avec succès avant que `back` ne démarre (`service_completed_successfully`). Sur un autre orchestrateur, c'est l'équivalent d'un job ou d'un init container. `GARAGE_RPC_SECRET` y est obligatoire, sans valeur par défaut.
+`docker-compose.prod.yml` montre l'ordre attendu au déploiement : le service `migrate` (une seule exécution, `restart: "no"`) doit se terminer avec succès avant que `back` ne démarre (`service_completed_successfully`). Sur un autre orchestrateur, c'est l'équivalent d'un job ou d'un init container. `BACK_IMAGE`, `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `POSTGRES_PASSWORD`, `FRONT_ORIGIN` et les clés S3 y sont obligatoires, sans valeur par défaut. Pour la lancer en local comme le job `image`, le `.env` (copié de `.env.example`) fournit `POSTGRES_PASSWORD`, `FRONT_ORIGIN` et les clés S3, le reste est exporté. Le compose de prod ne monte plus ce `.env` dans les conteneurs (pas d'`env_file`) : Compose le lit seulement pour remplacer les `${...}` du fichier.
 
 ```bash
+export COMPOSE_FILE=docker-compose.prod.yml:.github/docker-compose.ci.yml COMPOSE_PROJECT_NAME=mimic-ci
+export BACK_IMAGE=ghcr.io/<organisation>/<dépôt>:<tag>
 export GARAGE_RPC_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-BACK_IMAGE=ghcr.io/<organisation>/<dépôt>:<tag> docker compose -f docker-compose.prod.yml up -d
-COMPOSE_FILE=docker-compose.prod.yml ./scripts/garage-init.sh
+export GARAGE_ADMIN_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+docker compose up -d
+curl http://localhost:3000/health
+docker compose down -v
 ```
 
-Le job `image` démarre cette stack avec l'image construite (PostgreSQL vide, migrations, démarrage du back, `/health`).
+Le job `image` démarre cette stack avec l'image construite (PostgreSQL et Garage vides, migrations, initialisation de Garage, démarrage du back, `/health`). Il ajoute [`.github/docker-compose.ci.yml`](../../.github/docker-compose.ci.yml) et le projet `mimic-ci` : le runner peut héberger la prod, donc la stack de test ne reprend ni son nom de projet ni ses `container_name` (un `down -v` supprimerait ses volumes), crée son propre réseau `proxy` au lieu de `proxy_network` et publie le port 3000 sur `127.0.0.1` pour le `curl`. Ces variables sont déclarées une seule fois au niveau du job, pour que `up`, `logs` et `down -v` visent toujours le même projet. Les étiquettes `!reset` et `!override` de l'override demandent Compose 2.24.4 ou plus sur le runner.
 
 Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN`, uniquement par le workflow `Release`, avec les tags `X.Y.Z`, `X.Y` et `latest`. Les pull requests et les push sur `develop` construisent et scannent l'image sans la publier.
 

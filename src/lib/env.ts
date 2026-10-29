@@ -15,6 +15,10 @@ export const env = {
     .map((entry) => entry.trim())
     .filter(Boolean),
   databaseUrl: process.env.DATABASE_URL,
+  garageAdmin: {
+    url: process.env.GARAGE_ADMIN_URL,
+    token: process.env.GARAGE_ADMIN_TOKEN,
+  },
   s3: {
     endpoint: process.env.S3_ENDPOINT,
     region: process.env.S3_REGION,
