@@ -74,6 +74,10 @@ jobs:
 
   migrations:
     runs-on: [self-hosted, linux, x64, mimic-local]
+    # migrations, s3, docker et image lancent docker compose sur les ports 3000, 5432 et 3900 de la machine des runners : un seul à la fois, les autres attendent (queue: max).
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -91,6 +95,9 @@ jobs:
 
   s3:
     runs-on: [self-hosted, linux, x64, mimic-local]
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -129,6 +136,9 @@ jobs:
   image:
     needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy]
     runs-on: [self-hosted, linux, x64, mimic-local]
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 20
     permissions:
       contents: read
@@ -201,6 +211,9 @@ jobs:
 
   docker:
     runs-on: [self-hosted, linux, x64, mimic-local]
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
