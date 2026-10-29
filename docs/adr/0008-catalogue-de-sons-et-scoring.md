@@ -111,14 +111,14 @@ Conformément à l'ADR 0001, tout est dans `src/game/scoring/`, sans I/O :
 - `GET /admin/sounds` (liste) et `PATCH /admin/sounds/{id}` (nom, alias, catégorie, `active`).
 - Protégées par une clé : en-tête `Authorization: Bearer <ADMIN_API_KEY>`. Sans `ADMIN_API_KEY` configurée, les routes répondent 404. Remplacé par les rôles quand les comptes existeront (SCRUM-228).
 - `bun run sounds:import <dossier>` passe par le même service, pour charger un jeu de sons de démo en local ou en production.
-- Le traitement est synchrone : quelques centaines de ms pour 15 s de son, acceptable pour un ajout admin. Une file de traitement ne vaudra le coup qu'avec l'upload par les joueurs (SCRUM-235).
+- Le traitement est synchrone : quelques centaines de ms pour 15 s de son, acceptable pour un ajout admin. Pendant ce temps, la boucle d'événements du serveur est bloquée pour toutes les salles (heartbeat, pings WebSocket) : un ajout ponctuel le supporte, un import en lot pendant des parties ne le supporterait pas. Une file de traitement ou un worker ne vaudra le coup qu'avec l'upload par les joueurs (SCRUM-235).
 
 ### 7. Insertion dans la partie
 
 - À la création d'un round, le runtime tire un son actif au hasard, et le cœur reçoit `soundId` et ses features comme données : il reste pur.
 - Option du mode de jeu `uniqueSounds` (« ne pas rejouer un son dans la même partie ») : activée, un son déjà joué dans la partie est exclu du tirage, et le lancement est refusé si le catalogue a moins de sons actifs que de rounds ; désactivée, le tirage est entièrement libre (SCRUM-408).
 - Le serveur indique quel son charger : URL signée de `playback.mp3` dans le message de chargement (limite actuelle de `round-loading.md`).
-- Pendant `imitating`, le client envoie ses features dans `imitation_submitted { roundId, features }`, sans audio. Valeurs arrondies au centième : environ 9 Ko pour 15 s, sous la limite de 16 Kio par message WebSocket.
+- Pendant `imitating`, le client envoie ses features dans `imitation_submitted { roundId, features }`, sans audio. Valeurs arrondies au centième : environ 9 Ko pour 15 s, sous la limite de 16 Kio par message WebSocket. Le serveur ne calcule jamais les features d'une imitation : `extractFeatures` bloquerait la boucle d'événements environ 200 ms par joueur.
 - À la fin de l'imitation, le runtime appelle `scorePitch` et `scoreRhythm`, combine les deux selon le mode (moitié-moitié par défaut, un critère à `null` ne compte pas) et remplit `round.scores`. La durée du calcul alimente une métrique `mimic.scoring.duration` (manque relevé dans l'epic SCRUM-361).
 
 ## Alternatives écartées
