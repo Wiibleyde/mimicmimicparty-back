@@ -53,6 +53,8 @@
                   "Bun": "Pas d'I/O dans game/core, game/modes et game/scoring (ADR 0001).",
                   "process": "Pas d'I/O dans game/core, game/modes et game/scoring (ADR 0001).",
                   "fetch": "Pas d'I/O dans game/core, game/modes et game/scoring (ADR 0001).",
+                  "Date": "Pas d'horloge dans le cœur : utiliser le now du contexte (ADR 0001).",
+                  "performance": "Pas d'horloge dans le cœur : utiliser le now du contexte (ADR 0001).",
                   "setTimeout": "Pas de timer dans le cœur : planifier un effet (ADR 0001).",
                   "setInterval": "Pas de timer dans le cœur : planifier un effet (ADR 0001)."
                 }
