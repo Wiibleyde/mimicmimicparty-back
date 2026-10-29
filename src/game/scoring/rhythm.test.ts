@@ -12,6 +12,7 @@ describe("scoreRhythm", () => {
   test("donne 100 pour les mêmes onsets", () => {
     expect(scoreRhythm(reference, reference)).toEqual({
       score: 100,
+      shiftMs: 0,
       meanOffsetMs: 0,
       matched: 4,
       missed: 0,
@@ -19,13 +20,25 @@ describe("scoreRhythm", () => {
     });
   });
 
-  test("ignore le temps de réaction du joueur", () => {
-    expect(scoreRhythm(reference, features([900, 1400, 1900, 2400]))?.score).toBe(100);
+  test("ignore le temps de réaction du joueur et le renvoie dans shiftMs", () => {
+    expect(scoreRhythm(reference, features([900, 1400, 1900, 2400]))).toMatchObject({
+      score: 100,
+      shiftMs: 700,
+      meanOffsetMs: 0,
+    });
+  });
+
+  test("renvoie un retard uniforme dans shiftMs et non dans meanOffsetMs", () => {
+    expect(scoreRhythm(reference, features([280, 780, 1280, 1780]))).toMatchObject({
+      shiftMs: 80,
+      meanOffsetMs: 0,
+    });
   });
 
   test("calcule le retard moyen d'une note en retard", () => {
     expect(scoreRhythm(reference, features([200, 760, 1200, 1700]))).toEqual({
       score: 94,
+      shiftMs: 0,
       meanOffsetMs: 15,
       matched: 4,
       missed: 0,
@@ -43,6 +56,7 @@ describe("scoreRhythm", () => {
   test("ignore un bruit avant la première note", () => {
     expect(scoreRhythm(reference, features([600, 900, 1400, 1900, 2400]))).toEqual({
       score: 89,
+      shiftMs: 700,
       meanOffsetMs: 0,
       matched: 4,
       missed: 0,
@@ -96,6 +110,7 @@ describe("scoreRhythm", () => {
   test("donne 0 sans onset dans l'imitation", () => {
     expect(scoreRhythm(reference, features([]))).toEqual({
       score: 0,
+      shiftMs: null,
       meanOffsetMs: null,
       matched: 0,
       missed: 4,
