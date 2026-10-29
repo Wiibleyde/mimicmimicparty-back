@@ -75,6 +75,7 @@ Une exception non gérée produit en plus un log `Unhandled error` avec `err` (t
 | `WebSocket message`         | `debug` | `type`                                                                |
 | `Game started`              | `info`  |                                                                       |
 | `Game start refused`        | `warn`  | `errorCode` (`NOT_HOST`, `GAME_ALREADY_STARTED`, `PLAYERS_NOT_READY`) |
+| `Game listener failed`      | `error` | `err`, `roomCode`, `phase`                                            |
 | `Game phase changed`        | `info`  | `roomCode`, `phase`                                                   |
 | `Playback reported`         | `info`  | `roundId`, `spreadMs`                                                 |
 

@@ -1,4 +1,6 @@
+import { errorReporter } from "../../infra/sentry";
 import { env } from "../../lib/env";
+import { logger } from "../../lib/logger";
 import {
   type GameEvent,
   type GameMode,
@@ -83,15 +85,27 @@ export function createRoomManager({
     const context = { now: Date.now(), newId, loadingTimeoutMs, startDelayMs };
     const { state, effects } = transition(room.game, event, context);
     room.game = state;
+    // Timer posé avant les listeners : un listener qui échoue ou relance dispatch ne doit pas bloquer la salle.
     for (const effect of effects) {
-      if (effect.type === "schedule") {
-        clearTimeout(room.phaseTimer);
-        room.phaseTimer = setTimeout(() => dispatch(room, effect.event), effect.delayMs);
-        room.phaseTimer.unref();
-      } else {
-        const targets = effect.type === "phase_changed" ? phaseListeners : progressListeners;
-        for (const listener of targets) listener(room);
-      }
+      if (effect.type !== "schedule") continue;
+      clearTimeout(room.phaseTimer);
+      room.phaseTimer = setTimeout(() => dispatch(room, effect.event), effect.delayMs);
+      room.phaseTimer.unref();
+    }
+    for (const effect of effects) {
+      if (effect.type === "schedule") continue;
+      const targets = effect.type === "phase_changed" ? phaseListeners : progressListeners;
+      for (const listener of targets) notifySafely(listener, room);
+    }
+  }
+
+  function notifySafely(listener: (room: Room) => void, room: Room) {
+    try {
+      listener(room);
+    } catch (err) {
+      const tags = { roomCode: room.code, phase: room.game.phase };
+      logger.error({ err, ...tags }, "Game listener failed");
+      errorReporter.capture(err, tags);
     }
   }
 

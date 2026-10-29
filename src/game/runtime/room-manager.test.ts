@@ -275,8 +275,16 @@ describe("phases de la partie", () => {
     durations: { listeningMs: 5, imitatingMs: 5, resultsMs: 5 },
   };
 
-  function playingRoom() {
-    const rooms = createRoomManager({ mode: quickMode, loadingTimeoutMs: 5, startDelayMs: 0 });
+  async function waitFor(condition: () => boolean, timeoutMs = 2_000) {
+    const until = Date.now() + timeoutMs;
+    while (!condition()) {
+      if (Date.now() > until) throw new Error("condition not met in time");
+      await Bun.sleep(2);
+    }
+  }
+
+  function playingRoom(mode = quickMode) {
+    const rooms = createRoomManager({ mode, loadingTimeoutMs: 5, startDelayMs: 0 });
     const phases: string[] = [];
     rooms.onPhaseChange(({ game }) => phases.push(game.phase));
     const { room, playerId } = rooms.create("Alice");
@@ -286,8 +294,23 @@ describe("phases de la partie", () => {
 
   test("enchaîne toutes les phases sur les timers jusqu'à la fin de partie", async () => {
     const { phases } = playingRoom();
-    await Bun.sleep(60);
+    await waitFor(() => phases.includes("finished"));
     expect(phases).toEqual(["loading", "listening", "imitating", "results", "finished"]);
+  });
+
+  test("charge le round suivant avec un nouvel id et un décompte de prêts à zéro", async () => {
+    const { rooms, room, phases } = playingRoom({ ...quickMode, rounds: 2 });
+    const progress: string[] = [];
+    rooms.onPhaseChange(({ game }) => {
+      if (game.phase === "loading") progress.push(`${game.round?.id}:${game.round?.readyIds.size}`);
+    });
+    const firstId = room.game.round?.id;
+    await waitFor(() => phases.includes("finished"));
+    expect(phases.filter((phase) => phase === "loading")).toHaveLength(2);
+    expect(progress).toHaveLength(1);
+    expect(progress[0]).not.toStartWith(`${firstId}:`);
+    expect(progress[0]).toEndWith(":0");
+    expect(room.game.round?.index).toBe(1);
   });
 
   test("passe aux résultats sans attendre le timer quand tous ont soumis", async () => {
@@ -303,8 +326,7 @@ describe("phases de la partie", () => {
       ok: false,
       code: "INVALID_PHASE",
     });
-    await Bun.sleep(30);
-    expect(room.game.phase).toBe("imitating");
+    await waitFor(() => room.game.phase === "imitating");
     expect(rooms.submit(room.code, playerId, "nope")).toEqual({
       ok: false,
       code: "ROUND_NOT_FOUND",
@@ -312,6 +334,16 @@ describe("phases de la partie", () => {
     expect(rooms.submit(room.code, playerId, roundId)).toEqual({ ok: true });
     expect(room.game.phase).toBe("results");
     rooms.leave(room.code, playerId);
+  });
+
+  test("continue la partie quand un listener lève une exception", async () => {
+    const rooms = createRoomManager({ mode: quickMode, loadingTimeoutMs: 5, startDelayMs: 0 });
+    rooms.onPhaseChange(() => {
+      throw new Error("listener failed");
+    });
+    const { room, playerId } = rooms.create("Alice");
+    rooms.start(room.code, playerId);
+    await waitFor(() => room.game.phase === "finished");
   });
 
   test("annule le timer de phase quand la salle se vide", async () => {

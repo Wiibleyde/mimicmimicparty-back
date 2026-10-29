@@ -46,7 +46,7 @@ Chaque rapport est aussi logué (`Playback reported`, avec `roundId` et `spreadM
 
 ## Règles
 
-- `playback_started` avant le démarrage du round, ou avec un autre `roundId`, renvoie l'erreur `ROUND_NOT_FOUND`.
+- `playback_started` avant le démarrage du round, ou avec un autre `roundId`, renvoie l'erreur `ROUND_NOT_FOUND`. Une mesure reçue après la phase d'écoute du même round (`imitating`, `results`) reste acceptée : la mesure est un outil de debug et peut arriver en retard.
 - Une nouvelle mesure du même joueur remplace la précédente.
 - La mesure d'un joueur parti reste dans le rapport.
 

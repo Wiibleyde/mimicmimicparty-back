@@ -73,6 +73,7 @@ function load(state: GameState, index: number, ctx: TransitionContext): Transiti
     readyIds: new Set(),
     submittedIds: new Set(),
     scores: {},
+    deadline: ctx.now + ctx.loadingTimeoutMs,
   };
   return enter(state, "loading", round, ctx.loadingTimeoutMs);
 }

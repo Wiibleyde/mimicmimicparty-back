@@ -37,7 +37,13 @@ describe("transition", () => {
   test("passe du lobby au chargement du premier round avec un timer de chargement", () => {
     const { state, effects } = run([start]);
     expect(state.phase).toBe("loading");
-    expect(state.round).toMatchObject({ id: "round-0", index: 0, soundId: null, scores: {} });
+    expect(state.round).toMatchObject({
+      id: "round-0",
+      index: 0,
+      soundId: null,
+      scores: {},
+      deadline: 1_050,
+    });
     expect(effects).toEqual([
       { type: "phase_changed" },
       { type: "schedule", delayMs: 50, event: timeout("loading") },
@@ -131,6 +137,40 @@ describe("transition", () => {
       context(),
     );
     expect(state.phase).toBe("results");
+  });
+
+  test("un départ en lobby, en résultats ou en fin de partie ne change pas de phase", () => {
+    const ctx = context();
+    const leave: GameEvent = { type: "player_left", playerId: "b" };
+    const lobby = transition(initialState(mode), leave, ctx);
+    expect(lobby.state.phase).toBe("lobby");
+
+    const results = run([start, timeout("loading"), timeout("listening"), timeout("imitating")]);
+    const afterResults = transition(results.state, leave, ctx);
+    expect(afterResults.state).toMatchObject({ phase: "results", playerIds: ["a"] });
+    expect(afterResults.effects).toEqual([]);
+  });
+
+  test("ignore tout événement une fois la partie terminée", () => {
+    const ctx = context();
+    const steps = ["loading", "listening", "imitating", "results"] as const;
+    let state = run([start], ctx).state;
+    for (const roundId of ["round-0", "round-1"]) {
+      for (const phase of steps) state = transition(state, timeout(phase, roundId), ctx).state;
+    }
+    expect(state.phase).toBe("finished");
+    const events: GameEvent[] = [
+      start,
+      { type: "ready", playerId: "a" },
+      { type: "submit", playerId: "a" },
+      timeout("finished", "round-1"),
+    ];
+    for (const event of events) {
+      expect(transition(state, event, ctx)).toEqual({ state, effects: [] });
+    }
+    expect(transition(state, { type: "player_left", playerId: "b" }, ctx).state.phase).toBe(
+      "finished",
+    );
   });
 
   test("un départ pendant l'écoute ne change pas de phase", () => {

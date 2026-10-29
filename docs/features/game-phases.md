@@ -63,7 +63,7 @@ Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le sco
 ```
 
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
-- `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `loading` et `finished`.
+- `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
 - `soundId` et `scores` restent vides tant que les sons du round et le scoring n'existent pas.
 
@@ -87,8 +87,17 @@ Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "pay
 - Un timer périmé (phase ou round qui a déjà changé) est ignoré.
 - Un joueur qui part est retiré de la partie : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Dans les autres phases, son départ ne change rien.
 - Une soumission répétée est ignorée.
+- Les effets `schedule` sont exécutés avant les notifications : un listener qui lève une exception est logué (`Game listener failed`) et remonté à Sentry, sans empêcher la phase suivante.
+- En `finished`, tous les événements sont ignorés.
 
 ## Limites
 
 - Pas de reconnexion (token à usage unique) : l'envoi de l'état à la connexion servira quand elle existera.
 - `imitation_submitted` ne transporte pas encore l'enregistrement, et aucun score n'est calculé.
+- Une partie terminée reste en mémoire en `finished` tant qu'un joueur est connecté : pas de retour au lobby ni de nouvelle partie dans la même salle.
+
+## Écarts avec l'ADR 0001
+
+- Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/handler.ts` construit les messages, le cœur ne dépend pas du protocole.
+- `GameMode` ne contient pour l'instant que des données (nombre de rounds, durées). Les hooks prévus par l'ADR (`setup`, `onRoundEnd`, `isFinished`) viendront avec un mode qui en a besoin.
+- Les phases suivent le ticket (`listening`, `imitating`, `results`) et non les noms indicatifs de l'ADR (`playing`, `scoring`).

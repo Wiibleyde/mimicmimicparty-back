@@ -232,7 +232,7 @@ describe("serveur WebSocket", () => {
           startAt: null,
           scores: {},
         },
-        deadline: null,
+        deadline: expect.any(Number),
       },
     });
     expect(await ivan.next()).toEqual(loading);
