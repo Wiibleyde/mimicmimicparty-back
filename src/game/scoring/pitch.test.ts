@@ -50,6 +50,12 @@ describe("scorePitch", () => {
     expect(scorePitch(reference, features(melody(octaveJump)))?.score).toBe(100);
   });
 
+  test("pardonne la moitié de la mélodie chantée à l'octave", () => {
+    const sixNotes = features(melody([60, 62, 64, 65, 67, 69]));
+    const halfUp = features(melody([60, 62, 64, 77, 79, 81]));
+    expect(scorePitch(sixNotes, halfUp)?.score).toBe(100);
+  });
+
   test("baisse le score avec l'écart moyen en demi-tons", () => {
     const offKey = [60.5, 61.5, 64.5, 64.5, 67.5];
     const result = scorePitch(reference, features(melody(offKey)));
@@ -79,6 +85,15 @@ describe("scorePitch", () => {
 
   test("ne note pas le pitch d'une référence sans trame voisée", () => {
     expect(scorePitch(features([null, null]), reference)).toBeNull();
+  });
+
+  test("ne note pas le pitch d'une référence à note tenue", () => {
+    const held = features(melody([60, 60.2, 59.9]));
+    expect(scorePitch(held, features(melody([53.3])))).toBeNull();
+  });
+
+  test.each([0, -1, Number.NaN])("refuse un écart maximal de %p", (maxErrorSemitones) => {
+    expect(() => scorePitch(reference, reference, { maxErrorSemitones })).toThrow(RangeError);
   });
 
   test("respecte l'écart maximal passé en option", () => {
