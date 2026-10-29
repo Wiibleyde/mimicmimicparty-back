@@ -90,10 +90,11 @@ bun run sounds:import <dossier>
 
 Chaque fichier `.mp3`, `.wav`, `.ogg` ou `.flac` du dossier (sans les sous-dossiers) passe par le même service que la route : mêmes contrôles, mêmes features. Le nom du son est le nom du fichier sans son extension, sans alias ni catégorie (à compléter avec `PATCH`) ; un nom de plus de 60 caractères est refusé. Un fichier dont le nom existe déjà, casse ignorée, dans le catalogue ou plus tôt dans le même dossier (`Chat.wav` et `chat.flac`), est ignoré : relancer l'import n'ajoute pas de doublon. Le résultat de chaque fichier est logué, et le script sort avec le code 1 si au moins un fichier a été refusé ou a échoué.
 
-Le script a besoin de la base, de Garage et de ffmpeg : il lit `.env` comme le serveur. En production, l'image le contient :
+Le script a besoin de la base, de Garage et de ffmpeg : il lit `.env` comme le serveur. En production, l'image le contient : copier le dossier dans le conteneur, puis lancer l'import avec la configuration du back.
 
 ```bash
-docker compose run --rm -v ./demo:/sounds:ro back sounds:import /sounds
+docker cp ./demo mimicmimicparty-back:/tmp/sounds
+docker exec mimicmimicparty-back bun scripts/entrypoint.ts sounds:import /tmp/sounds
 ```
 
 ## Prérequis
