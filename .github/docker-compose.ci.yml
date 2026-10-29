@@ -1,0 +1,14 @@
+services:
+  postgres:
+    container_name: !reset null
+  garage:
+    container_name: !reset null
+  migrate:
+    container_name: !reset null
+  back:
+    container_name: !reset null
+    ports:
+      - "3000:3000"
+
+networks:
+  proxy: !override {}
