@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AudioError, type AudioProcessor } from "../../infra/audio";
-import { createMemoryStorage } from "../../infra/storage";
+import { createMemoryStorage, type Storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
 import { createMemorySoundRepository, type SoundRepository } from "./repository";
 import { type AddSoundError, createSoundService } from "./service";
@@ -13,6 +13,12 @@ function beep(startMs = 100): Float32Array {
   );
 }
 
+const tone = (seconds: number, gain: (t: number) => number = () => 0.5) =>
+  Float32Array.from(
+    { length: seconds * 16_000 },
+    (_, i) => gain(i / 16_000) * Math.sin((2 * Math.PI * 440 * i) / 16_000),
+  );
+
 function fakeAudio(overrides: Partial<AudioProcessor> = {}): AudioProcessor {
   return {
     probe: async () => ({ format: "wav", durationMs: 1000 }),
@@ -22,8 +28,11 @@ function fakeAudio(overrides: Partial<AudioProcessor> = {}): AudioProcessor {
   };
 }
 
-function setup(audio = fakeAudio(), repository: SoundRepository = createMemorySoundRepository()) {
-  const storage = createMemoryStorage();
+function setup(
+  audio = fakeAudio(),
+  repository: SoundRepository = createMemorySoundRepository(),
+  storage: Storage = createMemoryStorage(),
+) {
   const service = createSoundService({ repository, storage, audio, newId: () => "sound-1" });
   return { service, storage, repository };
 }
@@ -50,7 +59,7 @@ describe("sound service", () => {
         durationMs: 1000,
         featuresVersion: 1,
         active: true,
-        playbackUrl: "memory://sounds/sound-1/playback.mp3",
+        playbackUrl: "/sounds/sound-1/playback.mp3",
       },
     });
     expect(await storage.exists("sounds/sound-1/original.wav")).toBe(true);
@@ -114,10 +123,52 @@ describe("sound service", () => {
       }),
       "SILENT_SOUND",
     ],
+    [
+      "un son dont l'en-tête annonce une durée fausse",
+      fakeAudio({ decodeToPcm: async () => tone(16) }),
+      "SOUND_TOO_LONG",
+    ],
+    [
+      "un son audible sans aucune note",
+      fakeAudio({ decodeToPcm: async () => tone(4, (t) => 0.5 * (t / 4)) }),
+      "NO_ONSET",
+    ],
   ])("refuse %s", async (_, audio, code) => {
     const { service, storage } = setup(audio);
     expect(await service.add(input)).toEqual({ ok: false, code });
     expect(await storage.exists("sounds/sound-1/playback.mp3")).toBe(false);
+  });
+
+  test("coupe le décodage et le transcodage juste au-delà de 15 s", async () => {
+    const limitsSeen: number[] = [];
+    const { service } = setup(
+      fakeAudio({
+        decodeToPcm: async (_, maxDurationMs) => {
+          limitsSeen.push(maxDurationMs);
+          return beep();
+        },
+        transcodeForPlayback: async (_, maxDurationMs) => {
+          limitsSeen.push(maxDurationMs);
+          return new ArrayBuffer(3);
+        },
+      }),
+    );
+    await service.add(input);
+    expect(limitsSeen).toEqual([15_500, 15_500]);
+  });
+
+  test("supprime l'original si l'envoi du MP3 de lecture échoue", async () => {
+    const memory = createMemoryStorage();
+    const storage: Storage = {
+      ...memory,
+      upload: async (key, data, type) => {
+        if (key.endsWith("playback.mp3")) throw new Error("garage down");
+        await memory.upload(key, data, type);
+      },
+    };
+    const { service } = setup(fakeAudio(), createMemorySoundRepository(), storage);
+    await expect(service.add(input)).rejects.toThrow("garage down");
+    expect(await memory.exists("sounds/sound-1/original.wav")).toBe(false);
   });
 
   test("supprime les fichiers envoyés si l'insertion en base échoue", async () => {
@@ -155,5 +206,13 @@ describe("sound service", () => {
   test("renvoie null pour un son inconnu", async () => {
     const { service } = setup();
     expect(await service.update("absent", { active: false })).toBeNull();
+  });
+
+  test("lit le MP3 de lecture d'un son", async () => {
+    const { service } = setup();
+    await service.add(input);
+    const playback = await service.playback("sound-1");
+    expect(await playback?.bytes()).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await service.playback("absent")).toBeNull();
   });
 });

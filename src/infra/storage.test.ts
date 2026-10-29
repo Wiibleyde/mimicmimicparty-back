@@ -12,10 +12,12 @@ function describeStorage(name: string, createStorage: () => Storage) {
         expect(await storage.exists(key)).toBe(false);
         await storage.upload(key, "hello", "text/plain");
         expect(await storage.exists(key)).toBe(true);
+        expect(await (await storage.read(key))?.text()).toBe("hello");
       } finally {
         await storage.delete(key);
       }
       expect(await storage.exists(key)).toBe(false);
+      expect(await storage.read(key)).toBeNull();
     });
 
     test("check réussit quand le stockage est joignable", async () => {

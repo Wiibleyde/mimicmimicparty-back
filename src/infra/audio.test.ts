@@ -26,6 +26,7 @@ function wav(samples: Float32Array, sampleRate: number): Blob {
 }
 
 const sampleRate = 44_100;
+const MAX_MS = 15_000;
 const beeps = wav(
   Float32Array.from({ length: sampleRate }, (_, i) => {
     const ms = (i / sampleRate) * 1000;
@@ -41,13 +42,27 @@ describe.skipIf(!hasFfmpeg)("ffmpegAudio", () => {
     expect(probe).toEqual({ format: "wav", durationMs: 1000 });
   });
 
+  test.each([
+    ["mp3", "mp3"],
+    ["ogg", "ogg"],
+    ["flac", "flac"],
+  ])("reconnaît un fichier %s", async (extension, format) => {
+    const converted = await withTempFile(beeps, async (path) => {
+      const output = `${path}.${extension}`;
+      Bun.spawnSync(["ffmpeg", "-v", "error", "-i", path, output]);
+      return new Blob([await Bun.file(output).arrayBuffer()]);
+    });
+    const probe = await withTempFile(converted, (path) => ffmpegAudio.probe(path));
+    expect(probe?.format).toBe(format);
+  });
+
   test("renvoie null pour un fichier qui n'est pas de l'audio", async () => {
     const probe = await withTempFile(new Blob(["pas un son"]), (path) => ffmpegAudio.probe(path));
     expect(probe).toBeNull();
   });
 
   test("décode en mono 16 kHz exploitable par extractFeatures", async () => {
-    const samples = await withTempFile(beeps, (path) => ffmpegAudio.decodeToPcm(path));
+    const samples = await withTempFile(beeps, (path) => ffmpegAudio.decodeToPcm(path, MAX_MS));
     expect(Math.abs(samples.length - FEATURES_SAMPLE_RATE)).toBeLessThan(16);
     const { onsets, pitch } = extractFeatures(samples, FEATURES_SAMPLE_RATE);
     expect(onsets.map((onset) => Math.round(onset / 100) * 100)).toEqual([100, 600]);
@@ -55,9 +70,24 @@ describe.skipIf(!hasFfmpeg)("ffmpegAudio", () => {
   });
 
   test("produit un MP3 de lecture", async () => {
-    const playback = await withTempFile(beeps, (path) => ffmpegAudio.transcodeForPlayback(path));
+    const playback = await withTempFile(beeps, (path) =>
+      ffmpegAudio.transcodeForPlayback(path, MAX_MS),
+    );
     const probe = await withTempFile(new Blob([playback]), (path) => ffmpegAudio.probe(path));
     expect(probe?.format).toBe("mp3");
     expect(Math.abs((probe?.durationMs ?? 0) - 1000)).toBeLessThan(100);
+  });
+
+  test("coupe le décodage et le transcodage à la durée maximale", async () => {
+    const long = wav(new Float32Array(3 * sampleRate).fill(0.1), sampleRate);
+    const [samples, playback] = await withTempFile(long, (path) =>
+      Promise.all([
+        ffmpegAudio.decodeToPcm(path, 1000),
+        ffmpegAudio.transcodeForPlayback(path, 1000),
+      ]),
+    );
+    expect(samples.length).toBe(FEATURES_SAMPLE_RATE);
+    const probe = await withTempFile(new Blob([playback]), (path) => ffmpegAudio.probe(path));
+    expect(probe?.durationMs ?? 0).toBeLessThan(1100);
   });
 });

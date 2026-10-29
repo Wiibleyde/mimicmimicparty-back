@@ -7,13 +7,14 @@ export type AudioProbe = { format: string; durationMs: number };
 
 export interface AudioProcessor {
   probe(path: string): Promise<AudioProbe | null>;
-  decodeToPcm(path: string): Promise<Float32Array>;
-  transcodeForPlayback(path: string): Promise<ArrayBuffer>;
+  decodeToPcm(path: string, maxDurationMs: number): Promise<Float32Array>;
+  transcodeForPlayback(path: string, maxDurationMs: number): Promise<ArrayBuffer>;
 }
 
 export class AudioError extends Error {}
 
 const FFMPEG_TIMEOUT_MS = 30_000;
+const PLAYBACK_LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11";
 
 async function run(command: string[]): Promise<ArrayBuffer> {
   const proc = Bun.spawn(command, { stdout: "pipe", stderr: "pipe", timeout: FFMPEG_TIMEOUT_MS });
@@ -28,6 +29,9 @@ async function run(command: string[]): Promise<ArrayBuffer> {
   return stdout;
 }
 
+const localInput = (path: string) => ["-protocol_whitelist", "file", "-i", path];
+const cutAt = (maxDurationMs: number) => ["-t", String(maxDurationMs / 1000)];
+
 export const ffmpegAudio: AudioProcessor = {
   async probe(path) {
     try {
@@ -39,7 +43,7 @@ export const ffmpegAudio: AudioProcessor = {
         "format=format_name,duration",
         "-of",
         "json",
-        path,
+        ...localInput(path),
       ]);
       const { format } = JSON.parse(new TextDecoder().decode(output)) as {
         format?: { format_name?: string; duration?: string };
@@ -53,13 +57,13 @@ export const ffmpegAudio: AudioProcessor = {
     }
   },
 
-  async decodeToPcm(path) {
+  async decodeToPcm(path, maxDurationMs) {
     const output = await run([
       "ffmpeg",
       "-v",
       "error",
-      "-i",
-      path,
+      ...localInput(path),
+      ...cutAt(maxDurationMs),
       "-ac",
       "1",
       "-ar",
@@ -71,18 +75,18 @@ export const ffmpegAudio: AudioProcessor = {
     return new Float32Array(output, 0, Math.floor(output.byteLength / 4));
   },
 
-  transcodeForPlayback(path) {
+  transcodeForPlayback(path, maxDurationMs) {
     return run([
       "ffmpeg",
       "-v",
       "error",
-      "-i",
-      path,
+      ...localInput(path),
+      ...cutAt(maxDurationMs),
       "-vn",
       "-ac",
       "1",
       "-af",
-      "loudnorm",
+      PLAYBACK_LOUDNESS,
       "-ar",
       "44100",
       "-c:a",
