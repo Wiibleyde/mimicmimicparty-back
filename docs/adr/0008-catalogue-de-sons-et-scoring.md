@@ -81,13 +81,14 @@ type SoundFeatures = {
 
 Conformément à l'ADR 0001, tout est dans `src/game/scoring/`, sans I/O :
 
-| Fichier       | Contenu                                                                                   | Ticket   |
-| ------------- | ----------------------------------------------------------------------------------------- | -------- |
-| `features.ts` | `extractFeatures(samples, sampleRate)` : pitch par YIN, onsets par flux d'énergie         | SCRUM-45 |
-| `pitch.ts`    | `scorePitch(ref, imitation)` : écart en demi-tons, tonalité du joueur retirée, 0 à 100    | SCRUM-47 |
-| `rhythm.ts`   | `scoreRhythm(ref, imitation, options)` : onsets alignés par DTW, tolérance en ms, 0 à 100 | SCRUM-48 |
+| Fichier       | Contenu                                                                                                    | Ticket   |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | -------- |
+| `features.ts` | `extractFeatures(samples, sampleRate)` : pitch par YIN, onsets par flux d'énergie                          | SCRUM-45 |
+| `pitch.ts`    | `scorePitch(ref, imitation, options)` : écart en demi-tons, tonalité du joueur retirée, 0 à 100 ou `null`  | SCRUM-47 |
+| `rhythm.ts`   | `scoreRhythm(ref, imitation, options)` : alignement optimal des onsets, tolérance en ms, 0 à 100 ou `null` | SCRUM-48 |
+- Les scores renvoient `null` quand la référence ne permet pas de noter le critère (aucun onset, ou pitch sans variation comme un son percussif ou une note tenue), détail dans `docs/features/scoring.md`.
 - Aucune dépendance : les algorithmes se testent avec des signaux générés (sinus, bips) et `features.ts` est recopié dans le front pour SCRUM-46, sur le modèle de `protocol.ts` (ADR 0001). Le même algorithme des deux côtés garantit qu'on compare des mesures comparables.
-- La règle Biome `noRestrictedImports` prévue par l'ADR 0001 est ajoutée pour `src/game/scoring/` et `src/game/core/`.
+- La règle Biome `noRestrictedImports` prévue par l'ADR 0001 est ajoutée pour `src/game/core/`, `src/game/modes/` et `src/game/scoring/`, avec `noRestrictedGlobals` pour `Bun`, `process`, `fetch` et les timers.
 
 ### 5. Décodage audio avec ffmpeg, côté infra uniquement
 
@@ -118,7 +119,7 @@ Conformément à l'ADR 0001, tout est dans `src/game/scoring/`, sans I/O :
 - Option du mode de jeu `uniqueSounds` (« ne pas rejouer un son dans la même partie ») : activée, un son déjà joué dans la partie est exclu du tirage, et le lancement est refusé si le catalogue a moins de sons actifs que de rounds ; désactivée, le tirage est entièrement libre (SCRUM-408).
 - Le serveur indique quel son charger : URL signée de `playback.mp3` dans le message de chargement (limite actuelle de `round-loading.md`).
 - Pendant `imitating`, le client envoie ses features dans `imitation_submitted { roundId, features }`, sans audio. Valeurs arrondies au centième : environ 9 Ko pour 15 s, sous la limite de 16 Kio par message WebSocket.
-- À la fin de l'imitation, le runtime appelle `scorePitch` et `scoreRhythm`, combine les deux selon le mode (moitié-moitié par défaut) et remplit `round.scores`. La durée du calcul alimente une métrique `mimic.scoring.duration` (manque relevé dans l'epic SCRUM-361).
+- À la fin de l'imitation, le runtime appelle `scorePitch` et `scoreRhythm`, combine les deux selon le mode (moitié-moitié par défaut, un critère à `null` ne compte pas) et remplit `round.scores`. La durée du calcul alimente une métrique `mimic.scoring.duration` (manque relevé dans l'epic SCRUM-361).
 
 ## Alternatives écartées
 

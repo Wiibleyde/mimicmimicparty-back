@@ -2,13 +2,18 @@
 
 Le scoring compare l'imitation d'un joueur au son de référence sur deux critères : la hauteur des notes (pitch) et le rythme. Les décisions d'ensemble (catalogue, stockage, ffmpeg, insertion dans la partie) sont dans l'[ADR 0008](../adr/0008-catalogue-de-sons-et-scoring.md).
 
-| Fichier                        | Rôle                                                                  | Ticket   |
-| ------------------------------ | --------------------------------------------------------------------- | -------- |
-| `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets   | SCRUM-45 |
-| `src/game/scoring/pitch.ts`    | `scorePitch(reference, imitation, options)` : score de pitch, 0 à 100 | SCRUM-47 |
-| `src/game/scoring/rhythm.ts`   | `scoreRhythm(reference, imitation, options)` : score de rythme        | SCRUM-48 |
+| Fichier                        | Rôle                                                                              | Ticket   |
+| ------------------------------ | --------------------------------------------------------------------------------- | -------- |
+| `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets               | SCRUM-45 |
+| `src/game/scoring/pitch.ts`    | `scorePitch(reference, imitation, options)` : score de pitch, 0 à 100 ou `null`   | SCRUM-47 |
+| `src/game/scoring/rhythm.ts`   | `scoreRhythm(reference, imitation, options)` : score de rythme, 0 à 100 ou `null` | SCRUM-48 |
 
-Ces fichiers sont purs (aucune I/O, aucune dépendance) : une règle Biome `noRestrictedImports` limite les imports de `src/game/core/`, `src/game/modes/` et `src/game/scoring/` à `game/` et `lib/` (ADR 0001). Ils se testent avec des signaux générés, sans fichier audio.
+Ces fichiers sont purs (aucune I/O, aucune dépendance). Deux règles Biome le garantissent pour `src/game/core/`, `src/game/modes/` et `src/game/scoring/` (ADR 0001) :
+
+- `noRestrictedImports` : imports limités à `game/core`, `game/modes`, `game/scoring`, `lib/errors` et `lib/limits` (et `bun:test` dans les tests) ;
+- `noRestrictedGlobals` : pas de `Bun`, `process`, `fetch`, `setTimeout` ni `setInterval`.
+
+Ils se testent avec des signaux générés, sans fichier audio.
 
 ## Features d'un son
 
@@ -30,56 +35,81 @@ Ces fichiers sont purs (aucune I/O, aucune dépendance) : une règle Biome `noRe
 | `hopMs`      | Pas entre deux trames de `pitch`                                                        |
 | `durationMs` | Durée du son                                                                            |
 | `pitch`      | Une valeur par trame : demi-ton MIDI au centième (69 = la 440 Hz), `null` si non voisée |
-| `onsets`     | Début de chaque note, en ms depuis le début du son                                      |
+| `onsets`     | Début de chaque note, en ms depuis le début du son, dans l'ordre croissant              |
 
 Le même format sert pour la référence (calculée par le back à l'ajout du son) et pour l'imitation (calculée dans le navigateur, SCRUM-46). **`features.ts` est la référence à recopier dans le front**, comme `protocol.ts` : un algorithme différent des deux côtés fausserait la comparaison. Toute modification de l'algorithme incrémente `version`.
 
 Pour 15 s de son, l'extraction prend environ 200 ms et le JSON pèse environ 9 Ko.
 
+### Entrée
+
+- `sampleRate` doit être entre 8 et 192 kHz, sinon `extractFeatures` lève une `RangeError`. Un échantillon non fini (`NaN`, `Infinity`) compte pour 0.
+- Le rééchantillonnage vers 16 kHz est une simple moyenne : il filtre peu les aigus (repliement au-dessus de 8 kHz). Côté back, ffmpeg fournit déjà du 16 kHz. Côté front (SCRUM-46), faire rééchantillonner l'audio par le navigateur (`OfflineAudioContext` à 16 kHz) avant d'appeler `extractFeatures`, pour que la référence et l'imitation passent par le même filtrage.
+- Le silence est relatif au son : une trame est silencieuse sous 3 % du volume RMS de la trame la plus forte (environ -30 dB), avec un plancher absolu de 0,001. Un son enregistré faiblement est donc analysé normalement.
+
 ### Pitch : YIN
 
-Pour chaque trame (fenêtre de 25 ms centrée sur la trame, plus le décalage maximal) :
+Pour chaque trame, le signal est lu sur 25 ms plus le décalage maximal (668 échantillons), centrés sur l'instant de la trame :
 
-1. trame à `null` si son volume RMS est sous 0,01 (silence) ;
-2. fonction de différence de YIN, normalisée par sa moyenne cumulée, pour des périodes de 60 à 1 000 Hz ;
+1. trame à `null` si elle est silencieuse ;
+2. fonction de différence de YIN sur les 25 premières ms, normalisée par sa moyenne cumulée, pour des fréquences de 60 à 2 000 Hz ;
 3. première période sous le seuil 0,1, puis minimum local suivant : `null` si aucune ne passe le seuil (bruit, souffle) ;
 4. interpolation parabolique de la période, conversion en demi-tons MIDI.
 
-### Onsets : flux d'énergie
+Précision mesurée : 0,04 demi-ton de 60 à 1 000 Hz, sinus purs exacts jusqu'à 2 000 Hz. Limite : au-dessus d'environ 1 kHz, un son riche en harmoniques peut être mesuré une octave (parfois une octave et une quinte) trop bas.
 
-1. enveloppe : volume RMS sur 20 ms, toutes les 10 ms, normalisé par le maximum du son ;
-2. flux : hausse de l'enveloppe d'une trame à la suivante (les baisses comptent pour 0) ;
-3. onset sur un pic du flux qui dépasse de 0,1 la médiane du flux sur ±100 ms ;
-4. deux onsets sont séparés d'au moins 50 ms.
+### Onsets : flux d'énergie en dB
 
-Limite : un changement de note sans changement de volume (legato) ne produit pas d'onset.
+1. enveloppe : volume RMS sur 20 ms toutes les 10 ms, en dB, plancher au seuil de silence ;
+2. flux : hausse de l'enveloppe sur 30 ms (les baisses comptent pour 0), ce qui capte aussi les attaques progressives ;
+3. onset sur un pic du flux qui dépasse de 6 dB la médiane du flux sur ±100 ms ;
+4. l'onset est daté à la trame de plus forte hausse dans les 30 ms qui précèdent le pic, c'est-à-dire au début de l'attaque ;
+5. deux onsets sont séparés d'au moins 50 ms.
+
+Le flux en dB ne dépend pas du volume : une note 20 dB plus faible que la précédente est détectée, et une attaque de 50 à 200 ms est datée à environ 10 ms près. Limite : un changement de note sans changement de volume (legato) ne produit pas d'onset.
 
 ## Score de pitch
 
 `scorePitch` renvoie `{ score, shiftSemitones, meanErrorSemitones }` :
 
 1. seules les trames voisées sont gardées, puis les deux contours sont étirés sur 100 points : le tempo et les silences de l'imitation ne comptent pas ;
-2. la transposition du joueur (`shiftSemitones`) est la médiane des écarts point à point, puis retirée : chanter plus grave ou plus aigu n'est pas pénalisé ;
-3. chaque écart restant est ramené à l'octave la plus proche (entre -6 et +6 demi-tons) : un saut d'octave n'est pas pénalisé ;
-4. `meanErrorSemitones` est l'écart absolu moyen, et `score = 100 * max(0, 1 - erreur / maxErrorSemitones)` (3 demi-tons par défaut) ;
-5. si l'imitation a moins de 30 % des trames voisées de la référence, le score est réduit d'autant.
+2. chaque écart point à point est ramené à l'octave la plus proche (entre -6 et +6 demi-tons) : chanter une partie de la mélodie à l'octave n'est pas pénalisé ;
+3. la transposition du joueur (`shiftSemitones`) est l'écart, choisi parmi les écarts observés, qui minimise cette erreur ramenée à l'octave : chanter plus grave ou plus aigu n'est pas pénalisé ;
+4. `meanErrorSemitones` est l'écart absolu moyen restant, et `accuracy = max(0, 1 - erreur / maxErrorSemitones)` (3 demi-tons par défaut) ;
+5. `score = 100 * accuracy * min(1, ratio / 0,3)`, où `ratio` est le nombre de trames voisées de l'imitation divisé par celui de la référence : sous 30 %, le score baisse en proportion (15 % le divise par deux).
 
-Cas limites : sans trame voisée dans l'imitation, le score est 0. Une référence sans trame voisée (son percussif) renvoie `null` : le pitch ne compte pas pour ce son.
+Cas limites :
+
+- sans trame voisée dans l'imitation, le score est 0 ;
+- une référence dont le pitch varie de moins d'un demi-ton (écart entre les 10e et 90e centiles), ou sans trame voisée, renvoie `null` : la transposition étant pardonnée, n'importe quelle note tenue aurait 100, donc le pitch ne compte pas pour ce son (son percussif, note tenue) ;
+- `maxErrorSemitones` doit être positif, sinon `RangeError`.
+
+Limite : une note très courte au milieu d'un long son peut tomber entre deux des 100 points et ne pas compter.
 
 ## Score de rythme
 
 `scoreRhythm` renvoie `{ score, meanOffsetMs, matched, missed, extra }` :
 
-1. l'imitation est recalée sur le premier onset de la référence : le temps de réaction du joueur ne compte pas ;
-2. les deux suites d'onsets sont alignées par DTW (coût : écart en ms), puis chaque onset est apparié au plus une fois, au plus proche sur le chemin ;
-3. un appariement n'est gardé que si l'écart est inférieur à `toleranceMs` (120 ms par défaut) ;
-4. chaque onset apparié rapporte `1 - |écart| / (2 * toleranceMs)` : 1 s'il tombe juste, 0,5 à la limite de la tolérance ;
+1. l'imitation est décalée d'un écart global pour retirer le temps de réaction du joueur. Les écarts candidats sont ceux entre l'un des 3 premiers onsets de la référence et l'un des 5 premiers de l'imitation : un bruit avant la première note (souffle, clic du micro) ne fausse pas le recalage ;
+2. pour chaque écart candidat, les deux suites d'onsets sont alignées de façon optimale (programmation dynamique avec sauts, de type Needleman-Wunsch) : chaque onset est apparié au plus une fois, dans l'ordre, et un onset en trop ou manquant est sauté ;
+3. une paire n'est possible que si son écart est inférieur ou égal à `toleranceMs` (120 ms par défaut), et elle rapporte `1 - |écart| / (2 * toleranceMs)` : 1 si elle tombe juste, 0,5 à la limite de la tolérance ;
+4. l'écart candidat retenu est celui dont l'alignement rapporte le plus ;
 5. `score = 100 * 2 * total / (onsets de la référence + onsets de l'imitation)` : les onsets manqués (`missed`) comme ceux en trop (`extra`) font baisser le score.
 
-`meanOffsetMs` est l'écart moyen des onsets appariés, recalage compris : positif si le joueur est en retard, négatif s'il est en avance.
+`meanOffsetMs` est l'écart moyen des onsets appariés après recalage : positif si le joueur est en retard sur le rythme, négatif s'il est en avance.
 
-Cas limites : sans onset dans l'imitation, le score est 0. Une référence sans onset renvoie `null`.
+Cas limites :
+
+- sans onset dans l'imitation, le score est 0 ;
+- une référence sans onset renvoie `null` ;
+- `toleranceMs` doit être positif, sinon `RangeError`.
+
+Coût : 15 alignements de `n × m` cases, environ 25 ms pour 300 onsets de chaque côté.
+
+## Features venant du client
+
+À l'étape 5 de l'ADR 0008, les features de l'imitation arriveront du navigateur dans `imitation_submitted`. Elles devront être validées (zod) avant d'appeler les scores : `version`, valeurs finies, `pitch` et `onsets` de longueur bornée, `onsets` triés dans l'ordre croissant.
 
 ## Seuils provisoires
 
-Les seuils (écart maximal de 3 demi-tons, tolérance de 120 ms, 30 % de trames voisées, seuils de YIN et des onsets) sont provisoires, à régler avec la page de test solo (SCRUM-49).
+Les seuils (écart maximal de 3 demi-tons, tolérance de 120 ms, 30 % de trames voisées, étendue minimale d'un demi-ton, seuils de YIN, de silence et des onsets) sont provisoires, à régler avec la page de test solo (SCRUM-49).
