@@ -2,9 +2,10 @@
 
 Le scoring compare l'imitation d'un joueur au son de référence sur deux critères : la hauteur des notes (pitch) et le rythme. Les décisions d'ensemble (catalogue, stockage, ffmpeg, insertion dans la partie) sont dans l'[ADR 0008](../adr/0008-catalogue-de-sons-et-scoring.md).
 
-| Fichier                        | Rôle                                                                | Ticket   |
-| ------------------------------ | ------------------------------------------------------------------- | -------- |
-| `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets | SCRUM-45 |
+| Fichier                        | Rôle                                                                  | Ticket   |
+| ------------------------------ | --------------------------------------------------------------------- | -------- |
+| `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets   | SCRUM-45 |
+| `src/game/scoring/pitch.ts`    | `scorePitch(reference, imitation, options)` : score de pitch, 0 à 100 | SCRUM-47 |
 
 Ces fichiers sont purs (aucune I/O, aucune dépendance) : une règle Biome `noRestrictedImports` limite les imports de `src/game/core/`, `src/game/modes/` et `src/game/scoring/` à `game/` et `lib/` (ADR 0001). Ils se testent avec des signaux générés, sans fichier audio.
 
@@ -51,3 +52,15 @@ Pour chaque trame (fenêtre de 25 ms centrée sur la trame, plus le décalage ma
 4. deux onsets sont séparés d'au moins 50 ms.
 
 Limite : un changement de note sans changement de volume (legato) ne produit pas d'onset.
+
+## Score de pitch
+
+`scorePitch` renvoie `{ score, shiftSemitones, meanErrorSemitones }` :
+
+1. seules les trames voisées sont gardées, puis les deux contours sont étirés sur 100 points : le tempo et les silences de l'imitation ne comptent pas ;
+2. la transposition du joueur (`shiftSemitones`) est la médiane des écarts point à point, puis retirée : chanter plus grave ou plus aigu n'est pas pénalisé ;
+3. chaque écart restant est ramené à l'octave la plus proche (entre -6 et +6 demi-tons) : un saut d'octave n'est pas pénalisé ;
+4. `meanErrorSemitones` est l'écart absolu moyen, et `score = 100 * max(0, 1 - erreur / maxErrorSemitones)` (3 demi-tons par défaut) ;
+5. si l'imitation a moins de 30 % des trames voisées de la référence, le score est réduit d'autant.
+
+Cas limites : sans trame voisée dans l'imitation, le score est 0. Une référence sans trame voisée (son percussif) renvoie `null` : le pitch ne compte pas pour ce son.
