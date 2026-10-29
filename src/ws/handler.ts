@@ -51,6 +51,7 @@ function broadcast(room: Room, message: ServerMessage) {
 const startErrors = {
   NOT_HOST: "Seul l'hôte peut lancer la partie",
   GAME_ALREADY_STARTED: "La partie est déjà lancée",
+  PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
 } as const;
 
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
@@ -117,6 +118,11 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           log.info("Game started");
           broadcast(room, { type: "game_started" });
           if (room.round) broadcast(room, roundUpdate(room, room.round));
+          break;
+        }
+        case "lobby_ready": {
+          const lobbyReady = roomManager.setLobbyReady(code, playerId, message.payload.ready);
+          if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
           break;
         }
         case "ready": {

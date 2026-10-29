@@ -8,7 +8,7 @@ export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
 
-export type Player = { id: string; nickname: string; color: PlayerColor };
+export type Player = { id: string; nickname: string; color: PlayerColor; lobbyReady: boolean };
 
 export type Round = {
   id: string;
@@ -37,7 +37,9 @@ export type JoinResult =
 
 export type StartResult =
   | { ok: true; room: Room }
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" };
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" };
+
+export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
 
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
@@ -120,7 +122,7 @@ export function createRoomManager({
     create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = { id: crypto.randomUUID(), nickname, color };
+      const host = { id: crypto.randomUUID(), nickname, color, lobbyReady: false };
       const room: Room = { code, hostId: host.id, capacity, players: [], started: false };
       rooms.set(code, room);
       return admit(room, host);
@@ -135,7 +137,10 @@ export function createRoomManager({
       if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
-      return { ok: true, ...admit(room, { id: crypto.randomUUID(), nickname, color }) };
+      return {
+        ok: true,
+        ...admit(room, { id: crypto.randomUUID(), nickname, color, lobbyReady: false }),
+      };
     },
 
     connect(token: string): Session | undefined {
@@ -148,6 +153,9 @@ export function createRoomManager({
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
       if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
+      if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
+        return { ok: false, code: "PLAYERS_NOT_READY" };
+      }
       room.started = true;
       const round: Round = {
         id: crypto.randomUUID(),
@@ -158,6 +166,18 @@ export function createRoomManager({
       round.loadingTimeout.unref();
       room.round = round;
       return { ok: true, room };
+    },
+
+    setLobbyReady(code: string, playerId: string, ready: boolean): LobbyReadyResult {
+      const room = rooms.get(code);
+      const player = room?.players.find((p) => p.id === playerId);
+      if (!room || !player) return { ok: true };
+      if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
+      if (player.lobbyReady !== ready) {
+        player.lobbyReady = ready;
+        notify(room);
+      }
+      return { ok: true };
     },
 
     ready(code: string, playerId: string, roundId: string): ReadyResult {

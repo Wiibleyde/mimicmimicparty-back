@@ -38,6 +38,13 @@ describe("parseClientMessage", () => {
     ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
   });
 
+  test("rejette un lobby_ready sans booléen", () => {
+    expect(parseClientMessage('{"type":"lobby_ready","payload":{"ready":"yes"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("rejette un payload invalide", () => {
     expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
       ok: false,
@@ -96,7 +103,7 @@ describe("serveur WebSocket", () => {
       type: "players_updated",
       payload: {
         hostId: playerId,
-        players: [{ id: playerId, nickname: "Alice", color: "chart-1" }],
+        players: [{ id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false }],
       },
     });
   });
@@ -151,8 +158,18 @@ describe("serveur WebSocket", () => {
     const frank = await openClientInRoom(host.token);
     const guest = roomManager.join(host.room.code, "Grace", "chart-2");
     if (!guest.ok) throw new Error(guest.code);
-    const frankPlayer: Player = { id: host.playerId, nickname: "Frank", color: "chart-2" };
-    const gracePlayer: Player = { id: guest.playerId, nickname: "Grace", color: "chart-2" };
+    const frankPlayer: Player = {
+      id: host.playerId,
+      nickname: "Frank",
+      color: "chart-2",
+      lobbyReady: false,
+    };
+    const gracePlayer: Player = {
+      id: guest.playerId,
+      nickname: "Grace",
+      color: "chart-2",
+      lobbyReady: false,
+    };
     expect(await frank.next()).toEqual({
       type: "players_updated",
       payload: { hostId: host.playerId, players: [frankPlayer, gracePlayer] },
@@ -179,6 +196,20 @@ describe("serveur WebSocket", () => {
     expect(await ivan.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
 
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await heidi.next()).toMatchObject({
+      type: "error",
+      payload: { code: "PLAYERS_NOT_READY" },
+    });
+
+    ivan.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    const ivanReady = await heidi.next();
+    expect(ivanReady).toMatchObject({
+      type: "players_updated",
+      payload: { players: [{ lobbyReady: false }, { id: guest.playerId, lobbyReady: true }] },
+    });
+    expect(await ivan.next()).toEqual(ivanReady);
+
+    heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
     const progress = await heidi.next();
@@ -203,6 +234,9 @@ describe("serveur WebSocket", () => {
     if (!guest.ok) throw new Error(guest.code);
     await judy.next();
     const karl = await openClientInRoom(guest.token);
+    karl.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    await judy.next();
+    await karl.next();
 
     judy.ws.send(JSON.stringify({ type: "start_game" }));
     await judy.next();

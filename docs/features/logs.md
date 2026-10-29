@@ -67,15 +67,15 @@ Une exception non gérée produit en plus un log `Unhandled error` avec `err` (t
 
 `src/ws/handler.ts` crée un logger enfant par connexion : chaque log porte `clientId` (l'identifiant du joueur) et `roomCode`.
 
-| Message                     | Niveau  | Champs en plus                                   |
-| --------------------------- | ------- | ------------------------------------------------ |
-| `WebSocket connected`       | `info`  |                                                  |
-| `WebSocket disconnected`    | `info`  | `closeCode`                                      |
-| `Invalid WebSocket message` | `warn`  | `errorCode` (`INVALID_JSON`, `INVALID_MESSAGE`)  |
-| `WebSocket message`         | `debug` | `type`                                           |
-| `Game started`              | `info`  |                                                  |
-| `Game start refused`        | `warn`  | `errorCode` (`NOT_HOST`, `GAME_ALREADY_STARTED`) |
-| `Playback reported`         | `info`  | `roundId`, `spreadMs`                            |
+| Message                     | Niveau  | Champs en plus                                                        |
+| --------------------------- | ------- | --------------------------------------------------------------------- |
+| `WebSocket connected`       | `info`  |                                                                       |
+| `WebSocket disconnected`    | `info`  | `closeCode`                                                           |
+| `Invalid WebSocket message` | `warn`  | `errorCode` (`INVALID_JSON`, `INVALID_MESSAGE`)                       |
+| `WebSocket message`         | `debug` | `type`                                                                |
+| `Game started`              | `info`  |                                                                       |
+| `Game start refused`        | `warn`  | `errorCode` (`NOT_HOST`, `GAME_ALREADY_STARTED`, `PLAYERS_NOT_READY`) |
+| `Playback reported`         | `info`  | `roundId`, `spreadMs`                                                 |
 
 Une connexion refusée (token invalide, requête sans upgrade) n'ouvre pas de WebSocket : elle apparaît dans le log HTTP de `/ws` (401 ou 426).
 

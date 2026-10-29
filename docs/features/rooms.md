@@ -35,7 +35,7 @@ Les deux routes répondent `201` avec :
   "code": "12345",
   "playerId": "...",
   "hostId": "...",
-  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2" }],
+  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }],
   "token": "..."
 }
 ```
@@ -65,7 +65,7 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
   "type": "players_updated",
   "payload": {
     "hostId": "...",
-    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2" }]
+    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }]
   }
 }
 ```
@@ -73,8 +73,24 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
 - `players` est dans l'ordre d'arrivée, `hostId` identifie l'hôte.
 - Envoyé dès qu'un joueur rejoint en HTTP : un joueur qui n'a pas encore ouvert son WebSocket apparaît déjà, puisqu'il occupe une place.
 - Envoyé à chaque départ (voir ci-dessous), avec le nouvel `hostId` si l'hôte est parti.
+- Envoyé à chaque changement de statut prêt (voir ci-dessous).
 
-`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée et départ tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+
+## Statut prêt en lobby (SCRUM-406)
+
+Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
+
+```json
+{ "type": "lobby_ready", "payload": { "ready": true } }
+```
+
+- `lobbyReady` vaut `false` à l'arrivée dans la salle. Le statut de chaque joueur est diffusé par `players_updated` (champ `lobbyReady` de chaque joueur), seulement s'il change.
+- `lobbyReady` ne bouge plus après le lancement : il ne reflète pas le chargement du round.
+- Le statut de l'hôte n'est pas pris en compte pour le lancement : il peut l'envoyer, rien ne l'y oblige.
+- Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
+
+Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
 
 ## Lancer la partie (SCRUM-36)
 
@@ -84,8 +100,9 @@ L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur passe la 
 | ---------------------- | --------------------------------------------------------------------- |
 | `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`) |
 | `GAME_ALREADY_STARTED` | La partie est déjà lancée                                             |
+| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                    |
 
-Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
+Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
 ## Départ
 
