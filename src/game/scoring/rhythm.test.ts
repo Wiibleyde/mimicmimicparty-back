@@ -19,22 +19,35 @@ describe("scoreRhythm", () => {
     });
   });
 
-  test("ignore le temps de réaction avant le premier onset", () => {
+  test("ignore le temps de réaction du joueur", () => {
     expect(scoreRhythm(reference, features([900, 1400, 1900, 2400]))?.score).toBe(100);
   });
 
-  test("calcule le retard moyen, recalé sur le premier onset", () => {
-    expect(scoreRhythm(reference, features([200, 760, 1260, 1760]))).toEqual({
-      score: 81,
-      meanOffsetMs: 45,
+  test("calcule le retard moyen d'une note en retard", () => {
+    expect(scoreRhythm(reference, features([200, 760, 1200, 1700]))).toEqual({
+      score: 94,
+      meanOffsetMs: 15,
       matched: 4,
       missed: 0,
       extra: 0,
     });
   });
 
-  test("donne une avance moyenne négative", () => {
-    expect(scoreRhythm(reference, features([200, 640, 1140, 1640]))?.meanOffsetMs).toBe(-45);
+  test("recale sur la majorité des notes quand la première est en avance", () => {
+    expect(scoreRhythm(reference, features([140, 700, 1200, 1700]))).toMatchObject({
+      score: 94,
+      meanOffsetMs: -15,
+    });
+  });
+
+  test("ignore un bruit avant la première note", () => {
+    expect(scoreRhythm(reference, features([600, 900, 1400, 1900, 2400]))).toEqual({
+      score: 89,
+      meanOffsetMs: 0,
+      matched: 4,
+      missed: 0,
+      extra: 1,
+    });
   });
 
   test("compte un onset manquant", () => {
@@ -52,6 +65,22 @@ describe("scoreRhythm", () => {
       matched: 4,
       missed: 0,
       extra: 1,
+    });
+  });
+
+  test("saute un onset manquant au lieu d'apparier les notes dans l'ordre", () => {
+    expect(scoreRhythm(features([0, 164, 288]), features([0, 306, 462]))).toMatchObject({
+      score: 66,
+      matched: 2,
+      missed: 1,
+      extra: 1,
+    });
+  });
+
+  test("apparie un onset à la limite exacte de la tolérance", () => {
+    expect(scoreRhythm(features([0, 500, 1000]), features([0, 500, 1120]))).toMatchObject({
+      score: 83,
+      matched: 3,
     });
   });
 
@@ -76,5 +105,9 @@ describe("scoreRhythm", () => {
 
   test("ne note pas le rythme d'une référence sans onset", () => {
     expect(scoreRhythm(features([]), reference)).toBeNull();
+  });
+
+  test.each([0, -1, Number.NaN])("refuse une tolérance de %p", (toleranceMs) => {
+    expect(() => scoreRhythm(reference, reference, { toleranceMs })).toThrow(RangeError);
   });
 });
