@@ -38,8 +38,8 @@ if (command === "start") {
 } else if (command === "prisma") {
   process.exit(await runPrisma(args));
 } else if (command === "sounds:import" && args[0]) {
-  const { importSounds } = await import("./sounds-import");
-  process.exit(await importSounds(args[0]));
+  const { main } = await import("./sounds-import");
+  process.exit(await main(args[0]));
 } else {
   console.error(usage);
   process.exit(1);

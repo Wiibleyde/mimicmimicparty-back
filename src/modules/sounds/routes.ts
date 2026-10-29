@@ -6,11 +6,16 @@ import { createRouter } from "../../http/router";
 import { env } from "../../lib/env";
 import { errorBody, errorResponseSchema, notFoundHandler } from "../../lib/errors";
 import { limits } from "../../lib/limits";
-import { type AddSoundError, type SoundService, type SoundView, soundService } from "./service";
+import {
+  type AddSoundError,
+  SOUND_ALIASES_MAX,
+  SOUND_CATEGORY_MAX_LENGTH,
+  SOUND_NAME_MAX_LENGTH,
+  type SoundService,
+  type SoundView,
+  soundService,
+} from "./service";
 
-export const SOUND_NAME_MAX_LENGTH = 60;
-export const SOUND_ALIASES_MAX = 10;
-export const SOUND_CATEGORY_MAX_LENGTH = 40;
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 const soundSchema = z
@@ -24,7 +29,10 @@ const soundSchema = z
     active: z.boolean().openapi({ description: "`false` : retiré du tirage" }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
-    playbackUrl: z.string().openapi({ description: "URL signée de `playback.mp3`, valable 1 h" }),
+    playbackUrl: z.string().openapi({
+      description: "Chemin du MP3 de lecture sur cette API, public",
+      example: "/sounds/0b7e2429-9b5b-4844-83a1-ec353260dce0/playback.mp3",
+    }),
   })
   .openapi("Sound");
 
@@ -72,11 +80,13 @@ const addSoundRoute = createRoute({
     ...authResponses,
     413: { description: "`FILE_TOO_LARGE` : plus de 5 Mio", content: errorContent },
     415: {
-      description: "`UNSUPPORTED_FORMAT` : ni MP3, ni WAV, ni OGG, ni FLAC",
+      description:
+        "`UNSUPPORTED_FORMAT` : ni MP3, ni WAV, ni OGG, ni FLAC ; `HTTP_ERROR` si le corps n'est pas en multipart",
       content: errorContent,
     },
     422: {
-      description: "`INVALID_AUDIO` (illisible), `SOUND_TOO_LONG` (plus de 15 s) ou `SILENT_SOUND`",
+      description:
+        "`INVALID_AUDIO` (illisible), `SOUND_TOO_LONG` (plus de 15 s), `SILENT_SOUND` (silence) ou `NO_ONSET` (aucune note détectée)",
       content: errorContent,
     },
   },
@@ -126,12 +136,29 @@ const updateSoundRoute = createRoute({
   },
 });
 
+const playbackRoute = createRoute({
+  method: "get",
+  path: "/sounds/{id}/playback.mp3",
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      description: "MP3 de lecture du son (mono, volume normalisé), actif ou non",
+      content: {
+        "audio/mpeg": { schema: z.string().openapi({ type: "string", format: "binary" }) },
+      },
+    },
+    400: { description: "`INVALID_REQUEST` : id invalide", content: errorContent },
+    404: { description: "`SOUND_NOT_FOUND`", content: errorContent },
+  },
+});
+
 const addErrors = {
   FILE_TOO_LARGE: { status: 413, message: "Le fichier dépasse 5 Mio" },
   UNSUPPORTED_FORMAT: { status: 415, message: "Formats acceptés : MP3, WAV, OGG, FLAC" },
   INVALID_AUDIO: { status: 422, message: "Le fichier audio est illisible" },
   SOUND_TOO_LONG: { status: 422, message: "Le son dépasse 15 s" },
   SILENT_SOUND: { status: 422, message: "Le son est muet" },
+  NO_ONSET: { status: 422, message: "Aucune note détectée dans le son" },
 } as const satisfies Record<AddSoundError, { status: number; message: string }>;
 
 function toBody({ createdAt, updatedAt, ...sound }: SoundView) {
@@ -149,8 +176,8 @@ export function adminAuth(adminApiKey: () => string | undefined): MiddlewareHand
   return async (c, next) => {
     const key = adminApiKey();
     if (!key) return notFoundHandler(c);
-    const header = c.req.header("Authorization") ?? "";
-    if (!timingSafeEqual(digest(header), digest(`Bearer ${key}`))) {
+    const token = /^bearer\s+(.+)$/i.exec(c.req.header("Authorization") ?? "")?.[1] ?? "";
+    if (!timingSafeEqual(digest(token), digest(key))) {
       return c.json(errorBody("UNAUTHORIZED", "Clé admin absente ou invalide"), 401);
     }
     await next();
@@ -214,6 +241,15 @@ export function createSoundRoutes({
       if (!sound)
         return c.json(errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id"), 404);
       return c.json(toBody(sound), 200);
+    })
+    .openapi(playbackRoute, async (c) => {
+      const file = await service.playback(c.req.valid("param").id);
+      if (!file)
+        return c.json(errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id"), 404);
+      return c.body(file.stream(), 200, {
+        "Content-Type": "audio/mpeg",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
     });
 }
 

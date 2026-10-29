@@ -87,6 +87,13 @@ describe("clé admin", () => {
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ error: { code: "UNAUTHORIZED" } });
   });
+
+  test("accepte le schéma bearer quelle que soit sa casse", async () => {
+    const res = await routes().request("/admin/sounds", {
+      headers: { Authorization: `bearer ${KEY}` },
+    });
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("POST /admin/sounds", () => {
@@ -105,7 +112,7 @@ describe("POST /admin/sounds", () => {
       featuresVersion: 1,
       active: true,
     });
-    expect(body.playbackUrl).toEndWith("/playback.mp3");
+    expect(body.playbackUrl).toBe(`/sounds/${body.id}/playback.mp3`);
     expect(body).not.toHaveProperty("features");
   });
 
@@ -179,6 +186,29 @@ describe("PATCH /admin/sounds/{id}", () => {
   });
 });
 
+describe("GET /sounds/{id}/playback.mp3", () => {
+  test("sert le MP3 de lecture sans clé, avec un cache long", async () => {
+    const { res, router } = await addSound();
+    const { playbackUrl } = (await res.json()) as { playbackUrl: string };
+    const playback = await router.request(playbackUrl);
+    expect(playback.status).toBe(200);
+    expect(playback.headers.get("content-type")).toBe("audio/mpeg");
+    expect(playback.headers.get("cache-control")).toContain("immutable");
+    expect((await playback.arrayBuffer()).byteLength).toBe(3);
+  });
+
+  test("renvoie 404 SOUND_NOT_FOUND pour un son inconnu", async () => {
+    const res = await routes().request(`/sounds/${crypto.randomUUID()}/playback.mp3`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "SOUND_NOT_FOUND" } });
+  });
+
+  test("refuse un id qui n'est pas un UUID", async () => {
+    const res = await routes().request("/sounds/..%2F..%2Fsecret/playback.mp3");
+    expect(res.status).toBe(400);
+  });
+});
+
 describe("app", () => {
   const original = env.adminApiKey;
   afterEach(() => {
@@ -189,9 +219,23 @@ describe("app", () => {
     env.adminApiKey = KEY;
     const res = await app.request("/admin/sounds", {
       method: "POST",
-      body: form({ file: new Blob([new Uint8Array(32 * 1024)]), name: "Chat" }),
+      body: form({
+        file: new Blob([new Uint8Array(limits.soundMaxBytes + 128 * 1024)]),
+        name: "Chat",
+      }),
     });
     expect(res.status).toBe(401);
+  });
+
+  test("applique la limite globale à une variante du chemin d'ajout", async () => {
+    env.adminApiKey = KEY;
+    const res = await app.request("/admin/sounds/", {
+      method: "POST",
+      headers: auth,
+      body: form({ file: new Blob([new Uint8Array(32 * 1024)]), name: "Chat" }),
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
   });
 
   test("garde la limite globale de 16 Kio sur les autres routes admin", async () => {

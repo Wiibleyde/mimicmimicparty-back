@@ -68,7 +68,7 @@ variables `S3_*` du `.env`.
 - `./scripts/garage-init.sh` crée le layout du nœud, le bucket `S3_BUCKET` et importe la clé
   `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`. Il attend que Garage réponde (30 s max) et peut être
   relancé sans effet de bord.
-- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `getUrl` pour une URL signée de
+- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `read`, `getUrl` pour une URL signée de
   lecture, `exists`, `delete`, `check` pour vérifier l'accès au bucket) et exporte l'instance `storage` branchée sur Garage. En test,
   `createMemoryStorage()` fournit une implémentation en mémoire.
 - Les tests d'intégration S3 de `src/infra/storage.test.ts` ne tournent qu'avec `S3_INTEGRATION=1`

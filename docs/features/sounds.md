@@ -8,31 +8,32 @@ Les sons à imiter sont stockés dans Garage, et leurs features de référence (
 | `src/infra/audio.ts`               | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture      |
 | `src/modules/sounds/repository.ts` | Accès à la table `Sound` (Prisma, et version mémoire pour les tests)    |
 | `src/modules/sounds/service.ts`    | Ajout d'un son (contrôles, features, Garage, base), liste, modification |
-| `src/modules/sounds/routes.ts`     | Routes `/admin/sounds`, clé admin                                       |
+| `src/modules/sounds/routes.ts`     | Routes `/admin/sounds` (clé admin) et `/sounds/{id}/playback.mp3`       |
 | `scripts/sounds-import.ts`         | `bun run sounds:import <dossier>`                                       |
 
 ## Stockage
 
 ```
 sounds/<id>/original.<ext>   fichier tel qu'il a été envoyé (mp3, wav, ogg ou flac)
-sounds/<id>/playback.mp3     version servie aux joueurs : mono, 128 kb/s, volume normalisé (loudnorm)
+sounds/<id>/playback.mp3     version servie aux joueurs : MP3 mono 44,1 kHz, 128 kb/s, volume normalisé
 ```
 
 La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s) et leur version (`featuresVersion`). Un son n'est jamais supprimé : `active = false` le retire du tirage.
 
 ## Ajout d'un son
 
-1. Fichier de plus de 5 Mio : refusé sans être lu.
-2. ffprobe lit le format et la durée réels, sans se fier au type MIME envoyé : seuls MP3, WAV, OGG et FLAC sont acceptés, 15 s maximum.
-3. ffmpeg décode le son en mono 16 kHz, `extractFeatures` calcule les features. Un son sans aucun onset (muet) est refusé.
-4. ffmpeg produit `playback.mp3`.
-5. L'original et `playback.mp3` sont envoyés dans Garage, puis la ligne `Sound` est insérée. Si l'un de ces envois ou l'insertion échoue, les fichiers déjà envoyés sont supprimés : pas de fichier orphelin ni de son sans fichier.
+1. Fichier de plus de 5 Mio : refusé (`FILE_TOO_LARGE`) avant toute analyse.
+2. ffprobe lit le format et la durée annoncés par le fichier, sans se fier au type MIME envoyé : seuls MP3, WAV, OGG et FLAC sont acceptés, 15 s maximum.
+3. ffmpeg décode le son en mono 16 kHz. L'en-tête d'un MP3 peut mentir sur la durée : le décodage est coupé à 15,5 s, et un son dont la durée décodée dépasse 15,25 s est refusé (`SOUND_TOO_LONG`). Sans cette coupe, un MP3 de 5 Mio à bas débit contient plus d'une heure d'audio.
+4. Un silence numérique (pic sous 0,0001) est refusé (`SILENT_SOUND`) avant le transcodage, car `loudnorm` fait alors planter l'encodeur MP3. `extractFeatures` calcule ensuite les features, et un son audible sans aucun onset (montée trop lente, par exemple) est refusé (`NO_ONSET`) : son rythme ne pourrait pas être noté.
+5. ffmpeg produit `playback.mp3`, normalisé à -16 LUFS (pic à -1,5 dBTP), le niveau courant pour le web.
+6. L'original et `playback.mp3` sont envoyés dans Garage, puis la ligne `Sound` est insérée. Si l'un de ces envois ou l'insertion échoue, les fichiers déjà envoyés sont supprimés : pas de fichier orphelin ni de son sans fichier.
 
-Le traitement est synchrone (quelques centaines de ms pour 15 s de son) et bloque la boucle d'événements pendant ce temps : acceptable pour un ajout admin ponctuel (voir ADR 0008).
+ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte que des fichiers locaux en entrée (`-protocol_whitelist file`). Son message d'erreur est logué (`Audio processing failed`) avant la réponse `INVALID_AUDIO`. Seul `extractFeatures` s'exécute dans le processus du serveur : environ 200 ms pour 15 s de son, pendant lesquelles la boucle d'événements est bloquée. Acceptable pour un ajout admin ponctuel (voir ADR 0008).
 
 ## Routes admin
 
-Toutes les routes exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>`. Sans `ADMIN_API_KEY` configurée, elles répondent 404 comme une route inexistante ; avec une clé absente ou fausse, 401 `UNAUTHORIZED`. La clé est comparée en temps constant. Elle sera remplacée par les rôles quand les comptes existeront (SCRUM-228).
+Toutes les routes `/admin` exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>` (schéma `Bearer` sans tenir compte de la casse). Sans `ADMIN_API_KEY` configurée, elles répondent 404 comme une route inexistante ; avec une clé absente ou fausse, 401 `UNAUTHORIZED`. La clé est comparée en temps constant. Elle sera remplacée par les rôles quand les comptes existeront (SCRUM-228).
 
 | Route                      | Corps                                                                                    | Réponse                          |
 | -------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
@@ -40,21 +41,23 @@ Toutes les routes exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>`. Sa
 | `GET /admin/sounds`        | -                                                                                        | 200, `{ sounds }`, actifs ou non |
 | `PATCH /admin/sounds/{id}` | JSON : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active` | 200, le son                      |
 
-Un son est renvoyé sans ses features ni ses clés de stockage, avec `playbackUrl`, une URL signée de `playback.mp3` valable 1 h pour l'écouter.
+Un son est renvoyé sans ses features ni ses clés de stockage, avec `playbackUrl`, le chemin de son MP3 de lecture sur l'API (voir plus bas).
 
 Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), catégorie de 40 caractères.
 
-| Code | Erreur               | Cas                             |
-| ---- | -------------------- | ------------------------------- |
-| 400  | `INVALID_REQUEST`    | Champ manquant ou invalide      |
-| 404  | `SOUND_NOT_FOUND`    | `PATCH` sur un id inconnu       |
-| 413  | `FILE_TOO_LARGE`     | Plus de 5 Mio                   |
-| 415  | `UNSUPPORTED_FORMAT` | Ni MP3, ni WAV, ni OGG, ni FLAC |
-| 422  | `INVALID_AUDIO`      | Fichier illisible               |
-| 422  | `SOUND_TOO_LONG`     | Plus de 15 s                    |
-| 422  | `SILENT_SOUND`       | Aucun onset détecté             |
+| Code | Erreur               | Cas                              |
+| ---- | -------------------- | -------------------------------- |
+| 400  | `INVALID_REQUEST`    | Champ manquant ou invalide       |
+| 404  | `SOUND_NOT_FOUND`    | `PATCH` sur un id inconnu        |
+| 415  | `HTTP_ERROR`         | Corps qui n'est pas en multipart |
+| 413  | `FILE_TOO_LARGE`     | Plus de 5 Mio                    |
+| 415  | `UNSUPPORTED_FORMAT` | Ni MP3, ni WAV, ni OGG, ni FLAC  |
+| 422  | `INVALID_AUDIO`      | Fichier illisible                |
+| 422  | `SOUND_TOO_LONG`     | Plus de 15 s                     |
+| 422  | `SILENT_SOUND`       | Silence numérique                |
+| 422  | `NO_ONSET`           | Aucune note détectée             |
 
-`POST /admin/sounds` échappe à la limite globale de 16 Kio par requête : sa limite de 5 Mio (plus l'enveloppe multipart) est appliquée après la vérification de la clé, donc le corps d'une requête sans clé valide n'est jamais lu.
+`POST /admin/sounds` échappe à la limite globale de 16 Kio par requête. Sa propre limite, 5 Mio plus 64 Kio d'enveloppe multipart, est appliquée après la vérification de la clé : le corps d'une requête sans clé valide n'est jamais lu. Au-delà de cette limite, la requête est coupée en 413 ; un fichier entre 5 Mio et 5 Mio + 64 Kio est lu puis refusé par le service, avec le même code `FILE_TOO_LARGE`. Toute variante du chemin (`/admin/sounds/`, autre casse) reste soumise à la limite de 16 Kio.
 
 Exemple :
 
@@ -64,13 +67,17 @@ curl -H "Authorization: Bearer $ADMIN_API_KEY" \
   http://localhost:3000/admin/sounds
 ```
 
+## Lecture d'un son
+
+`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`). Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400. Pas de requêtes partielles (`Range`) : le client télécharge le fichier en entier avant de le décoder (voir [round-loading.md](round-loading.md)).
+
 ## Import en lot
 
 ```bash
 bun run sounds:import <dossier>
 ```
 
-Chaque fichier `.mp3`, `.wav`, `.ogg` ou `.flac` du dossier (sans les sous-dossiers) passe par le même service que la route : mêmes contrôles, mêmes features. Le nom du son est le nom du fichier sans son extension, sans alias ni catégorie (à compléter avec `PATCH`). Un fichier dont le nom existe déjà dans le catalogue est ignoré : relancer l'import n'ajoute pas de doublon. Le résultat de chaque fichier est logué, et le script sort avec le code 1 si au moins un fichier a été refusé ou a échoué.
+Chaque fichier `.mp3`, `.wav`, `.ogg` ou `.flac` du dossier (sans les sous-dossiers) passe par le même service que la route : mêmes contrôles, mêmes features. Le nom du son est le nom du fichier sans son extension, sans alias ni catégorie (à compléter avec `PATCH`) ; un nom de plus de 60 caractères est refusé. Un fichier dont le nom existe déjà, dans le catalogue ou plus tôt dans le même dossier (`Chat.wav` et `Chat.flac`), est ignoré : relancer l'import n'ajoute pas de doublon. Le résultat de chaque fichier est logué, et le script sort avec le code 1 si au moins un fichier a été refusé ou a échoué.
 
 Le script a besoin de la base, de Garage et de ffmpeg : il lit `.env` comme le serveur. En production, l'image le contient :
 
@@ -85,4 +92,6 @@ ffmpeg (avec ffprobe) est installé dans les deux images Docker. Pour lancer le 
 ## Limites
 
 - Pas encore de tirage d'un son par round ni d'URL envoyée aux joueurs : étape suivante de l'ADR 0008 (SCRUM-408).
-- Pas de script de recalcul des features (`sounds:reprocess`, ADR 0008) : il n'existe qu'une version de l'algorithme. À écrire au premier changement de `FEATURES_VERSION`, avec une lecture ajoutée à l'interface `Storage`.
+- Pas de script de recalcul des features (`sounds:reprocess`, ADR 0008) : il n'existe qu'une version de l'algorithme. À écrire au premier changement de `FEATURES_VERSION`, avec `Storage.read` pour relire les originaux.
+- Pas de limite d'ajouts en parallèle : chaque ajout lance jusqu'à trois processus ffmpeg. Suffisant pour des routes admin, à revoir avec l'upload par les joueurs (SCRUM-235).
+- Un fichier Ogg qui contient aussi de la vidéo est accepté : seule la piste audio est utilisée, mais l'original est conservé tel quel.

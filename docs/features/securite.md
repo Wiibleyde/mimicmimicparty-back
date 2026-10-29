@@ -85,7 +85,7 @@ En production, `docker-compose.prod.yml` exige son propre `GARAGE_RPC_SECRET` (p
 
 ## Routes admin
 
-Les routes `/admin/*` exigent `Authorization: Bearer <ADMIN_API_KEY>`, comparée en temps constant. Sans `ADMIN_API_KEY`, elles répondent 404 : c'est la configuration par défaut, en local comme en production. En production, choisir une clé longue et aléatoire (`openssl rand -hex 32`). Cette clé partagée est une solution d'attente, à remplacer par des rôles avec les comptes (SCRUM-228).
+Les routes `/admin/*` exigent `Authorization: Bearer <ADMIN_API_KEY>`, comparée en temps constant (empreintes SHA-256). Sans `ADMIN_API_KEY`, elles répondent 404 : c'est la configuration par défaut, en local comme en production. En production, choisir une clé longue et aléatoire (`openssl rand -hex 32`). Cette clé partagée est une solution d'attente, à remplacer par des rôles avec les comptes (SCRUM-228).
 
 ## Dépôt GitHub
 

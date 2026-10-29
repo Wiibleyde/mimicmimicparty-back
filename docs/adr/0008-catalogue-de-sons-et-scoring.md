@@ -117,7 +117,7 @@ Conformément à l'ADR 0001, tout est dans `src/game/scoring/`, sans I/O :
 
 - À la création d'un round, le runtime tire un son actif au hasard, et le cœur reçoit `soundId` et ses features comme données : il reste pur.
 - Option du mode de jeu `uniqueSounds` (« ne pas rejouer un son dans la même partie ») : activée, un son déjà joué dans la partie est exclu du tirage, et le lancement est refusé si le catalogue a moins de sons actifs que de rounds ; désactivée, le tirage est entièrement libre (SCRUM-408).
-- Le serveur indique quel son charger : URL signée de `playback.mp3` dans le message de chargement (limite actuelle de `round-loading.md`).
+- Le serveur indique quel son charger dans le message de chargement (limite actuelle de `round-loading.md`) : le chemin `/sounds/{id}/playback.mp3`, servi par le back. Garage reste privé : une URL signée de Garage pointerait vers une adresse interne au réseau Docker, et l'exposer publiquement ajouterait un service à protéger (choix fait pendant SCRUM-407).
 - Pendant `imitating`, le client envoie ses features dans `imitation_submitted { roundId, features }`, sans audio. Valeurs arrondies au centième : environ 9 Ko pour 15 s, sous la limite de 16 Kio par message WebSocket. Le serveur ne calcule jamais les features d'une imitation : `extractFeatures` bloquerait la boucle d'événements environ 200 ms par joueur.
 - À la fin de l'imitation, le runtime appelle `scorePitch` et `scoreRhythm`, combine les deux selon le mode (moitié-moitié par défaut, un critère à `null` ne compte pas) et remplit `round.scores`. La durée du calcul alimente une métrique `mimic.scoring.duration` (manque relevé dans l'epic SCRUM-361).
 
