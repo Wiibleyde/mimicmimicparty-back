@@ -14,7 +14,7 @@ type Admission = {
   code: string;
   playerId: string;
   hostId: string;
-  players: { id: string; nickname: string; color: string }[];
+  players: { id: string; nickname: string; color: string; ready: boolean }[];
   token: string;
 };
 
@@ -30,7 +30,9 @@ describe("POST /rooms/create", () => {
     const body = (await res.json()) as Admission;
     expect(body.code).toMatch(/^\d{5}$/);
     expect(body.hostId).toBe(body.playerId);
-    expect(body.players).toEqual([{ id: body.playerId, nickname: "Alice", color: "chart-1" }]);
+    expect(body.players).toEqual([
+      { id: body.playerId, nickname: "Alice", color: "chart-1", ready: false },
+    ]);
     expect(body.token).toBeString();
   });
 

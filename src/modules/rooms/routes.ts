@@ -25,7 +25,12 @@ const admissionSchema = z
     playerId: z.string(),
     hostId: z.string(),
     players: z.array(
-      z.object({ id: z.string(), nickname: z.string(), color: z.enum(PLAYER_COLORS) }),
+      z.object({
+        id: z.string(),
+        nickname: z.string(),
+        color: z.enum(PLAYER_COLORS),
+        ready: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
+      }),
     ),
     token: z
       .string()

@@ -129,11 +129,54 @@ describe("roomManager.start", () => {
     expect(rooms.start(room.code, bob.playerId).ok).toBe(true);
   });
 
+  test("refuse le lancement tant qu'un joueur autre que l'hôte n'est pas prêt", () => {
+    const rooms = createRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    const notReady = { ok: false, code: "PLAYERS_NOT_READY" } as const;
+    expect(rooms.start(room.code, playerId)).toEqual(notReady);
+
+    rooms.setLobbyReady(room.code, bob.playerId, true);
+    const carol = rooms.join(room.code, "Carol");
+    if (!carol.ok) throw new Error(carol.code);
+    expect(rooms.start(room.code, playerId)).toEqual(notReady);
+
+    rooms.leave(room.code, carol.playerId);
+    expect(rooms.start(room.code, playerId)).toEqual({ ok: true, room });
+  });
+
   test("refuse de rejoindre une partie lancée", () => {
     const rooms = createRoomManager();
     const { room, playerId } = rooms.create("Alice");
     rooms.start(room.code, playerId);
     expect(rooms.join(room.code, "Bob")).toEqual({ ok: false, code: "GAME_STARTED" });
+  });
+});
+
+describe("roomManager.setLobbyReady", () => {
+  test("change le statut du joueur et prévient seulement s'il change", () => {
+    const rooms = createRoomManager();
+    const { room } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    const updates: boolean[] = [];
+    rooms.onPlayersChange((r) => updates.push(r.players[1]?.ready ?? false));
+
+    expect(rooms.setLobbyReady(room.code, bob.playerId, true)).toEqual({ ok: true });
+    rooms.setLobbyReady(room.code, bob.playerId, true);
+    rooms.setLobbyReady(room.code, bob.playerId, false);
+    expect(updates).toEqual([true, false]);
+  });
+
+  test("refuse un changement de statut une fois la partie lancée", () => {
+    const rooms = createRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    rooms.start(room.code, playerId);
+    expect(rooms.setLobbyReady(room.code, playerId, true)).toEqual({
+      ok: false,
+      code: "GAME_ALREADY_STARTED",
+    });
   });
 });
 
@@ -149,6 +192,7 @@ describe("roomManager.ready", () => {
     const { room, playerId } = rooms.create("Alice");
     const bob = rooms.join(room.code, "Bob");
     if (!bob.ok) throw new Error(bob.code);
+    rooms.setLobbyReady(room.code, bob.playerId, true);
     rooms.start(room.code, playerId);
     const roundId = room.round?.id ?? "";
     return { rooms, room, roundId, updates, aliceId: playerId, bobId: bob.playerId };
@@ -212,6 +256,7 @@ describe("roomManager.reportPlayback", () => {
     const { room, playerId: aliceId } = rooms.create("Alice");
     const bob = rooms.join(room.code, "Bob");
     if (!bob.ok) throw new Error(bob.code);
+    rooms.setLobbyReady(room.code, bob.playerId, true);
     rooms.start(room.code, aliceId);
     const roundId = room.round?.id ?? "";
     return { rooms, room, roundId, aliceId, bobId: bob.playerId };
