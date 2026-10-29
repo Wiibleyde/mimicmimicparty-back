@@ -68,6 +68,11 @@ describe("scorePitch", () => {
     expect(result?.score).toBeLessThan(30);
   });
 
+  test.each([[[60]], [[60, 67]]])("donne un score bas pour une imitation monotone %p", (notes) => {
+    const roundTrip = features(melody([60, 62, 64, 65, 67, 65, 64, 62, 60]));
+    expect(scorePitch(roundTrip, features(melody(notes)))?.score).toBeLessThan(25);
+  });
+
   test("donne 0 sans aucune trame voisée dans l'imitation", () => {
     expect(scorePitch(reference, features([null, null, null]))).toEqual({
       score: 0,
