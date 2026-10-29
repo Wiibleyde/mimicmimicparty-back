@@ -6,7 +6,7 @@ Cible : un serveur Linux avec Docker et le plugin Compose. Choix : [ADR 0005](..
 
 - Docker démarré au boot du serveur (`systemctl enable docker`), pour que les conteneurs `restart: unless-stopped` reviennent après un redémarrage.
 - Un accès en lecture au paquet GHCR. Le paquet est privé par défaut : `docker login ghcr.io -u <utilisateur>` avec un jeton `read:packages`.
-- Un réseau Docker externe `proxy_network`, partagé avec le reverse proxy qui termine le HTTPS (et `wss://`). Le back n'expose aucun port sur l'hôte : le reverse proxy le joint sur `http://mimicmimicparty-back:3000`. PostgreSQL et Garage restent sur le réseau interne de la stack.
+- Un réseau Docker externe `proxy_network`, partagé avec le reverse proxy qui termine le HTTPS (et `wss://`). Le back n'expose aucun port sur l'hôte : le reverse proxy le joint sur `http://mimicmimicparty-back:3000`, transmet l'IP du client dans `X-Forwarded-For` et laisse passer les WebSocket sur `/ws` (en-têtes `Upgrade` et `Connection`, délai d'inactivité d'au moins 60 s, l'`idleTimeout` du serveur WebSocket). PostgreSQL et Garage restent sur le réseau interne de la stack.
 
 ## Installation
 
@@ -17,7 +17,7 @@ Le compose se suffit à lui-même (la config de Garage y est intégrée), il se 
 | `BACK_IMAGE`                                             | Image déployée, par exemple `ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3` (obligatoire)                                                                                                                       |
 | `POSTGRES_PASSWORD`                                      | Mot de passe fort (obligatoire)                                                                                                                                                                                      |
 | `GARAGE_RPC_SECRET`                                      | 64 caractères hexadécimaux (obligatoire)                                                                                                                                                                             |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`               | Nouvelle paire de clés, importée par `garage-init.sh` (obligatoire)                                                                                                                                                  |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`               | Nouvelle paire de clés, importée par `garage-init.sh` (obligatoire). Format imposé par Garage : `GK` suivi de 24 caractères hexadécimaux pour l'identifiant, 64 pour le secret |
 | `FRONT_ORIGIN`                                           | Origine du front (CORS), par exemple `https://mimic.example.com` (obligatoire)                                                                                                                                       |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                    | En-tête portant l'IP du client (`X-Forwarded-For`) et sous-réseau de `proxy_network` (`docker network inspect proxy_network`). Sans eux, tous les clients partagent le quota du reverse proxy (voir [`securite.md`](securite.md#adresse-du-client)) |
 | `SENTRY_DSN`                                             | DSN du projet Sentry du back, vide = désactivé (voir [`sentry.md`](sentry.md))                                                                                                                                       |
