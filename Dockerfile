@@ -17,7 +17,7 @@ ARG SENTRY_RELEASE
 ENV NODE_ENV=production
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache ffmpeg
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/src/generated ./src/generated

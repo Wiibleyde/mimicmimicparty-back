@@ -2,6 +2,10 @@ FROM oven/bun:1.4.4
 
 WORKDIR /app
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json bun.lock prisma.config.ts ./
 COPY prisma ./prisma
 RUN bun install --frozen-lockfile
