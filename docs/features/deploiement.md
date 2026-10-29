@@ -10,19 +10,19 @@ Cible : un serveur Linux avec Docker et le plugin Compose. Choix : [ADR 0005](..
 
 ## Installation
 
-Le compose se suffit à lui-même (la config de Garage y est intégrée), il se déploie tel quel comme stack Portainer (*Repository* ou *Web editor*) ou avec `docker compose`.
+Le compose se suffit à lui-même (la config de Garage y est intégrée), il se déploie tel quel comme stack Portainer (_Repository_ ou _Web editor_) ou avec `docker compose`.
 
-| Variable                                                 | À définir                                                                                                                                                                                                            |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BACK_IMAGE`                                             | Image déployée, par exemple `ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3` (obligatoire)                                                                                                                       |
-| `POSTGRES_PASSWORD`                                      | Mot de passe fort (obligatoire)                                                                                                                                                                                      |
-| `GARAGE_RPC_SECRET`                                      | 64 caractères hexadécimaux (obligatoire)                                                                                                                                                                             |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`               | Nouvelle paire de clés, importée par `garage-init.sh` (obligatoire). Format imposé par Garage : `GK` suivi de 24 caractères hexadécimaux pour l'identifiant, 64 pour le secret |
-| `FRONT_ORIGIN`                                           | Origine du front (CORS), par exemple `https://mimic.example.com` (obligatoire)                                                                                                                                       |
-| `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                    | En-tête portant l'IP du client (`X-Forwarded-For`) et sous-réseau de `proxy_network` (`docker network inspect proxy_network`). Sans eux, tous les clients partagent le quota du reverse proxy (voir [`securite.md`](securite.md#adresse-du-client)) |
-| `SENTRY_DSN`                                             | DSN du projet Sentry du back, vide = désactivé (voir [`sentry.md`](sentry.md))                                                                                                                                       |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`                            | Collecteur OTLP HTTP, vide = désactivé (voir [`observabilite.md`](observabilite.md))                                                                                                                                 |
-| `POSTGRES_USER`, `POSTGRES_DB`, `S3_BUCKET`, `LOG_LEVEL`, `ROUND_START_DELAY_MS` | Facultatives, valeurs par défaut de `.env.example`                                                                                                                                            |
+| Variable                                                                         | À définir                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACK_IMAGE`                                                                     | Image déployée, par exemple `ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3` (obligatoire)                                                                                                                                                      |
+| `POSTGRES_PASSWORD`                                                              | Mot de passe fort (obligatoire)                                                                                                                                                                                                                     |
+| `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`                                        | 64 caractères hexadécimaux chacun (obligatoires), par exemple `head -c 32 /dev/urandom \| od -An -tx1 \| tr -d ' \n'`                                                                                                                               |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`                                       | Nouvelle paire de clés, importée par `garage-init` (obligatoire). Format imposé par Garage : `GK` suivi de 24 caractères hexadécimaux pour l'identifiant, 64 pour le secret                                                                         |
+| `FRONT_ORIGIN`                                                                   | Origine du front (CORS), par exemple `https://mimic.example.com` (obligatoire)                                                                                                                                                                      |
+| `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                                            | En-tête portant l'IP du client (`X-Forwarded-For`) et sous-réseau de `proxy_network` (`docker network inspect proxy_network`). Sans eux, tous les clients partagent le quota du reverse proxy (voir [`securite.md`](securite.md#adresse-du-client)) |
+| `SENTRY_DSN`                                                                     | DSN du projet Sentry du back, vide = désactivé (voir [`sentry.md`](sentry.md))                                                                                                                                                                      |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                                                    | Collecteur OTLP HTTP, vide = désactivé (voir [`observabilite.md`](observabilite.md))                                                                                                                                                                |
+| `POSTGRES_USER`, `POSTGRES_DB`, `S3_BUCKET`, `LOG_LEVEL`, `ROUND_START_DELAY_MS` | Facultatives, valeurs par défaut de `.env.example`                                                                                                                                                                                                  |
 
 Avec `docker compose` :
 
@@ -31,19 +31,18 @@ export COMPOSE_FILE=docker-compose.prod.yml
 docker compose up -d
 ```
 
-Puis, à la première installation seulement, initialiser Garage depuis un clone du dépôt. Son `.env` doit contenir les mêmes valeurs que la stack, y compris toutes les variables obligatoires (`BACK_IMAGE`, `FRONT_ORIGIN`...) : `docker compose exec` valide tout le compose, même pour n'agir que sur `garage`.
+Il n'y a pas d'étape manuelle, même à la première installation. Avant `back`, deux services s'exécutent une fois et doivent réussir :
 
-```bash
-COMPOSE_FILE=docker-compose.prod.yml ./scripts/garage-init.sh
-```
+- `migrate` applique les migrations en attente ;
+- `garage-init` (commande `garage-init` de l'image du back) prépare Garage par son API d'administration : layout du nœud, bucket `S3_BUCKET`, import de la clé S3 et droits de lecture et d'écriture. Chaque étape vérifie l'état avant d'agir, le service se relance donc sans effet à chaque déploiement.
 
-Le nom de projet est fixé dans le compose (`mimicmimicparty-back-prod`) : le script retrouve aussi les conteneurs lancés par Portainer. Tant que le bucket n'existe pas, `back` redémarre en boucle, puis démarre.
+L'image Garage ne contient pas de shell : un script ne peut pas tourner dans son conteneur, d'où l'API d'administration (port 3903, réseau interne uniquement, protégée par `GARAGE_ADMIN_TOKEN`). Si `garage-init` échoue, `back` ne démarre pas : consulter `docker compose logs garage-init`.
 
 `DATABASE_URL`, `S3_ENDPOINT`, `S3_REGION` et `PORT` sont fixés par le compose.
 
 ## Mise à jour
 
-Changer `BACK_IMAGE` (variable de la stack Portainer, puis *Update the stack* avec *Re-pull image*), ou avec `docker compose` :
+Changer `BACK_IMAGE` (variable de la stack Portainer, puis _Update the stack_ avec _Re-pull image_), ou avec `docker compose` :
 
 ```bash
 export BACK_IMAGE=ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.4

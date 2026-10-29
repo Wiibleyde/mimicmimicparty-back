@@ -10,7 +10,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 - `observability/grafana/` : dashboards (JSON) et alerte provisionnés dans le service `otel-lgtm` du compose, voir `docs/features/grafana.md`.
 - `src/infra/sentry.ts` : init Sentry (désactivé sans `SENTRY_DSN`) et `errorReporter`, seul point d'envoi des erreurs, voir `docs/features/sentry.md`.
 - `src/infra/prisma.ts` : client Prisma partagé. Schéma et migrations dans `prisma/`, client généré dans `src/generated/prisma` (ne pas éditer).
-- `src/infra/storage.ts` : interface `Storage` du stockage objet, implémentation S3 (Garage, client S3 de Bun) et implémentation mémoire pour les tests. Config Garage dans `garage.toml`, init via `scripts/garage-init.sh`.
+- `src/infra/storage.ts` : interface `Storage` du stockage objet, implémentation S3 (Garage, client S3 de Bun) et implémentation mémoire pour les tests. Config Garage dans `garage.toml`, init via `scripts/garage-init.sh` en dev et par le service `garage-init` (`src/infra/garage-init.ts`) en prod.
 - `src/ws/handler.ts` : gestion des connexions WebSocket (taille max et quota de messages par client).
 - `src/http/middlewares/rate-limit.ts` : limite de débit par IP. Tous les seuils (débit, tailles) sont dans `src/lib/limits.ts`, voir `docs/features/securite.md`.
 - `src/game/runtime/room-manager.ts` : salles en mémoire (code -> joueurs) et tokens de connexion WebSocket, voir `docs/features/rooms.md`.

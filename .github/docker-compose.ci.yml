@@ -5,6 +5,8 @@ services:
     container_name: !reset null
   migrate:
     container_name: !reset null
+  garage-init:
+    container_name: !reset null
   back:
     container_name: !reset null
     ports:

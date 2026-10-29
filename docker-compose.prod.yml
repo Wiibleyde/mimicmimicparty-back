@@ -23,6 +23,7 @@ services:
     restart: unless-stopped
     environment:
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?GARAGE_RPC_SECRET doit être défini}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN doit être défini}
     configs:
       - source: garage
         target: /etc/garage.toml
@@ -40,6 +41,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  garage-init:
+    container_name: mimicmimicparty-back-garage-init
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
+    command: ["garage-init"]
+    restart: "no"
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN doit être défini}
+      S3_BUCKET: ${S3_BUCKET:-sounds}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID doit être défini}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY doit être défini}
+    depends_on:
+      garage:
+        condition: service_started
 
   back:
     container_name: mimicmimicparty-back
@@ -68,8 +85,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-      garage:
-        condition: service_started
+      garage-init:
+        condition: service_completed_successfully
     networks:
       default:
       proxy:
@@ -88,6 +105,9 @@ configs:
       [s3_api]
       s3_region = "garage"
       api_bind_addr = "[::]:3900"
+
+      [admin]
+      api_bind_addr = "[::]:3903"
 
 volumes:
   postgres-data:

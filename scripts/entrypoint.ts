@@ -1,4 +1,4 @@
-const usage = "Usage: entrypoint (start | migrate | prisma <args...>)";
+const usage = "Usage: entrypoint (start | migrate | garage-init | prisma <args...>)";
 
 async function runPrisma(args: string[]) {
   const child = Bun.spawn([process.execPath, "run", "prisma", ...args], {
@@ -16,6 +16,18 @@ if (command === "start") {
   await import("../src/index");
 } else if (command === "migrate") {
   process.exit(await runPrisma(["migrate", "deploy"]));
+} else if (command === "garage-init") {
+  const { env } = await import("../src/lib/env");
+  const { initGarage } = await import("../src/infra/garage-init");
+  const { url, token } = env.garageAdmin;
+  const { bucket, accessKeyId, secretAccessKey } = env.s3;
+  if (!url || !token || !bucket || !accessKeyId || !secretAccessKey) {
+    console.error(
+      "garage-init : GARAGE_ADMIN_URL, GARAGE_ADMIN_TOKEN et S3_* doivent être définis",
+    );
+    process.exit(1);
+  }
+  await initGarage({ adminUrl: url, adminToken: token, bucket, accessKeyId, secretAccessKey });
 } else if (command === "prisma") {
   process.exit(await runPrisma(args));
 } else {
