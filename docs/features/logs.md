@@ -78,6 +78,10 @@ Une exception non gérée produit en plus un log `Unhandled error` avec `err` (t
 
 Une connexion refusée (token invalide, requête sans upgrade) n'ouvre pas de WebSocket : elle apparaît dans le log HTTP de `/ws` (401 ou 426).
 
+## Export vers Grafana
+
+Quand `OTEL_EXPORTER_OTLP_ENDPOINT` est défini, les logs partent aussi en OTLP vers Loki, en plus de la console. Correspondance des champs : [`observabilite.md`](observabilite.md), consultation : [`grafana.md`](grafana.md).
+
 ## Données sensibles
 
 On ne logue jamais :

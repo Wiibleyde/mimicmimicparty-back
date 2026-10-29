@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { context, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { context, logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { InMemoryLogRecordExporter, SimpleLogRecordProcessor } from "@opentelemetry/sdk-logs";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { Hono } from "hono";
+import pino from "pino";
 import { roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
 import { httpTelemetry, normalizedMethod } from "../http/telemetry";
@@ -11,13 +13,15 @@ import { limits } from "../lib/limits";
 import { traceContext } from "../lib/logger";
 import { websocketHandler } from "../ws/handler";
 import { instruments } from "./metrics";
+import { otlpLogStream } from "./otlp-log-stream";
 import { tracer } from "./telemetry";
 
 const exporter = new InMemorySpanExporter();
+const logExporter = new InMemoryLogRecordExporter();
 const sdk = new NodeSDK({
   spanProcessors: [new SimpleSpanProcessor({ exporter })],
   metricReaders: [],
-  logRecordProcessors: [],
+  logRecordProcessors: [new SimpleLogRecordProcessor({ exporter: logExporter })],
   autoDetectResources: false,
 });
 
@@ -26,10 +30,14 @@ beforeAll(() => sdk.start());
 afterAll(async () => {
   await sdk.shutdown();
   trace.disable();
+  logs.disable();
   context.disable();
 });
 
-afterEach(() => exporter.reset());
+afterEach(() => {
+  exporter.reset();
+  logExporter.reset();
+});
 
 function spanNamed(name: string) {
   const span = exporter.getFinishedSpans().find((s) => s.name === name);
@@ -93,6 +101,49 @@ describe("contexte de trace dans les logs", () => {
 
   test("n'ajoute rien hors d'un span", () => {
     expect(traceContext()).toEqual({});
+  });
+});
+
+describe("export des logs en OTLP", () => {
+  const otlpLogger = pino(
+    {
+      formatters: { level: (label) => ({ level: label }) },
+      timestamp: pino.stdTimeFunctions.isoTime,
+    },
+    otlpLogStream(),
+  );
+
+  test("envoie le log rattaché au span actif, ses champs en attributs", () => {
+    tracer.startActiveSpan("test", (span) => {
+      otlpLogger.warn({ roomCode: "12345" }, "Game start refused");
+      span.end();
+
+      const [record] = logExporter.getFinishedLogRecords();
+      expect(record?.body).toBe("Game start refused");
+      expect(record?.severityNumber).toBe(SeverityNumber.WARN);
+      expect(record?.attributes).toEqual({ roomCode: "12345" });
+      expect(record?.spanContext?.traceId).toBe(span.spanContext().traceId);
+    });
+  });
+
+  test("traduit une erreur en attributs exception.*", () => {
+    otlpLogger.error({ err: new Error("boom") }, "Unhandled error");
+
+    const [record] = logExporter.getFinishedLogRecords();
+    expect(record?.attributes).toMatchObject({
+      "exception.type": "Error",
+      "exception.message": "boom",
+      "exception.stacktrace": expect.stringContaining("boom"),
+    });
+  });
+
+  test("garde la raison d'un rejet qui n'est pas une Error", () => {
+    otlpLogger.fatal({ err: "connexion perdue" }, "Uncaught error");
+    otlpLogger.fatal({ err: { code: 42 } }, "Uncaught error");
+
+    const [text, object] = logExporter.getFinishedLogRecords();
+    expect(text?.attributes).toEqual({ "exception.message": "connexion perdue" });
+    expect(object?.attributes).toEqual({ "exception.message": '{"code":42}' });
   });
 });
 

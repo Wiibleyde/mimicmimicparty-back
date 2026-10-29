@@ -1,0 +1,45 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: MimicMimicParty
+    folder: MimicMimicParty
+    interval: 1m
+    rules:
+      - uid: mimic-http-5xx
+        title: Taux d'erreurs 5xx anormal
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(rate(http_server_request_duration_seconds_count{service_name="mimicmimicparty-back", http_response_status_code=~"5.."}[5m]))
+                / sum(rate(http_server_request_duration_seconds_count{service_name="mimicmimicparty-back"}[5m]))
+                and sum(rate(http_server_request_duration_seconds_count{service_name="mimicmimicparty-back"}[5m])) > 0.1
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0.05
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        dashboardUid: mimic-api
+        panelId: 5
+        labels:
+          severity: warning
+        annotations:
+          summary: Plus de 5 % des requêtes HTTP du back répondent en 5xx depuis 5 minutes
+          description: "Taux d'erreurs 5xx : {{ humanizePercentage $values.A.Value }}. Voir le dashboard API et les erreurs dans Sentry."
