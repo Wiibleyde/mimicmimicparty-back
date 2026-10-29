@@ -75,6 +75,17 @@ describe("extractFeatures", () => {
     }
   });
 
+  test.each([
+    [8000, 300],
+    [11_025, 1900],
+  ])("suréchantillonne une entrée à %i Hz (sinus à %i Hz)", (sampleRate, frequency) => {
+    const { pitch } = extractFeatures(tone(frequency, 1000, sampleRate), sampleRate);
+    const midi = 69 + 12 * Math.log2(frequency / 440);
+    for (const value of middle(pitch)) {
+      expect(Math.abs((value ?? 0) - midi)).toBeLessThan(0.1);
+    }
+  });
+
   test.each([0, -1, Number.NaN, 1_000_000])(
     "refuse une fréquence d'échantillonnage de %p",
     (rate) => {
