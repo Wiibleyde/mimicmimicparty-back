@@ -6,3 +6,20 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model Sound {
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String
+  aliases         String[]
+  category        String?
+  originalKey     String   @unique
+  playbackKey     String   @unique
+  durationMs      Int
+  features        Json
+  featuresVersion Int
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([active])
+}
