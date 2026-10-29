@@ -133,7 +133,13 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 
 ## Lint & format
 
-Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.json`).
+Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.json`), y compris pour le Markdown de `docs/` : formater avec `bun run check:fix`, pas avec un autre outil.
+
+`.gitattributes` impose des fins de ligne LF, même sous Windows avec `core.autocrlf=true`. Sur un clone antérieur à ce fichier, convertir une fois la copie de travail (après avoir commité ou remisé ses changements, car la commande les écrase) :
+
+```bash
+git rm -r -q --cached . && git reset -q --hard
+```
 
 ## CI
 
