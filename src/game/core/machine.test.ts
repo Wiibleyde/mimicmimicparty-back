@@ -1,0 +1,146 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type GameEvent,
+  type GameMode,
+  type GameState,
+  initialState,
+  type TransitionContext,
+  transition,
+} from "./machine";
+
+const mode: GameMode = {
+  id: "test",
+  rounds: 2,
+  durations: { listeningMs: 100, imitatingMs: 200, resultsMs: 300 },
+};
+
+function context(now = 1_000): TransitionContext {
+  let id = 0;
+  return { now, newId: () => `round-${id++}`, loadingTimeoutMs: 50, startDelayMs: 10 };
+}
+
+function run(events: GameEvent[], ctx = context()) {
+  return events.reduce<{ state: GameState; effects: unknown[] }>(
+    ({ state }, event) => transition(state, event, ctx),
+    { state: initialState(mode), effects: [] },
+  );
+}
+
+const start: GameEvent = { type: "start", playerIds: ["a", "b"] };
+const timeout = (phase: GameState["phase"], roundId = "round-0"): GameEvent => ({
+  type: "timeout",
+  phase,
+  roundId,
+});
+
+describe("transition", () => {
+  test("passe du lobby au chargement du premier round avec un timer de chargement", () => {
+    const { state, effects } = run([start]);
+    expect(state.phase).toBe("loading");
+    expect(state.round).toMatchObject({ id: "round-0", index: 0, soundId: null, scores: {} });
+    expect(effects).toEqual([
+      { type: "phase_changed" },
+      { type: "schedule", delayMs: 50, event: timeout("loading") },
+    ]);
+  });
+
+  test("démarre l'écoute quand tous les joueurs sont prêts, startAt et deadline fixés", () => {
+    const half = run([start, { type: "ready", playerId: "a" }]);
+    expect(half.state.phase).toBe("loading");
+    expect(half.effects).toEqual([{ type: "ready_progress" }]);
+
+    const { state, effects } = transition(half.state, { type: "ready", playerId: "b" }, context());
+    expect(state.phase).toBe("listening");
+    expect(state.round).toMatchObject({ startAt: 1_010, deadline: 1_110 });
+    expect(effects).toEqual([
+      { type: "phase_changed" },
+      { type: "schedule", delayMs: 110, event: timeout("listening") },
+    ]);
+  });
+
+  test("enchaîne écoute, imitation et résultats sur les timeouts", () => {
+    const listening = run([start, timeout("loading")]);
+    const imitating = transition(listening.state, timeout("listening"), context());
+    expect(imitating.state).toMatchObject({ phase: "imitating", round: { deadline: 1_200 } });
+    const results = transition(imitating.state, timeout("imitating"), context());
+    expect(results.state).toMatchObject({ phase: "results", round: { deadline: 1_300 } });
+    expect(results.effects).toContainEqual({
+      type: "schedule",
+      delayMs: 300,
+      event: timeout("results"),
+    });
+  });
+
+  test("passe aux résultats dès que tous les joueurs ont soumis", () => {
+    const imitating = run([start, timeout("loading"), timeout("listening")]);
+    const half = transition(imitating.state, { type: "submit", playerId: "a" }, context());
+    expect(half.state.phase).toBe("imitating");
+    expect(half.effects).toEqual([]);
+    const { state } = transition(half.state, { type: "submit", playerId: "b" }, context());
+    expect(state.phase).toBe("results");
+  });
+
+  test("charge le round suivant puis termine la partie après le dernier round", () => {
+    const ctx = context();
+    const firstResults = run(
+      [start, timeout("loading"), timeout("listening"), timeout("imitating")],
+      ctx,
+    );
+    const second = transition(firstResults.state, timeout("results"), ctx);
+    expect(second.state).toMatchObject({ phase: "loading", round: { id: "round-1", index: 1 } });
+    expect(second.state.round?.readyIds.size).toBe(0);
+
+    const steps = ["loading", "listening", "imitating", "results"] as const;
+    const end = steps.reduce(
+      (state, phase) => transition(state, timeout(phase, "round-1"), ctx).state,
+      second.state,
+    );
+    expect(end.phase).toBe("finished");
+    expect(end.round?.deadline).toBeUndefined();
+  });
+
+  test("ignore un timeout périmé et les événements hors phase", () => {
+    const loading = run([start]);
+    expect(transition(loading.state, timeout("listening"), context()).state).toBe(loading.state);
+    expect(transition(loading.state, timeout("loading", "old"), context()).state).toBe(
+      loading.state,
+    );
+    expect(transition(loading.state, { type: "submit", playerId: "a" }, context()).effects).toEqual(
+      [],
+    );
+    expect(transition(loading.state, start, context()).state).toBe(loading.state);
+  });
+
+  test("le départ du dernier joueur pas prêt démarre l'écoute", () => {
+    const half = run([start, { type: "ready", playerId: "a" }]);
+    const { state } = transition(half.state, { type: "player_left", playerId: "b" }, context());
+    expect(state.phase).toBe("listening");
+    expect(state.playerIds).toEqual(["a"]);
+  });
+
+  test("le départ du dernier joueur sans soumission passe aux résultats", () => {
+    const imitating = run([
+      start,
+      timeout("loading"),
+      timeout("listening"),
+      { type: "submit", playerId: "a" },
+    ]);
+    const { state } = transition(
+      imitating.state,
+      { type: "player_left", playerId: "b" },
+      context(),
+    );
+    expect(state.phase).toBe("results");
+  });
+
+  test("un départ pendant l'écoute ne change pas de phase", () => {
+    const listening = run([start, timeout("loading")]);
+    const { state, effects } = transition(
+      listening.state,
+      { type: "player_left", playerId: "b" },
+      context(),
+    );
+    expect(state).toMatchObject({ phase: "listening", playerIds: ["a"] });
+    expect(effects).toEqual([]);
+  });
+});

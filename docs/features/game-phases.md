@@ -1,0 +1,94 @@
+# Phases de la partie (SCRUM-50)
+
+Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
+
+| Fichier                            | Rôle                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| `src/game/core/machine.ts`         | `transition(state, event, context)` : fonction pure, nouvel état + effets |
+| `src/game/modes/classic.ts`        | Mode classique : nombre de rounds et durée des phases                     |
+| `src/game/runtime/room-manager.ts` | Exécute les effets : timer de phase, notification des changements         |
+| `src/ws/handler.ts`                | Diffuse `phase_changed` et les messages associés                          |
+
+## Phases
+
+```
+lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
+                                                     \-> finished (dernier round)
+```
+
+| Phase       | Entrée                                          | Sortie                                                |
+| ----------- | ----------------------------------------------- | ----------------------------------------------------- |
+| `lobby`     | Création de la salle                            | `start_game` de l'hôte (voir [rooms.md](rooms.md))    |
+| `loading`   | Lancement de la partie, ou fin des résultats    | Tous les joueurs prêts, ou délai de chargement (15 s) |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + durée d'écoute               |
+| `imitating` | Fin de l'écoute                                 | `deadline`, ou dès que tous les joueurs ont soumis    |
+| `results`   | Fin de l'imitation                              | `deadline`                                            |
+| `finished`  | Fin des résultats du dernier round              | Aucune                                                |
+
+`loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
+
+## Modes
+
+Un mode (`GameMode`) fixe le nombre de rounds et la durée de chaque phase. Mode classique :
+
+| Paramètre     | Valeur |
+| ------------- | ------ |
+| `rounds`      | 3      |
+| `listeningMs` | 10 s   |
+| `imitatingMs` | 15 s   |
+| `resultsMs`   | 8 s    |
+
+Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
+
+## Messages
+
+À chaque changement de phase, le serveur diffuse à toute la salle :
+
+```json
+{
+  "type": "phase_changed",
+  "payload": {
+    "phase": "listening",
+    "round": {
+      "id": "...",
+      "index": 0,
+      "total": 3,
+      "soundId": null,
+      "startAt": 1761728400000,
+      "scores": {}
+    },
+    "deadline": 1761728410000
+  }
+}
+```
+
+- `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
+- `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `loading` et `finished`.
+- `startAt` : heure de lecture du son, `null` avant `listening`.
+- `soundId` et `scores` restent vides tant que les sons du round et le scoring n'existent pas.
+
+Messages envoyés en plus, dans cet ordre, après `phase_changed` :
+
+- entrée en `loading` : `game_started` avant `phase_changed` pour le premier round, puis `ready_progress` ;
+- entrée en `listening` : `round_started { roundId, startAt }` (voir [playback-sync.md](playback-sync.md)).
+
+Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`.
+
+Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs ont soumis.
+
+| `error.code`      | Cas                                                     |
+| ----------------- | ------------------------------------------------------- |
+| `ROUND_NOT_FOUND` | `roundId` différent du round en cours                   |
+| `INVALID_PHASE`   | `imitation_submitted` en dehors de la phase `imitating` |
+
+## Règles
+
+- Un seul timer par salle : chaque nouvelle phase remplace le précédent. Il est annulé quand la salle se vide.
+- Un timer périmé (phase ou round qui a déjà changé) est ignoré.
+- Un joueur qui part est retiré de la partie : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Dans les autres phases, son départ ne change rien.
+- Une soumission répétée est ignorée.
+
+## Limites
+
+- Pas de reconnexion (token à usage unique) : l'envoi de l'état à la connexion servira quand elle existera.
+- `imitation_submitted` ne transporte pas encore l'enregistrement, et aucun score n'est calculé.

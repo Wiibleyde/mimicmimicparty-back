@@ -107,7 +107,7 @@ describe("roomManager.start", () => {
     const rooms = createRoomManager();
     const { room, playerId } = rooms.create("Alice");
     expect(rooms.start(room.code, playerId)).toEqual({ ok: true, room });
-    expect(room.started).toBe(true);
+    expect(room.game.phase).toBe("loading");
     expect(rooms.start(room.code, playerId)).toEqual({ ok: false, code: "GAME_ALREADY_STARTED" });
   });
 
@@ -117,7 +117,7 @@ describe("roomManager.start", () => {
     const bob = rooms.join(room.code, "Bob");
     if (!bob.ok) throw new Error(bob.code);
     expect(rooms.start(room.code, bob.playerId)).toEqual({ ok: false, code: "NOT_HOST" });
-    expect(room.started).toBe(false);
+    expect(room.game.phase).toBe("lobby");
   });
 
   test("laisse le nouvel hôte lancer la partie après le départ de l'ancien", () => {
@@ -201,24 +201,25 @@ describe("roomManager.ready", () => {
   function startedRoom(options?: Parameters<typeof createRoomManager>[0]) {
     const rooms = createRoomManager(options);
     const updates: string[] = [];
-    rooms.onRoundChange((room, round) =>
-      updates.push(
-        round.startAt !== undefined ? "started" : `${round.readyIds.size}/${room.players.length}`,
-      ),
+    rooms.onReadyProgress(({ game }) =>
+      updates.push(`${game.round?.readyIds.size}/${game.playerIds.length}`),
     );
+    rooms.onPhaseChange(({ game }) => {
+      if (game.phase === "listening") updates.push("started");
+    });
     const { room, playerId } = rooms.create("Alice");
     const bob = rooms.join(room.code, "Bob");
     if (!bob.ok) throw new Error(bob.code);
     rooms.setLobbyReady(room.code, bob.playerId, true);
     rooms.start(room.code, playerId);
-    const roundId = room.round?.id ?? "";
+    const roundId = room.game.round?.id ?? "";
     return { rooms, room, roundId, updates, aliceId: playerId, bobId: bob.playerId };
   }
 
   test("crée un round en chargement au lancement de la partie", () => {
     const { room, roundId } = startedRoom();
     expect(roundId).toBeString();
-    expect(room.round?.startAt).toBeUndefined();
+    expect(room.game.round?.startAt).toBeUndefined();
   });
 
   test("démarre le round quand tous les joueurs sont prêts, une seule fois", () => {
@@ -252,18 +253,73 @@ describe("roomManager.ready", () => {
 
   test("fixe l'heure de lecture à maintenant plus la marge au démarrage du round", () => {
     const { rooms, room, roundId, aliceId, bobId } = startedRoom({ startDelayMs: 1_500 });
-    expect(room.round?.startAt).toBeUndefined();
+    expect(room.game.round?.startAt).toBeUndefined();
     const before = Date.now();
     rooms.ready(room.code, aliceId, roundId);
     rooms.ready(room.code, bobId, roundId);
-    expect(room.round?.startAt).toBeWithin(before + 1_500, Date.now() + 1_501);
+    expect(room.game.round?.startAt).toBeWithin(before + 1_500, Date.now() + 1_501);
   });
 
   test("démarre le round au délai maximum de chargement", async () => {
     const { room, updates } = startedRoom({ loadingTimeoutMs: 5 });
     await Bun.sleep(20);
-    expect(room.round?.startAt).toBeNumber();
+    expect(room.game.round?.startAt).toBeNumber();
     expect(updates).toEqual(["started"]);
+  });
+});
+
+describe("phases de la partie", () => {
+  const quickMode = {
+    id: "test",
+    rounds: 1,
+    durations: { listeningMs: 5, imitatingMs: 5, resultsMs: 5 },
+  };
+
+  function playingRoom() {
+    const rooms = createRoomManager({ mode: quickMode, loadingTimeoutMs: 5, startDelayMs: 0 });
+    const phases: string[] = [];
+    rooms.onPhaseChange(({ game }) => phases.push(game.phase));
+    const { room, playerId } = rooms.create("Alice");
+    rooms.start(room.code, playerId);
+    return { rooms, room, phases, aliceId: playerId };
+  }
+
+  test("enchaîne toutes les phases sur les timers jusqu'à la fin de partie", async () => {
+    const { phases } = playingRoom();
+    await Bun.sleep(60);
+    expect(phases).toEqual(["loading", "listening", "imitating", "results", "finished"]);
+  });
+
+  test("passe aux résultats sans attendre le timer quand tous ont soumis", async () => {
+    const rooms = createRoomManager({
+      mode: { ...quickMode, durations: { listeningMs: 5, imitatingMs: 60_000, resultsMs: 60_000 } },
+      loadingTimeoutMs: 5,
+      startDelayMs: 0,
+    });
+    const { room, playerId } = rooms.create("Alice");
+    rooms.start(room.code, playerId);
+    const roundId = room.game.round?.id ?? "";
+    expect(rooms.submit(room.code, playerId, roundId)).toEqual({
+      ok: false,
+      code: "INVALID_PHASE",
+    });
+    await Bun.sleep(30);
+    expect(room.game.phase).toBe("imitating");
+    expect(rooms.submit(room.code, playerId, "nope")).toEqual({
+      ok: false,
+      code: "ROUND_NOT_FOUND",
+    });
+    expect(rooms.submit(room.code, playerId, roundId)).toEqual({ ok: true });
+    expect(room.game.phase).toBe("results");
+    rooms.leave(room.code, playerId);
+  });
+
+  test("annule le timer de phase quand la salle se vide", async () => {
+    const { rooms, room, phases, aliceId } = playingRoom();
+    rooms.leave(room.code, aliceId);
+    await Bun.sleep(30);
+    expect(phases).toEqual(["loading"]);
+    expect(rooms.get(room.code)).toBeUndefined();
   });
 });
 
@@ -275,7 +331,7 @@ describe("roomManager.reportPlayback", () => {
     if (!bob.ok) throw new Error(bob.code);
     rooms.setLobbyReady(room.code, bob.playerId, true);
     rooms.start(room.code, aliceId);
-    const roundId = room.round?.id ?? "";
+    const roundId = room.game.round?.id ?? "";
     return { rooms, room, roundId, aliceId, bobId: bob.playerId };
   }
 
@@ -293,7 +349,7 @@ describe("roomManager.reportPlayback", () => {
     const { rooms, room, roundId, aliceId, bobId } = playingRoom();
     rooms.ready(room.code, aliceId, roundId);
     rooms.ready(room.code, bobId, roundId);
-    const startAt = room.round?.startAt ?? 0;
+    const startAt = room.game.round?.startAt ?? 0;
 
     const first = rooms.reportPlayback(room.code, aliceId, roundId, startAt + 12);
     expect(first).toMatchObject({ ok: true, report: { spreadMs: 0 } });

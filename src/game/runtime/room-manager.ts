@@ -1,4 +1,12 @@
 import { env } from "../../lib/env";
+import {
+  type GameEvent,
+  type GameMode,
+  type GameState,
+  initialState,
+  transition,
+} from "../core/machine";
+import { classicMode } from "../modes/classic";
 
 export const MAX_PLAYERS = 8;
 export const CONNECT_TIMEOUT_MS = 30_000;
@@ -10,21 +18,14 @@ export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
 
 export type Player = { id: string; nickname: string; color: PlayerColor; lobbyReady: boolean };
 
-export type Round = {
-  id: string;
-  readyIds: Set<string>;
-  startAt?: number;
-  playedAt: Map<string, number>;
-  loadingTimeout?: ReturnType<typeof setTimeout>;
-};
-
 export type Room = {
   code: string;
   hostId: string;
   capacity: number;
   players: Player[];
-  started: boolean;
-  round?: Round;
+  game: GameState;
+  phaseTimer?: ReturnType<typeof setTimeout>;
+  playback?: { roundId: string; playedAt: Map<string, number> };
 };
 
 export type Session = { code: string; playerId: string };
@@ -42,6 +43,8 @@ export type StartResult =
 export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
 
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
+
+export type SubmitResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" };
 
 export type PlaybackReport = {
   roundId: string;
@@ -63,29 +66,33 @@ export function createRoomManager({
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
   loadingTimeoutMs = LOADING_TIMEOUT_MS,
   startDelayMs = env.roundStartDelayMs,
+  mode = classicMode as GameMode,
+  newId = () => crypto.randomUUID(),
 } = {}) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
   const listeners = new Set<(room: Room) => void>();
-  const roundListeners = new Set<(room: Room, round: Round) => void>();
+  const phaseListeners = new Set<(room: Room) => void>();
+  const progressListeners = new Set<(room: Room) => void>();
 
   function notify(room: Room) {
     for (const listener of listeners) listener(room);
   }
 
-  function notifyRound(room: Room, round: Round) {
-    for (const listener of roundListeners) listener(room, round);
-  }
-
-  function startRound(room: Room, round: Round) {
-    round.startAt = Date.now() + startDelayMs;
-    clearTimeout(round.loadingTimeout);
-    notifyRound(room, round);
-  }
-
-  function updateReadiness(room: Room, round: Round) {
-    if (round.readyIds.size >= room.players.length) startRound(room, round);
-    else notifyRound(room, round);
+  function dispatch(room: Room, event: GameEvent) {
+    const context = { now: Date.now(), newId, loadingTimeoutMs, startDelayMs };
+    const { state, effects } = transition(room.game, event, context);
+    room.game = state;
+    for (const effect of effects) {
+      if (effect.type === "schedule") {
+        clearTimeout(room.phaseTimer);
+        room.phaseTimer = setTimeout(() => dispatch(room, effect.event), effect.delayMs);
+        room.phaseTimer.unref();
+      } else {
+        const targets = effect.type === "phase_changed" ? phaseListeners : progressListeners;
+        for (const listener of targets) listener(room);
+      }
+    }
   }
 
   function leave(code: string, playerId: string) {
@@ -94,17 +101,13 @@ export function createRoomManager({
     room.players = room.players.filter((p) => p.id !== playerId);
     const [oldestPlayer] = room.players;
     if (!oldestPlayer) {
-      clearTimeout(room.round?.loadingTimeout);
+      clearTimeout(room.phaseTimer);
       rooms.delete(code);
       return;
     }
     if (room.hostId === playerId) room.hostId = oldestPlayer.id;
     notify(room);
-    const { round } = room;
-    if (round && round.startAt === undefined) {
-      round.readyIds.delete(playerId);
-      updateReadiness(room, round);
-    }
+    dispatch(room, { type: "player_left", playerId });
   }
 
   function admit(room: Room, player: Player): Admission {
@@ -123,7 +126,13 @@ export function createRoomManager({
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
       const host = { id: crypto.randomUUID(), nickname, color, lobbyReady: false };
-      const room: Room = { code, hostId: host.id, capacity, players: [], started: false };
+      const room: Room = {
+        code,
+        hostId: host.id,
+        capacity,
+        players: [],
+        game: initialState(mode),
+      };
       rooms.set(code, room);
       return admit(room, host);
     },
@@ -131,7 +140,7 @@ export function createRoomManager({
     join(code: string, nickname: string, color = DEFAULT_PLAYER_COLOR): JoinResult {
       const room = rooms.get(code);
       if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
-      if (room.started) return { ok: false, code: "GAME_STARTED" };
+      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_STARTED" };
       if (room.players.length >= room.capacity) return { ok: false, code: "ROOM_FULL" };
       const lowerNickname = nickname.toLowerCase();
       if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
@@ -152,19 +161,11 @@ export function createRoomManager({
     start(code: string, playerId: string): StartResult {
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
-      if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
+      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
       if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
         return { ok: false, code: "PLAYERS_NOT_READY" };
       }
-      room.started = true;
-      const round: Round = {
-        id: crypto.randomUUID(),
-        readyIds: new Set(),
-        playedAt: new Map(),
-      };
-      round.loadingTimeout = setTimeout(() => startRound(room, round), loadingTimeoutMs);
-      round.loadingTimeout.unref();
-      room.round = round;
+      dispatch(room, { type: "start", playerIds: room.players.map((p) => p.id) });
       return { ok: true, room };
     },
 
@@ -172,7 +173,7 @@ export function createRoomManager({
       const room = rooms.get(code);
       const player = room?.players.find((p) => p.id === playerId);
       if (!room || !player) return { ok: true };
-      if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
+      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
       if (player.lobbyReady !== ready) {
         player.lobbyReady = ready;
         notify(room);
@@ -182,11 +183,16 @@ export function createRoomManager({
 
     ready(code: string, playerId: string, roundId: string): ReadyResult {
       const room = rooms.get(code);
-      const round = room?.round;
-      if (!room || !round || round.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
-      if (round.startAt !== undefined || round.readyIds.has(playerId)) return { ok: true };
-      round.readyIds.add(playerId);
-      updateReadiness(room, round);
+      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      dispatch(room, { type: "ready", playerId });
+      return { ok: true };
+    },
+
+    submit(code: string, playerId: string, roundId: string): SubmitResult {
+      const room = rooms.get(code);
+      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
+      dispatch(room, { type: "submit", playerId });
       return { ok: true };
     },
 
@@ -197,13 +203,14 @@ export function createRoomManager({
       playedAt: number,
     ): PlaybackResult {
       const room = rooms.get(code);
-      const round = room?.round;
+      const round = room?.game.round;
       if (!room || round?.id !== roundId || round.startAt === undefined) {
         return { ok: false, code: "ROUND_NOT_FOUND" };
       }
       const { startAt } = round;
-      round.playedAt.set(playerId, playedAt);
-      const players = [...round.playedAt].map(([id, at]) => ({
+      if (room.playback?.roundId !== roundId) room.playback = { roundId, playedAt: new Map() };
+      room.playback.playedAt.set(playerId, playedAt);
+      const players = [...room.playback.playedAt].map(([id, at]) => ({
         playerId: id,
         deltaMs: at - startAt,
       }));
@@ -224,8 +231,12 @@ export function createRoomManager({
       listeners.add(listener);
     },
 
-    onRoundChange(listener: (room: Room, round: Round) => void) {
-      roundListeners.add(listener);
+    onPhaseChange(listener: (room: Room) => void) {
+      phaseListeners.add(listener);
+    },
+
+    onReadyProgress(listener: (room: Room) => void) {
+      progressListeners.add(listener);
     },
 
     leave,

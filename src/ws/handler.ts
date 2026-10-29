@@ -2,7 +2,7 @@ import { upgradeWebSocket, websocket } from "@hono/bun";
 import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { type Room, type Round, roomManager, type Session } from "../game/runtime/room-manager";
+import { type Room, roomManager, type Session } from "../game/runtime/room-manager";
 import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes, tracer } from "../infra/telemetry";
@@ -29,14 +29,50 @@ function playersUpdated({ hostId, players }: Room): ServerMessage {
   return { type: "players_updated", payload: { hostId, players } };
 }
 
-function roundUpdate(room: Room, round: Round): ServerMessage {
-  if (round.startAt !== undefined) {
-    return { type: "round_started", payload: { roundId: round.id, startAt: round.startAt } };
-  }
+function phaseChanged({ game }: Room): ServerMessage {
+  const { phase, round, mode } = game;
+  return {
+    type: "phase_changed",
+    payload: {
+      phase,
+      round: round
+        ? {
+            id: round.id,
+            index: round.index,
+            total: mode.rounds,
+            soundId: round.soundId,
+            startAt: round.startAt ?? null,
+            scores: round.scores,
+          }
+        : null,
+      deadline: round?.deadline ?? null,
+    },
+  };
+}
+
+function readyProgress({ game }: Room): ServerMessage | undefined {
+  const { round, playerIds } = game;
+  if (!round) return undefined;
   return {
     type: "ready_progress",
-    payload: { roundId: round.id, ready: round.readyIds.size, total: room.players.length },
+    payload: { roundId: round.id, ready: round.readyIds.size, total: playerIds.length },
   };
+}
+
+function phaseMessages(room: Room): ServerMessage[] {
+  const { phase, round } = room.game;
+  const messages: ServerMessage[] = [];
+  if (phase === "loading" && round?.index === 0) messages.push({ type: "game_started" });
+  messages.push(phaseChanged(room));
+  const progress = readyProgress(room);
+  if (phase === "loading" && progress) messages.push(progress);
+  if (phase === "listening" && round?.startAt !== undefined) {
+    messages.push({
+      type: "round_started",
+      payload: { roundId: round.id, startAt: round.startAt },
+    });
+  }
+  return messages;
 }
 
 const socketsByPlayer = new Map<string, WSContext>();
@@ -55,7 +91,19 @@ const startErrors = {
 } as const;
 
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
-roomManager.onRoundChange((room, round) => broadcast(room, roundUpdate(room, round)));
+roomManager.onPhaseChange((room) => {
+  logger.info({ roomCode: room.code, phase: room.game.phase }, "Game phase changed");
+  for (const message of phaseMessages(room)) broadcast(room, message);
+});
+roomManager.onReadyProgress((room) => {
+  const progress = readyProgress(room);
+  if (progress) broadcast(room, progress);
+});
+
+const submitErrors = {
+  ROUND_NOT_FOUND: "Aucun round avec cet id",
+  INVALID_PHASE: "Le round n'est pas en phase d'imitation",
+} as const;
 
 export const POLICY_VIOLATION = 1008;
 
@@ -114,10 +162,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
             sendError(ws, started.code, startErrors[started.code]);
             break;
           }
-          const { room } = started;
           log.info("Game started");
-          broadcast(room, { type: "game_started" });
-          if (room.round) broadcast(room, roundUpdate(room, room.round));
           break;
         }
         case "lobby_ready": {
@@ -128,6 +173,11 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         case "ready": {
           const ready = roomManager.ready(code, playerId, message.payload.roundId);
           if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
+          break;
+        }
+        case "imitation_submitted": {
+          const submitted = roomManager.submit(code, playerId, message.payload.roundId);
+          if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
           break;
         }
         case "playback_started": {
@@ -172,7 +222,9 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         log.info("WebSocket connected");
         send(ws, { type: "welcome", payload: { clientId: playerId } });
         const room = roomManager.get(code);
-        if (room) send(ws, playersUpdated(room));
+        if (!room) return;
+        send(ws, playersUpdated(room));
+        if (room.game.phase !== "lobby") send(ws, phaseChanged(room));
       },
 
       onMessage(event, ws) {
