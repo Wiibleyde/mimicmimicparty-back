@@ -37,12 +37,25 @@
                       "!../core/**",
                       "!../modes/**",
                       "!../scoring/**",
-                      "!../../lib/**",
+                      "!../../lib/errors",
+                      "!../../lib/limits",
                       "!bun:test"
                     ],
-                    "message": "game/core, game/modes et game/scoring restent purs : imports limités à game/ et lib/ (ADR 0001)."
+                    "message": "game/core, game/modes et game/scoring restent purs : imports limités à game/core, game/modes, game/scoring, lib/errors et lib/limits (ADR 0001)."
                   }
                 ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Bun": "Pas d'I/O dans game/core, game/modes et game/scoring (ADR 0001).",
+                  "process": "Pas d'I/O dans game/core, game/modes et game/scoring (ADR 0001).",
+                  "fetch": "Pas d'I/O dans game/core, game/modes et game/scoring (ADR 0001).",
+                  "setTimeout": "Pas de timer dans le cœur : planifier un effet (ADR 0001).",
+                  "setInterval": "Pas de timer dans le cœur : planifier un effet (ADR 0001)."
+                }
               }
             }
           }

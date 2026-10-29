@@ -11,13 +11,17 @@ export type SoundFeatures = {
   onsets: number[];
 };
 
+const MIN_INPUT_SAMPLE_RATE = 8_000;
+const MAX_INPUT_SAMPLE_RATE = 192_000;
 const MIN_FREQUENCY_HZ = 60;
-const MAX_FREQUENCY_HZ = 1000;
+const MAX_FREQUENCY_HZ = 2000;
 const YIN_WINDOW_MS = 25;
 const YIN_THRESHOLD = 0.1;
-const SILENCE_RMS = 0.01;
+const MIN_SILENCE_RMS = 0.001;
+const SILENCE_RATIO = 0.03;
 const ENERGY_WINDOW_MS = 20;
-const ONSET_DELTA = 0.1;
+const ONSET_LAG_FRAMES = 3;
+const ONSET_DELTA_DB = 6;
 const ONSET_MEDIAN_FRAMES = 10;
 const MIN_ONSET_GAP_MS = 50;
 
@@ -25,20 +29,29 @@ const samplesPerMs = FEATURES_SAMPLE_RATE / 1000;
 const hopSamples = HOP_MS * samplesPerMs;
 
 export function extractFeatures(samples: Float32Array, sampleRate: number): SoundFeatures {
+  if (
+    !Number.isFinite(sampleRate) ||
+    sampleRate < MIN_INPUT_SAMPLE_RATE ||
+    sampleRate > MAX_INPUT_SAMPLE_RATE
+  ) {
+    throw new RangeError(`Unsupported sample rate: ${sampleRate}`);
+  }
   const signal = resample(samples, sampleRate);
   const frameCount = Math.floor(signal.length / hopSamples);
+  const envelope = energyEnvelope(signal, frameCount);
+  const loudest = envelope.reduce((max, value) => Math.max(max, value), 0);
+  const silence = Math.max(MIN_SILENCE_RMS, loudest * SILENCE_RATIO);
   return {
     version: FEATURES_VERSION,
     sampleRate: FEATURES_SAMPLE_RATE,
     hopMs: HOP_MS,
     durationMs: Math.round((samples.length / sampleRate) * 1000),
-    pitch: pitchContour(signal, frameCount),
-    onsets: detectOnsets(signal, frameCount),
+    pitch: pitchContour(signal, frameCount, silence),
+    onsets: detectOnsets(envelope, silence),
   };
 }
 
 function resample(samples: Float32Array, sampleRate: number): Float32Array {
-  if (sampleRate === FEATURES_SAMPLE_RATE) return samples;
   const ratio = sampleRate / FEATURES_SAMPLE_RATE;
   const width = Math.max(1, Math.round(ratio));
   const output = new Float32Array(Math.floor(samples.length / ratio));
@@ -46,7 +59,10 @@ function resample(samples: Float32Array, sampleRate: number): Float32Array {
     const start = Math.floor(i * ratio);
     const end = Math.min(start + width, samples.length);
     let sum = 0;
-    for (let j = start; j < end; j++) sum += samples[j] ?? 0;
+    for (let j = start; j < end; j++) {
+      const value = samples[j] ?? 0;
+      if (Number.isFinite(value)) sum += value;
+    }
     output[i] = sum / (end - start);
   }
   return output;
@@ -70,7 +86,15 @@ function median(values: number[]): number {
   return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-function pitchContour(signal: Float32Array, frameCount: number): (number | null)[] {
+function energyEnvelope(signal: Float32Array, frameCount: number): number[] {
+  const frame = new Float32Array(ENERGY_WINDOW_MS * samplesPerMs);
+  return Array.from({ length: frameCount }, (_, i) => {
+    readCentered(signal, i * hopSamples, frame);
+    return rms(frame);
+  });
+}
+
+function pitchContour(signal: Float32Array, frameCount: number, silence: number) {
   const minLag = Math.floor(FEATURES_SAMPLE_RATE / MAX_FREQUENCY_HZ);
   const maxLag = Math.ceil(FEATURES_SAMPLE_RATE / MIN_FREQUENCY_HZ);
   const window = YIN_WINDOW_MS * samplesPerMs;
@@ -80,7 +104,7 @@ function pitchContour(signal: Float32Array, frameCount: number): (number | null)
   const pitch: (number | null)[] = [];
   for (let i = 0; i < frameCount; i++) {
     readCentered(signal, i * hopSamples, frame);
-    if (rms(frame) < SILENCE_RMS) {
+    if (rms(frame) < silence) {
       pitch.push(null);
       continue;
     }
@@ -128,15 +152,13 @@ function frequencyToMidi(frequency: number): number {
   return Math.round((69 + 12 * Math.log2(frequency / 440)) * 100) / 100;
 }
 
-function detectOnsets(signal: Float32Array, frameCount: number): number[] {
-  const frame = new Float32Array(ENERGY_WINDOW_MS * samplesPerMs);
-  const envelope = Array.from({ length: frameCount }, (_, i) => {
-    readCentered(signal, i * hopSamples, frame);
-    return rms(frame);
-  });
-  const peak = envelope.reduce((max, value) => Math.max(max, value), 0);
-  if (peak < SILENCE_RMS) return [];
-  const flux = envelope.map((value, i) => Math.max(0, value - (envelope[i - 1] ?? 0)) / peak);
+function detectOnsets(envelope: number[], silence: number): number[] {
+  const floorDb = 20 * Math.log10(silence);
+  const level = envelope.map((value) => 20 * Math.log10(Math.max(value, silence)));
+  const rise = level.map((value, i) => value - (level[i - 1] ?? floorDb));
+  const flux = level.map((value, i) =>
+    Math.max(0, value - (level[i - ONSET_LAG_FRAMES] ?? floorDb)),
+  );
   const onsets: number[] = [];
   flux.forEach((value, i) => {
     const neighbours = flux.slice(
@@ -144,11 +166,19 @@ function detectOnsets(signal: Float32Array, frameCount: number): number[] {
       i + ONSET_MEDIAN_FRAMES + 1,
     );
     const isPeak = value >= (flux[i - 1] ?? 0) && value > (flux[i + 1] ?? 0);
-    const time = i * HOP_MS;
+    if (!isPeak || value <= median(neighbours) + ONSET_DELTA_DB) return;
+    const time = steepestRise(rise, i) * HOP_MS;
     const last = onsets.at(-1);
-    if (!isPeak || value <= median(neighbours) + ONSET_DELTA) return;
     if (last !== undefined && time - last < MIN_ONSET_GAP_MS) return;
     onsets.push(time);
   });
   return onsets;
+}
+
+function steepestRise(rise: number[], peak: number): number {
+  let best = peak;
+  for (let i = Math.max(0, peak - ONSET_LAG_FRAMES + 1); i <= peak; i++) {
+    if ((rise[i] ?? 0) > (rise[best] ?? 0)) best = i;
+  }
+  return best;
 }
