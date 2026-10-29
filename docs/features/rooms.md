@@ -35,7 +35,7 @@ Les deux routes répondent `201` avec :
   "code": "12345",
   "playerId": "...",
   "hostId": "...",
-  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "ready": false }],
+  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }],
   "token": "..."
 }
 ```
@@ -65,7 +65,7 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
   "type": "players_updated",
   "payload": {
     "hostId": "...",
-    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "ready": false }]
+    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }]
   }
 }
 ```
@@ -75,6 +75,8 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
 - Envoyé à chaque départ (voir ci-dessous), avec le nouvel `hostId` si l'hôte est parti.
 - Envoyé à chaque changement de statut prêt (voir ci-dessous).
 
+`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+
 ## Statut prêt en lobby (SCRUM-406)
 
 Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
@@ -83,13 +85,12 @@ Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
 { "type": "lobby_ready", "payload": { "ready": true } }
 ```
 
-- `ready` vaut `false` à l'arrivée dans la salle. Le statut de chaque joueur est diffusé par `players_updated` (champ `ready` de chaque joueur), seulement s'il change.
+- `lobbyReady` vaut `false` à l'arrivée dans la salle. Le statut de chaque joueur est diffusé par `players_updated` (champ `lobbyReady` de chaque joueur), seulement s'il change.
+- `lobbyReady` ne bouge plus après le lancement : il ne reflète pas le chargement du round.
 - Le statut de l'hôte n'est pas pris en compte pour le lancement : il peut l'envoyer, rien ne l'y oblige.
 - Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
 
 Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
-
-`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée et départ tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
 
 ## Lancer la partie (SCRUM-36)
 

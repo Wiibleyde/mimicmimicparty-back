@@ -8,7 +8,7 @@ export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
 
-export type Player = { id: string; nickname: string; color: PlayerColor; ready: boolean };
+export type Player = { id: string; nickname: string; color: PlayerColor; lobbyReady: boolean };
 
 export type Round = {
   id: string;
@@ -122,7 +122,7 @@ export function createRoomManager({
     create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = { id: crypto.randomUUID(), nickname, color, ready: false };
+      const host = { id: crypto.randomUUID(), nickname, color, lobbyReady: false };
       const room: Room = { code, hostId: host.id, capacity, players: [], started: false };
       rooms.set(code, room);
       return admit(room, host);
@@ -139,7 +139,7 @@ export function createRoomManager({
       }
       return {
         ok: true,
-        ...admit(room, { id: crypto.randomUUID(), nickname, color, ready: false }),
+        ...admit(room, { id: crypto.randomUUID(), nickname, color, lobbyReady: false }),
       };
     },
 
@@ -153,7 +153,7 @@ export function createRoomManager({
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
       if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
-      if (room.players.some((p) => p.id !== room.hostId && !p.ready)) {
+      if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
         return { ok: false, code: "PLAYERS_NOT_READY" };
       }
       room.started = true;
@@ -173,8 +173,8 @@ export function createRoomManager({
       const player = room?.players.find((p) => p.id === playerId);
       if (!room || !player) return { ok: true };
       if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
-      if (player.ready !== ready) {
-        player.ready = ready;
+      if (player.lobbyReady !== ready) {
+        player.lobbyReady = ready;
         notify(room);
       }
       return { ok: true };

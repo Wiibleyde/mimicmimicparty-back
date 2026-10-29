@@ -29,7 +29,7 @@ const admissionSchema = z
         id: z.string(),
         nickname: z.string(),
         color: z.enum(PLAYER_COLORS),
-        ready: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
+        lobbyReady: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
       }),
     ),
     token: z

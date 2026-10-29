@@ -146,6 +146,23 @@ describe("roomManager.start", () => {
     expect(rooms.start(room.code, playerId)).toEqual({ ok: true, room });
   });
 
+  test("ignore le statut du nouvel hôte quand l'hôte part pendant la phase prêt", () => {
+    const rooms = createRoomManager();
+    const { room, playerId: aliceId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    const carol = rooms.join(room.code, "Carol");
+    if (!bob.ok || !carol.ok) throw new Error("join failed");
+    rooms.setLobbyReady(room.code, bob.playerId, true);
+
+    rooms.leave(room.code, aliceId);
+    expect(room.hostId).toBe(bob.playerId);
+    rooms.setLobbyReady(room.code, bob.playerId, false);
+    expect(rooms.start(room.code, bob.playerId)).toEqual({ ok: false, code: "PLAYERS_NOT_READY" });
+
+    rooms.setLobbyReady(room.code, carol.playerId, true);
+    expect(rooms.start(room.code, bob.playerId)).toEqual({ ok: true, room });
+  });
+
   test("refuse de rejoindre une partie lancée", () => {
     const rooms = createRoomManager();
     const { room, playerId } = rooms.create("Alice");
@@ -161,7 +178,7 @@ describe("roomManager.setLobbyReady", () => {
     const bob = rooms.join(room.code, "Bob");
     if (!bob.ok) throw new Error(bob.code);
     const updates: boolean[] = [];
-    rooms.onPlayersChange((r) => updates.push(r.players[1]?.ready ?? false));
+    rooms.onPlayersChange((r) => updates.push(r.players[1]?.lobbyReady ?? false));
 
     expect(rooms.setLobbyReady(room.code, bob.playerId, true)).toEqual({ ok: true });
     rooms.setLobbyReady(room.code, bob.playerId, true);

@@ -103,7 +103,7 @@ describe("serveur WebSocket", () => {
       type: "players_updated",
       payload: {
         hostId: playerId,
-        players: [{ id: playerId, nickname: "Alice", color: "chart-1", ready: false }],
+        players: [{ id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false }],
       },
     });
   });
@@ -162,13 +162,13 @@ describe("serveur WebSocket", () => {
       id: host.playerId,
       nickname: "Frank",
       color: "chart-2",
-      ready: false,
+      lobbyReady: false,
     };
     const gracePlayer: Player = {
       id: guest.playerId,
       nickname: "Grace",
       color: "chart-2",
-      ready: false,
+      lobbyReady: false,
     };
     expect(await frank.next()).toEqual({
       type: "players_updated",
@@ -205,7 +205,7 @@ describe("serveur WebSocket", () => {
     const ivanReady = await heidi.next();
     expect(ivanReady).toMatchObject({
       type: "players_updated",
-      payload: { players: [{ ready: false }, { id: guest.playerId, ready: true }] },
+      payload: { players: [{ lobbyReady: false }, { id: guest.playerId, lobbyReady: true }] },
     });
     expect(await ivan.next()).toEqual(ivanReady);
 
