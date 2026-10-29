@@ -8,6 +8,7 @@ Cible : un serveur Linux avec Docker et le plugin Compose, la stack étant gér�
 - Compose 2.23.1 ou plus (`configs.content`). Portainer embarque son propre binaire Compose : vérifier sa version sur l'environnement cible.
 - Un accès en lecture au paquet GHCR, privé par défaut : une entrée _Registries_ dans Portainer (`ghcr.io`, utilisateur et jeton `read:packages`), sélectionnée dans la stack. Avec `docker compose` sans Portainer : `docker login ghcr.io -u <utilisateur>`.
 - Un réseau Docker externe `proxy_network`, partagé avec le reverse proxy qui termine le HTTPS (et `wss://`). Le back n'expose aucun port sur l'hôte : le reverse proxy le joint sur `http://mimicmimicparty-back:3000`, transmet l'IP du client dans `X-Forwarded-For` et laisse passer les WebSocket sur `/ws` (en-têtes `Upgrade` et `Connection`, délai d'inactivité d'au moins 60 s, l'`idleTimeout` du serveur WebSocket). PostgreSQL et Garage restent sur le réseau interne de la stack.
+- Environ 1 Go de disque pour l'image du back, dont environ 185 Mo pour ffmpeg (traitement des sons, voir [`sounds.md`](sounds.md)).
 
 ## Installation
 
@@ -25,6 +26,7 @@ Nommer la stack `mimicmimicparty-back-prod` : Portainer prend le nom de la stack
 | `FRONT_ORIGIN`                                                                   | Origine du front (CORS), par exemple `https://mimic.example.com` (obligatoire)                                                                                                                                                                      |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                                            | En-tête portant l'IP du client (`X-Forwarded-For`) et sous-réseau de `proxy_network` (`docker network inspect proxy_network`). Sans eux, tous les clients partagent le quota du reverse proxy (voir [`securite.md`](securite.md#adresse-du-client)) |
 | `SENTRY_DSN`                                                                     | DSN du projet Sentry du back, vide = désactivé (voir [`sentry.md`](sentry.md))                                                                                                                                                                      |
+| `ADMIN_API_KEY`                                                                  | Clé des routes `/admin` (ajout de sons), vide = routes désactivées (404). Longue et aléatoire : `openssl rand -hex 32` (voir [`sounds.md`](sounds.md))                                                                                              |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`                                                    | Collecteur OTLP HTTP, vide = désactivé (voir [`observabilite.md`](observabilite.md))                                                                                                                                                                |
 | `POSTGRES_USER`, `POSTGRES_DB`, `S3_BUCKET`, `LOG_LEVEL`, `ROUND_START_DELAY_MS` | Facultatives, valeurs par défaut fixées dans le compose (`${...:-...}`)                                                                                                                                                                             |
 
@@ -68,6 +70,7 @@ Les `container_name` sont fixes : ces commandes marchent depuis n'importe quel d
 docker logs -f mimicmimicparty-back
 docker exec mimicmimicparty-back bun scripts/entrypoint.ts prisma migrate status
 docker exec mimicmimicparty-back-postgres pg_dump -U mimic mimicmimicparty | gzip > backup.sql.gz
+docker cp ./demo mimicmimicparty-back:/tmp/sounds && docker exec mimicmimicparty-back bun scripts/entrypoint.ts sounds:import /tmp/sounds
 ```
 
 ## Sauvegarde de Garage

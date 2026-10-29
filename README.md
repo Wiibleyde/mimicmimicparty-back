@@ -68,7 +68,7 @@ variables `S3_*` du `.env`.
 - `./scripts/garage-init.sh` crée le layout du nœud, le bucket `S3_BUCKET` et importe la clé
   `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`. Il attend que Garage réponde (30 s max) et peut être
   relancé sans effet de bord.
-- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `getUrl` pour une URL signée de
+- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `read`, `getUrl` pour une URL signée de
   lecture, `exists`, `delete`, `check` pour vérifier l'accès au bucket) et exporte l'instance `storage` branchée sur Garage. En test,
   `createMemoryStorage()` fournit une implémentation en mémoire.
 - Les tests d'intégration S3 de `src/infra/storage.test.ts` ne tournent qu'avec `S3_INTEGRATION=1`
@@ -107,6 +107,10 @@ En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et
 connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
 de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/features/securite.md`](docs/features/securite.md)).
 
+## Sons
+
+Catalogue de sons (table `Sound`, fichiers dans Garage), routes `/admin/sounds` protégées par `ADMIN_API_KEY` (vide par défaut : routes désactivées) et import en lot : [`docs/features/sounds.md`](docs/features/sounds.md). ffmpeg est requis pour lancer le back hors Docker.
+
 ## Scoring
 
 Features d'un son (contour de pitch, onsets) et scores de pitch et de rythme, en TypeScript pur dans `src/game/scoring/` :
@@ -119,22 +123,23 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 
 ## Scripts
 
-| Commande              | Description                                    |
-| --------------------- | ---------------------------------------------- |
-| `bun dev`             | Lance le serveur avec rechargement à chaud     |
-| `bun start`           | Lance le serveur                               |
-| `bun test`            | Lance les tests                                |
-| `bun run test:s3`     | Lance les tests, y compris l'intégration S3    |
-| `bun run typecheck`   | Vérification des types (`tsc --noEmit`)        |
-| `bun run lint`        | Lint avec Biome                                |
-| `bun run format`      | Formate le code avec Biome                     |
-| `bun run check`       | Lint + format + tri des imports (sans écrire)  |
-| `bun run check:fix`   | Idem, en appliquant les corrections            |
-| `bun run db:migrate`  | Crée et applique les migrations (dev)          |
-| `bun run db:deploy`   | Applique les migrations existantes             |
-| `bun run db:check`    | Détecte un changement de schéma sans migration |
-| `bun run db:generate` | Régénère le client Prisma                      |
-| `bun run db:studio`   | Ouvre Prisma Studio pour consulter la base     |
+| Commande                          | Description                                    |
+| --------------------------------- | ---------------------------------------------- |
+| `bun dev`                         | Lance le serveur avec rechargement à chaud     |
+| `bun start`                       | Lance le serveur                               |
+| `bun test`                        | Lance les tests                                |
+| `bun run test:s3`                 | Lance les tests, y compris l'intégration S3    |
+| `bun run typecheck`               | Vérification des types (`tsc --noEmit`)        |
+| `bun run lint`                    | Lint avec Biome                                |
+| `bun run format`                  | Formate le code avec Biome                     |
+| `bun run check`                   | Lint + format + tri des imports (sans écrire)  |
+| `bun run check:fix`               | Idem, en appliquant les corrections            |
+| `bun run db:migrate`              | Crée et applique les migrations (dev)          |
+| `bun run db:deploy`               | Applique les migrations existantes             |
+| `bun run db:check`                | Détecte un changement de schéma sans migration |
+| `bun run db:generate`             | Régénère le client Prisma                      |
+| `bun run db:studio`               | Ouvre Prisma Studio pour consulter la base     |
+| `bun run sounds:import <dossier>` | Ajoute au catalogue les sons d'un dossier      |
 
 ## Lint & format
 

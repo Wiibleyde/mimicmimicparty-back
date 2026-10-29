@@ -17,13 +17,13 @@ ARG SENTRY_RELEASE
 ENV NODE_ENV=production
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache ffmpeg
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/src/generated ./src/generated
 COPY package.json tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma
-COPY scripts/entrypoint.ts ./scripts/entrypoint.ts
+COPY scripts/entrypoint.ts scripts/sounds-import.ts ./scripts/
 COPY src ./src
 
 USER bun
