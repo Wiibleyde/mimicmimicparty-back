@@ -44,7 +44,7 @@ Pour 15 s de son, l'extraction prend environ 200 ms et le JSON pèse environ 9 K
 ### Entrée
 
 - `sampleRate` doit être entre 8 et 192 kHz, sinon `extractFeatures` lève une `RangeError`. Un échantillon non fini (`NaN`, `Infinity`) compte pour 0.
-- Le rééchantillonnage vers 16 kHz est une simple moyenne : il filtre peu les aigus (repliement au-dessus de 8 kHz). Côté back, ffmpeg fournit déjà du 16 kHz. Côté front (SCRUM-46), faire rééchantillonner l'audio par le navigateur (`OfflineAudioContext` à 16 kHz) avant d'appeler `extractFeatures`, pour que la référence et l'imitation passent par le même filtrage.
+- Le rééchantillonnage vers 16 kHz interpole entre deux échantillons pour une entrée plus basse, et fait une simple moyenne pour une entrée plus haute : cette moyenne filtre peu les aigus (repliement au-dessus de 8 kHz). Côté back, ffmpeg fournit déjà du 16 kHz. Côté front (SCRUM-46), faire rééchantillonner l'audio par le navigateur (`OfflineAudioContext` à 16 kHz) avant d'appeler `extractFeatures`, pour que la référence et l'imitation passent par le même filtrage.
 - Le silence est relatif au son : une trame est silencieuse sous 3 % du volume RMS de la trame la plus forte (environ -30 dB), avec un plancher absolu de 0,001. Un son enregistré faiblement est donc analysé normalement.
 
 ### Pitch : YIN

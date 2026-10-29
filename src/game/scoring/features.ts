@@ -53,20 +53,30 @@ export function extractFeatures(samples: Float32Array, sampleRate: number): Soun
 
 function resample(samples: Float32Array, sampleRate: number): Float32Array {
   const ratio = sampleRate / FEATURES_SAMPLE_RATE;
-  const width = Math.max(1, Math.round(ratio));
   const output = new Float32Array(Math.floor(samples.length / ratio));
+  if (ratio < 1) {
+    for (let i = 0; i < output.length; i++) {
+      const position = i * ratio;
+      const index = Math.floor(position);
+      const current = finite(samples[index]);
+      const next = index + 1 < samples.length ? finite(samples[index + 1]) : current;
+      output[i] = current + (next - current) * (position - index);
+    }
+    return output;
+  }
+  const width = Math.round(ratio);
   for (let i = 0; i < output.length; i++) {
     const start = Math.floor(i * ratio);
     const end = Math.min(start + width, samples.length);
     let sum = 0;
-    for (let j = start; j < end; j++) {
-      const value = samples[j] ?? 0;
-      if (Number.isFinite(value)) sum += value;
-    }
+    for (let j = start; j < end; j++) sum += finite(samples[j]);
     output[i] = sum / (end - start);
   }
   return output;
 }
+
+const finite = (value: number | undefined) =>
+  value !== undefined && Number.isFinite(value) ? value : 0;
 
 function readCentered(signal: Float32Array, center: number, frame: Float32Array) {
   const start = center - Math.floor(frame.length / 2);
