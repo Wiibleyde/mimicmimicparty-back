@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   bun-version:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -29,7 +29,7 @@ jobs:
       - run: ./scripts/check-bun-version.sh
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +39,7 @@ jobs:
       - run: bunx biome ci .
 
   typecheck:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +49,7 @@ jobs:
       - run: bun run typecheck
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -59,7 +59,7 @@ jobs:
       - run: bun test
 
   openapi:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -73,7 +73,7 @@ jobs:
           path: openapi.json
 
   migrations:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -90,7 +90,7 @@ jobs:
         if: always()
 
   s3:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -108,7 +108,7 @@ jobs:
         if: always()
 
   trivy:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -128,7 +128,7 @@ jobs:
 
   image:
     needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -200,7 +200,7 @@ jobs:
           cache-from: type=gha
 
   docker:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
