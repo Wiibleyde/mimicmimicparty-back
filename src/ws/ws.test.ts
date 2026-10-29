@@ -1,7 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { roomManager } from "../game/runtime/room-manager";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { type Player, roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
-import { websocketHandler } from "./handler";
+import { errorReporter } from "../infra/sentry";
+import { limits } from "../lib/limits";
+import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
 describe("parseClientMessage", () => {
@@ -25,6 +27,26 @@ describe("parseClientMessage", () => {
 
   test("rejette un type inconnu", () => {
     expect(parseClientMessage('{"type":"nope"}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("rejette un playback_started sans playedAt numérique", () => {
+    expect(
+      parseClientMessage('{"type":"playback_started","payload":{"roundId":"r","playedAt":"1"}}'),
+    ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+  });
+
+  test("rejette un lobby_ready sans booléen", () => {
+    expect(parseClientMessage('{"type":"lobby_ready","payload":{"ready":"yes"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("rejette un imitation_submitted sans roundId", () => {
+    expect(parseClientMessage('{"type":"imitation_submitted","payload":{}}')).toMatchObject({
       ok: false,
       code: "INVALID_MESSAGE",
     });
@@ -86,18 +108,27 @@ describe("serveur WebSocket", () => {
     expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
     expect(await next()).toEqual({
       type: "players_updated",
-      payload: { hostId: playerId, players: [{ id: playerId, nickname: "Alice" }] },
+      payload: {
+        hostId: playerId,
+        players: [{ id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false }],
+      },
     });
   });
 
-  test("répond pong à un ping", async () => {
+  test("répond pong à un ping avec l'heure du serveur", async () => {
+    const before = Date.now();
     ws.send(JSON.stringify({ type: "ping", payload: { ts: 123 } }));
-    expect(await next()).toEqual({ type: "pong", payload: { ts: 123 } });
+    const pong = await next();
+    const after = Date.now();
+    if (pong.type !== "pong") throw new Error(pong.type);
+    expect(pong.payload.ts).toBe(123);
+    expect(pong.payload.serverTs).toBeGreaterThanOrEqual(before);
+    expect(pong.payload.serverTs).toBeLessThanOrEqual(after);
   });
 
   test("accepte un message binaire", async () => {
     ws.send(new TextEncoder().encode(JSON.stringify({ type: "ping", payload: { ts: 7 } })));
-    expect(await next()).toEqual({ type: "pong", payload: { ts: 7 } });
+    expect(await next()).toMatchObject({ type: "pong", payload: { ts: 7 } });
   });
 
   test("renvoie un echo", async () => {
@@ -130,12 +161,22 @@ describe("serveur WebSocket", () => {
   });
 
   test("diffuse la liste des joueurs à chaque arrivée et départ", async () => {
-    const host = roomManager.create("Frank");
+    const host = roomManager.create("Frank", "chart-2");
     const frank = await openClientInRoom(host.token);
-    const guest = roomManager.join(host.room.code, "Grace");
+    const guest = roomManager.join(host.room.code, "Grace", "chart-2");
     if (!guest.ok) throw new Error(guest.code);
-    const frankPlayer = { id: host.playerId, nickname: "Frank" };
-    const gracePlayer = { id: guest.playerId, nickname: "Grace" };
+    const frankPlayer: Player = {
+      id: host.playerId,
+      nickname: "Frank",
+      color: "chart-2",
+      lobbyReady: false,
+    };
+    const gracePlayer: Player = {
+      id: guest.playerId,
+      nickname: "Grace",
+      color: "chart-2",
+      lobbyReady: false,
+    };
     expect(await frank.next()).toEqual({
       type: "players_updated",
       payload: { hostId: host.playerId, players: [frankPlayer, gracePlayer] },
@@ -162,8 +203,44 @@ describe("serveur WebSocket", () => {
     expect(await ivan.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
 
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await heidi.next()).toMatchObject({
+      type: "error",
+      payload: { code: "PLAYERS_NOT_READY" },
+    });
+
+    ivan.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    const ivanReady = await heidi.next();
+    expect(ivanReady).toMatchObject({
+      type: "players_updated",
+      payload: { players: [{ lobbyReady: false }, { id: guest.playerId, lobbyReady: true }] },
+    });
+    expect(await ivan.next()).toEqual(ivanReady);
+
+    heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
+    const loading = await heidi.next();
+    expect(loading).toEqual({
+      type: "phase_changed",
+      payload: {
+        phase: "loading",
+        round: {
+          id: expect.any(String),
+          index: 0,
+          total: 3,
+          soundId: null,
+          startAt: null,
+          scores: {},
+        },
+        deadline: expect.any(Number),
+      },
+    });
+    expect(await ivan.next()).toEqual(loading);
+    const progress = await heidi.next();
+    if (progress.type !== "ready_progress") throw new Error(progress.type);
+    const { roundId } = progress.payload;
+    expect(progress.payload).toEqual({ roundId, ready: 0, total: 2 });
+    expect(await ivan.next()).toEqual(progress);
 
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toMatchObject({
@@ -172,6 +249,125 @@ describe("serveur WebSocket", () => {
     });
     heidi.ws.close();
     ivan.ws.close();
+  });
+
+  test("démarre le round quand tous les joueurs sont prêts", async () => {
+    const host = roomManager.create("Judy");
+    const judy = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Karl");
+    if (!guest.ok) throw new Error(guest.code);
+    await judy.next();
+    const karl = await openClientInRoom(guest.token);
+    karl.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    await judy.next();
+    await karl.next();
+
+    judy.ws.send(JSON.stringify({ type: "start_game" }));
+    for (const client of [judy, karl]) {
+      await client.next();
+      await client.next();
+    }
+    const progress = await judy.next();
+    await karl.next();
+    if (progress.type !== "ready_progress") throw new Error(progress.type);
+    const { roundId } = progress.payload;
+
+    karl.ws.send(JSON.stringify({ type: "imitation_submitted", payload: { roundId } }));
+    expect(await karl.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_PHASE" },
+    });
+
+    karl.ws.send(JSON.stringify({ type: "ready", payload: { roundId: "nope" } }));
+    expect(await karl.next()).toMatchObject({
+      type: "error",
+      payload: { code: "ROUND_NOT_FOUND" },
+    });
+
+    karl.ws.send(JSON.stringify({ type: "ready", payload: { roundId } }));
+    const halfReady = { type: "ready_progress", payload: { roundId, ready: 1, total: 2 } } as const;
+    expect(await judy.next()).toEqual(halfReady);
+    expect(await karl.next()).toEqual(halfReady);
+
+    judy.ws.send(JSON.stringify({ type: "ready", payload: { roundId } }));
+    const listening = await judy.next();
+    expect(listening).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "listening", round: { id: roundId, startAt: expect.any(Number) } },
+    });
+    expect(await karl.next()).toEqual(listening);
+    const roundStarted = await judy.next();
+    expect(roundStarted).toEqual({
+      type: "round_started",
+      payload: { roundId, startAt: expect.any(Number) },
+    });
+    expect(await karl.next()).toEqual(roundStarted);
+    if (roundStarted.type !== "round_started") throw new Error(roundStarted.type);
+    const { startAt } = roundStarted.payload;
+
+    karl.ws.send(
+      JSON.stringify({ type: "playback_started", payload: { roundId, playedAt: startAt + 5 } }),
+    );
+    const report: ServerMessage = {
+      type: "playback_report",
+      payload: {
+        roundId,
+        startAt,
+        players: [{ playerId: guest.playerId, deltaMs: 5 }],
+        spreadMs: 0,
+      },
+    };
+    expect(await judy.next()).toEqual(report);
+    expect(await karl.next()).toEqual(report);
+    judy.ws.close();
+    karl.ws.close();
+  });
+
+  async function closeCodeAfter(send: (client: WebSocket) => void) {
+    const { ws: client } = await openClient(roomManager.create("Mallory").token);
+    const closed = new Promise<number>((resolve) =>
+      client.addEventListener("close", (event) => resolve(event.code), { once: true }),
+    );
+    send(client);
+    return closed;
+  }
+
+  test("ferme la connexion d'un client qui dépasse son quota de messages", async () => {
+    const code = await closeCodeAfter((client) => {
+      for (let i = 0; i <= limits.wsMessages.max; i++) {
+        client.send(JSON.stringify({ type: "ping", payload: { ts: i } }));
+      }
+    });
+    expect(code).toBe(POLICY_VIOLATION);
+  });
+
+  test("ferme la connexion sur un message trop volumineux", async () => {
+    const code = await closeCodeAfter((client) => {
+      client.send("x".repeat(limits.wsPayloadMaxBytes + 1));
+    });
+    expect([1006, 1009]).toContain(code);
+  });
+
+  test("remonte à Sentry une erreur de traitement sans fermer la connexion", async () => {
+    const host = roomManager.create("Oscar");
+    const oscar = await openClientInRoom(host.token);
+    const capture = spyOn(errorReporter, "capture");
+    const start = spyOn(roomManager, "start").mockImplementationOnce(() => {
+      throw new Error("kaboom");
+    });
+
+    oscar.ws.send(JSON.stringify({ type: "start_game" }));
+    oscar.ws.send(JSON.stringify({ type: "ping", payload: { ts: 1 } }));
+    expect(await oscar.next()).toMatchObject({ type: "pong", payload: { ts: 1 } });
+    expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+      clientId: host.playerId,
+      roomCode: host.room.code,
+      messageType: "start_game",
+    });
+
+    capture.mockRestore();
+    start.mockRestore();
+    oscar.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {

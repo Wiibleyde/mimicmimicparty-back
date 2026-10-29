@@ -39,6 +39,7 @@ services:
       FRONT_ORIGIN: http://localhost:${FRONT_PORT:-5173}
       S3_ENDPOINT: http://garage:3900
       DATABASE_URL: postgresql://${POSTGRES_USER:-mimic}:${POSTGRES_PASSWORD:-mimic}@postgres:5432/${POSTGRES_DB:-mimicmimicparty}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
     ports:
       - "${PORT:-3000}:3000"
     volumes:
@@ -50,6 +51,21 @@ services:
         condition: service_healthy
       garage:
         condition: service_started
+
+  otel-lgtm:
+    profiles: ["observability"] # Image d'environ 1 Go : le back exporte sans erreur visible si elle est absente
+    image: grafana/otel-lgtm:0.38.1
+    restart: unless-stopped
+    # Grafana est en accès anonyme Admin : écoute limitée à la machine locale.
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./observability/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/mimicmimicparty.yaml:ro
+      - ./observability/grafana/provisioning/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/mimicmimicparty.yaml:ro
+      - ./observability/grafana/dashboards:/otel-lgtm/dashboards/mimicmimicparty:ro
+      - otel-lgtm-data:/data
 
   front:
     profiles: ["front"] # Permet d'utiliser le compose sans le front pour le moment
@@ -71,3 +87,4 @@ volumes:
   postgres-data:
   garage-meta:
   garage-data:
+  otel-lgtm-data:

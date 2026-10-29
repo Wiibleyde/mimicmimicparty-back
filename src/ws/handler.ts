@@ -1,9 +1,21 @@
 import { upgradeWebSocket, websocket } from "@hono/bun";
+import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { type Room, roomManager, type Session } from "../game/runtime/room-manager";
+import { instruments } from "../infra/metrics";
+import { errorReporter } from "../infra/sentry";
+import { telemetryAttributes, tracer } from "../infra/telemetry";
 import { errorBody } from "../lib/errors";
-import { type ErrorCode, parseClientMessage, type ServerMessage, serialize } from "./protocol";
+import { limits, type RateWindow } from "../lib/limits";
+import { logger } from "../lib/logger";
+import {
+  type ClientMessage,
+  type ErrorCode,
+  parseClientMessage,
+  type ServerMessage,
+  serialize,
+} from "./protocol";
 
 function send(ws: WSContext, message: ServerMessage) {
   ws.send(serialize(message));
@@ -15,6 +27,52 @@ function sendError(ws: WSContext, code: ErrorCode, message: string) {
 
 function playersUpdated({ hostId, players }: Room): ServerMessage {
   return { type: "players_updated", payload: { hostId, players } };
+}
+
+function phaseChanged({ game }: Room): ServerMessage {
+  const { phase, round, mode } = game;
+  return {
+    type: "phase_changed",
+    payload: {
+      phase,
+      round: round
+        ? {
+            id: round.id,
+            index: round.index,
+            total: mode.rounds,
+            soundId: round.soundId,
+            startAt: round.startAt ?? null,
+            scores: round.scores,
+          }
+        : null,
+      deadline: round?.deadline ?? null,
+    },
+  };
+}
+
+function readyProgress({ game }: Room): ServerMessage | undefined {
+  const { round, playerIds } = game;
+  if (!round) return undefined;
+  return {
+    type: "ready_progress",
+    payload: { roundId: round.id, ready: round.readyIds.size, total: playerIds.length },
+  };
+}
+
+function phaseMessages(room: Room): ServerMessage[] {
+  const { phase, round } = room.game;
+  const messages: ServerMessage[] = [];
+  if (phase === "loading" && round?.index === 0) messages.push({ type: "game_started" });
+  messages.push(phaseChanged(room));
+  const progress = readyProgress(room);
+  if (phase === "loading" && progress) messages.push(progress);
+  if (phase === "listening" && round?.startAt !== undefined) {
+    messages.push({
+      type: "round_started",
+      payload: { roundId: round.id, startAt: round.startAt },
+    });
+  }
+  return messages;
 }
 
 const socketsByPlayer = new Map<string, WSContext>();
@@ -29,11 +87,45 @@ function broadcast(room: Room, message: ServerMessage) {
 const startErrors = {
   NOT_HOST: "Seul l'hôte peut lancer la partie",
   GAME_ALREADY_STARTED: "La partie est déjà lancée",
+  PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
 } as const;
 
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
+roomManager.onPhaseChange((room) => {
+  logger.info({ roomCode: room.code, phase: room.game.phase }, "Game phase changed");
+  for (const message of phaseMessages(room)) broadcast(room, message);
+});
+roomManager.onReadyProgress((room) => {
+  const progress = readyProgress(room);
+  if (progress) broadcast(room, progress);
+});
 
-export const websocketHandler = { ...websocket, idleTimeout: 60, sendPings: true };
+const submitErrors = {
+  ROUND_NOT_FOUND: "Aucun round avec cet id",
+  INVALID_PHASE: "Le round n'est pas en phase d'imitation",
+} as const;
+
+export const POLICY_VIOLATION = 1008;
+
+export const websocketHandler = {
+  ...websocket,
+  idleTimeout: 60,
+  sendPings: true,
+  maxPayloadLength: limits.wsPayloadMaxBytes,
+};
+
+function messageQuota({ max, windowMs }: RateWindow) {
+  let count = 0;
+  let resetAt = 0;
+  return () => {
+    const now = Date.now();
+    if (now >= resetAt) {
+      count = 0;
+      resetAt = now + windowMs;
+    }
+    return ++count <= max;
+  };
+}
 
 export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
@@ -47,42 +139,119 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   },
   upgradeWebSocket((c) => {
     const { code, playerId } = c.get("session");
+    const log = logger.child({ clientId: playerId, roomCode: code });
+    const withinQuota = messageQuota(limits.wsMessages);
+    const spanAttributes = {
+      [telemetryAttributes.roomCode]: code,
+      [telemetryAttributes.playerId]: playerId,
+    };
+
+    function dispatch(message: ClientMessage, ws: WSContext) {
+      log.debug({ type: message.type }, "WebSocket message");
+      switch (message.type) {
+        case "ping":
+          send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
+          break;
+        case "echo":
+          send(ws, { type: "echo", payload: { text: message.payload.text } });
+          break;
+        case "start_game": {
+          const started = roomManager.start(code, playerId);
+          if (!started.ok) {
+            log.warn({ errorCode: started.code }, "Game start refused");
+            sendError(ws, started.code, startErrors[started.code]);
+            break;
+          }
+          log.info("Game started");
+          break;
+        }
+        case "lobby_ready": {
+          const lobbyReady = roomManager.setLobbyReady(code, playerId, message.payload.ready);
+          if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
+          break;
+        }
+        case "ready": {
+          const ready = roomManager.ready(code, playerId, message.payload.roundId);
+          if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
+          break;
+        }
+        case "imitation_submitted": {
+          const submitted = roomManager.submit(code, playerId, message.payload.roundId);
+          if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
+          break;
+        }
+        case "playback_started": {
+          const { roundId, playedAt } = message.payload;
+          const played = roomManager.reportPlayback(code, playerId, roundId, playedAt);
+          if (!played.ok) {
+            sendError(ws, played.code, "Aucun round démarré avec cet id");
+            break;
+          }
+          log.info({ roundId, spreadMs: played.report.spreadMs }, "Playback reported");
+          broadcast(played.room, { type: "playback_report", payload: played.report });
+          break;
+        }
+      }
+    }
+
+    function receive(data: unknown, ws: WSContext, span: Span): string {
+      const raw = typeof data === "string" ? data : Buffer.from(data as ArrayBuffer);
+      const result = parseClientMessage(raw);
+      if (!result.ok) {
+        log.warn({ errorCode: result.code }, "Invalid WebSocket message");
+        sendError(ws, result.code, result.message);
+        return "invalid";
+      }
+
+      const { type } = result.message;
+      try {
+        dispatch(result.message, ws);
+      } catch (err) {
+        log.error({ err, type }, "WebSocket message failed");
+        errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
+        span.recordException(err as Error);
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      }
+      return type;
+    }
 
     return {
       onOpen(_event, ws) {
         socketsByPlayer.set(playerId, ws);
+        instruments().connectedPlayers.add(1);
+        log.info("WebSocket connected");
         send(ws, { type: "welcome", payload: { clientId: playerId } });
         const room = roomManager.get(code);
-        if (room) send(ws, playersUpdated(room));
+        if (!room) return;
+        send(ws, playersUpdated(room));
+        if (room.game.phase !== "lobby") send(ws, phaseChanged(room));
       },
 
       onMessage(event, ws) {
-        const raw =
-          typeof event.data === "string" ? event.data : Buffer.from(event.data as ArrayBuffer);
-        const result = parseClientMessage(raw);
-        if (!result.ok) {
-          sendError(ws, result.code, result.message);
+        if (!withinQuota()) {
+          instruments().wsMessages.add(1, { [telemetryAttributes.wsMessageType]: "rate_limited" });
+          ws.close(POLICY_VIOLATION, "Too many messages");
           return;
         }
-
-        const { message } = result;
-        switch (message.type) {
-          case "ping":
-            send(ws, { type: "pong", payload: { ts: message.payload.ts } });
-            break;
-          case "echo":
-            send(ws, { type: "echo", payload: { text: message.payload.text } });
-            break;
-          case "start_game": {
-            const started = roomManager.start(code, playerId);
-            if (started.ok) broadcast(started.room, { type: "game_started" });
-            else sendError(ws, started.code, startErrors[started.code]);
-            break;
-          }
-        }
+        tracer.startActiveSpan(
+          "ws",
+          { kind: SpanKind.SERVER, attributes: spanAttributes },
+          (span) => {
+            const start = performance.now();
+            const type = receive(event.data, ws, span);
+            const attributes = { [telemetryAttributes.wsMessageType]: type };
+            span.updateName(`ws ${type}`);
+            span.setAttributes(attributes);
+            span.end();
+            instruments().wsMessages.add(1, attributes);
+            instruments().wsMessageDuration.record((performance.now() - start) / 1000, attributes);
+          },
+        );
       },
 
-      onClose() {
+      onClose(event) {
+        log.info({ closeCode: event.code }, "WebSocket disconnected");
+        instruments().connectedPlayers.add(-1);
         socketsByPlayer.delete(playerId);
         roomManager.leave(code, playerId);
       },

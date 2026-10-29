@@ -14,7 +14,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 ```http
 POST /rooms/create
-{ "nickname": "Alice" }
+{ "nickname": "Alice", "color": "chart-2" }
 ```
 
 Le serveur génère un code unique à 5 chiffres (`10000` à `99999`, jamais de zéro en tête pour éviter les ambiguïtés à la saisie), regénéré tant qu'il est déjà pris. Le créateur devient l'hôte (`hostId`) et premier joueur de la salle.
@@ -23,7 +23,7 @@ Le serveur génère un code unique à 5 chiffres (`10000` à `99999`, jamais de 
 
 ```http
 POST /rooms/12345/join
-{ "nickname": "Bob" }
+{ "nickname": "Bob", "color": "chart-4" }
 ```
 
 ## Réponse
@@ -31,20 +31,26 @@ POST /rooms/12345/join
 Les deux routes répondent `201` avec :
 
 ```json
-{ "code": "12345", "playerId": "...", "hostId": "...", "players": [{ "id": "...", "nickname": "Alice" }], "token": "..." }
+{
+  "code": "12345",
+  "playerId": "...",
+  "hostId": "...",
+  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }],
+  "token": "..."
+}
 ```
 
 ## Validation et erreurs
 
-Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
+Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La couleur (SCRUM-383) est optionnelle, parmi `chart-1` à `chart-5` (`chart-1` par défaut) ; deux joueurs peuvent avoir la même. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
 
-| Statut | `code` | Cas |
-|---|---|---|
-| 400 | `INVALID_REQUEST` | Pseudo ou code invalide |
-| 404 | `ROOM_NOT_FOUND` | Aucune salle ne correspond au code |
-| 409 | `GAME_STARTED` | La partie de la salle est déjà lancée |
-| 409 | `ROOM_FULL` | La salle a atteint sa capacité (8 joueurs par défaut) |
-| 409 | `NICKNAME_TAKEN` | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
+| Statut | `code`            | Cas                                                                   |
+| ------ | ----------------- | --------------------------------------------------------------------- |
+| 400    | `INVALID_REQUEST` | Pseudo, couleur ou code invalide                                      |
+| 404    | `ROOM_NOT_FOUND`  | Aucune salle ne correspond au code                                    |
+| 409    | `GAME_STARTED`    | La partie de la salle est déjà lancée                                 |
+| 409    | `ROOM_FULL`       | La salle a atteint sa capacité (8 joueurs par défaut)                 |
+| 409    | `NICKNAME_TAKEN`  | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
 
 ## Connexion WebSocket
 
@@ -55,25 +61,48 @@ Le `token` est à usage unique. `/ws` répond 401 `INVALID_TOKEN` si le token es
 Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changement de la liste :
 
 ```json
-{ "type": "players_updated", "payload": { "hostId": "...", "players": [{ "id": "...", "nickname": "Alice" }] } }
+{
+  "type": "players_updated",
+  "payload": {
+    "hostId": "...",
+    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }]
+  }
+}
 ```
 
 - `players` est dans l'ordre d'arrivée, `hostId` identifie l'hôte.
 - Envoyé dès qu'un joueur rejoint en HTTP : un joueur qui n'a pas encore ouvert son WebSocket apparaît déjà, puisqu'il occupe une place.
 - Envoyé à chaque départ (voir ci-dessous), avec le nouvel `hostId` si l'hôte est parti.
+- Envoyé à chaque changement de statut prêt (voir ci-dessous).
 
-`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée et départ tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+
+## Statut prêt en lobby (SCRUM-406)
+
+Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
+
+```json
+{ "type": "lobby_ready", "payload": { "ready": true } }
+```
+
+- `lobbyReady` vaut `false` à l'arrivée dans la salle. Le statut de chaque joueur est diffusé par `players_updated` (champ `lobbyReady` de chaque joueur), seulement s'il change.
+- `lobbyReady` ne bouge plus après le lancement : il ne reflète pas le chargement du round.
+- Le statut de l'hôte n'est pas pris en compte pour le lancement : il peut l'envoyer, rien ne l'y oblige.
+- Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
+
+Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
 
 ## Lancer la partie (SCRUM-36)
 
-L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur passe la salle en partie lancée (`started`) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
-| `error.code` | Cas |
-|---|---|
-| `NOT_HOST` | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`) |
-| `GAME_ALREADY_STARTED` | La partie est déjà lancée |
+| `error.code`           | Cas                                                                   |
+| ---------------------- | --------------------------------------------------------------------- |
+| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`) |
+| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                             |
+| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                    |
 
-Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
+Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
 ## Départ
 
@@ -88,4 +117,3 @@ Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitt
 
 - Pas de reconnexion : le token est consommé à la première connexion.
 - Pas de nombre minimum de joueurs pour lancer la partie.
-- `game_started` ne fait que changer d'écran : le déroulé du round n'existe pas encore.

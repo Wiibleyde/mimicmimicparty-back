@@ -1,12 +1,14 @@
 {
   "name": "mimicmimicparty-back",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "private": true,
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
+    "@biomejs/biome": "2.6.3",
+    "@opentelemetry/sdk-trace": "^3.0.0",
     "@types/bun": "latest",
-    "typescript": "^6"
+    "pino-pretty": "^13.2.0",
+    "typescript": "^7"
   },
   "main": "src/index.ts",
   "scripts": {
@@ -25,16 +27,28 @@
     "db:deploy": "bun --env-file=.env prisma migrate deploy",
     "db:check": "bun --env-file=.env prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "db:generate": "prisma generate",
-    "db:studio": "bun --env-file=.env prisma studio"
+    "db:studio": "bun --env-file=.env prisma studio",
+    "sounds:import": "bun --env-file=.env scripts/sounds-import.ts"
   },
   "dependencies": {
     "@hono/bun": "^1.0.1",
     "@hono/swagger-ui": "^0.6.1",
     "@hono/zod-openapi": "^1.6.3",
-    "@prisma/adapter-pg": "7.10.0",
-    "@prisma/client": "7.10.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.300.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.300.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.300.0",
+    "@opentelemetry/sdk-logs": "^3.0.0",
+    "@opentelemetry/sdk-metrics": "^3.0.0",
+    "@opentelemetry/sdk-node": "^0.300.0",
+    "@opentelemetry/semantic-conventions": "^1.43.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@prisma/instrumentation": "7.10.1",
+    "@sentry/bun": "^11.9.0",
     "hono": "^4.13.13",
-    "prisma": "7.10.0",
+    "pino": "^10.4.0",
+    "prisma": "7.10.1",
     "zod": "4.6.7"
   }
 }

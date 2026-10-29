@@ -37,7 +37,7 @@ bun dev
 Le back vérifie la connexion à la base et au stockage (bucket et clé S3) au démarrage, et s'arrête
 si l'un des deux est injoignable.
 
-Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`).
+Le serveur écoute sur http://localhost:3000 (configurable via `PORT`). `FRONT_ORIGIN` fixe l'origine autorisée par CORS (défaut `http://localhost:5173`). Derrière des proxys, `CLIENT_IP_HEADER` et `TRUSTED_PROXIES` indiquent où lire l'IP du client (voir [`docs/features/securite.md`](docs/features/securite.md#adresse-du-client)).
 Vérification : `curl http://localhost:3000/health` → `{"status":"ok"}`.
 
 ## API HTTP
@@ -68,7 +68,7 @@ variables `S3_*` du `.env`.
 - `./scripts/garage-init.sh` crée le layout du nœud, le bucket `S3_BUCKET` et importe la clé
   `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`. Il attend que Garage réponde (30 s max) et peut être
   relancé sans effet de bord.
-- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `getUrl` pour une URL signée de
+- `src/infra/storage.ts` définit l'interface `Storage` (`upload`, `read`, `getUrl` pour une URL signée de
   lecture, `exists`, `delete`, `check` pour vérifier l'accès au bucket) et exporte l'instance `storage` branchée sur Garage. En test,
   `createMemoryStorage()` fournit une implémentation en mémoire.
 - Les tests d'intégration S3 de `src/infra/storage.test.ts` ne tournent qu'avec `S3_INTEGRATION=1`
@@ -83,47 +83,97 @@ Endpoint : `ws://localhost:3000/ws?token=<token>`, avec le token obtenu en créa
 une salle en HTTP (`POST /rooms/create`, `POST /rooms/{code}/join`, voir `docs/features/rooms.md`).
 Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`).
 
-| Sens              | `type`    | `payload`                     | Description                              |
-| ----------------- | --------- | ----------------------------- | ---------------------------------------- |
-| serveur → client  | `welcome` | `{ clientId: string }`        | Envoyé à la connexion, `clientId` = `playerId` |
-| serveur → client  | `players_updated` | `{ hostId, players: { id, nickname }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée ou départ |
-| client → serveur  | `start_game` | aucun                      | Lance la partie, réservé à l'hôte        |
-| serveur → client  | `game_started` | aucun                    | Partie lancée, envoyé à tous les joueurs de la salle |
-| client → serveur  | `ping`    | `{ ts: number }`              | Heartbeat applicatif                     |
-| serveur → client  | `pong`    | `{ ts: number }`              | Réponse au `ping` (même `ts`)            |
-| client → serveur  | `echo`    | `{ text: string }`            | Message de test                          |
-| serveur → client  | `echo`    | `{ text: string }`            | Renvoie le texte reçu                    |
-| serveur → client  | `error`   | `{ code, message }`           | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`) |
+| Sens             | `type`                | `payload`                                                    | Description                                                                                                                                    |
+| ---------------- | --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| serveur → client | `welcome`             | `{ clientId: string }`                                       | Envoyé à la connexion, `clientId` = `playerId`                                                                                                 |
+| serveur → client | `players_updated`     | `{ hostId, players: { id, nickname, color, lobbyReady }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée, départ ou changement de `lobbyReady`                             |
+| client → serveur | `lobby_ready`         | `{ ready: boolean }`                                         | Statut prêt en lobby, requis pour tous les joueurs sauf l'hôte avant `start_game`                                                              |
+| client → serveur | `start_game`          | aucun                                                        | Lance la partie, réservé à l'hôte, une fois les autres joueurs prêts                                                                           |
+| serveur → client | `game_started`        | aucun                                                        | Partie lancée, envoyé à tous les joueurs de la salle                                                                                           |
+| serveur → client | `phase_changed`       | `{ phase, round, deadline }`                                 | Changement de phase de la partie, voir `docs/features/game-phases.md`                                                                          |
+| client → serveur | `ready`               | `{ roundId: string }`                                        | Son du round chargé, voir `docs/features/round-loading.md`                                                                                     |
+| serveur → client | `ready_progress`      | `{ roundId, ready, total }`                                  | Progression du chargement, envoyée au lancement puis à chaque `ready` ou départ                                                                |
+| serveur → client | `round_started`       | `{ roundId, startAt }`                                       | Tous les joueurs sont prêts, ou délai de chargement dépassé. `startAt` : heure serveur de lecture du son                                       |
+| client → serveur | `playback_started`    | `{ roundId, playedAt }`                                      | Debug : heure serveur réelle du démarrage du son, voir `docs/features/playback-sync.md`                                                        |
+| serveur → client | `playback_report`     | `{ roundId, startAt, players, spreadMs }`                    | Debug : écart de chaque joueur à `startAt` et écart entre joueurs, à chaque `playback_started`                                                 |
+| client → serveur | `imitation_submitted` | `{ roundId: string }`                                        | Imitation envoyée, pendant la phase `imitating`                                                                                                |
+| client → serveur | `ping`                | `{ ts: number }`                                             | Heartbeat applicatif et synchronisation d'horloge                                                                                              |
+| serveur → client | `pong`                | `{ ts: number, serverTs: number }`                           | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md`                                        |
+| client → serveur | `echo`                | `{ text: string }`                                           | Message de test                                                                                                                                |
+| serveur → client | `echo`                | `{ text: string }`                                           | Renvoie le texte reçu                                                                                                                          |
+| serveur → client | `error`               | `{ code, message }`                                          | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `PLAYERS_NOT_READY`, `ROUND_NOT_FOUND`, `INVALID_PHASE`) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
-connexions inactives depuis plus de 60 s.
+connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
+de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/features/securite.md`](docs/features/securite.md)).
+
+## Sons
+
+Catalogue de sons (table `Sound`, fichiers dans Garage), routes `/admin/sounds` protégées par `ADMIN_API_KEY` (vide par défaut : routes désactivées) et import en lot : [`docs/features/sounds.md`](docs/features/sounds.md). ffmpeg est requis pour lancer le back hors Docker.
+
+## Scoring
+
+Features d'un son (contour de pitch, onsets) et scores de pitch et de rythme, en TypeScript pur dans `src/game/scoring/` :
+[`docs/features/scoring.md`](docs/features/scoring.md).
+
+## Sécurité
+
+En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSocket et Dependabot :
+[`docs/features/securite.md`](docs/features/securite.md).
 
 ## Scripts
 
-| Commande            | Description                                   |
-| ------------------- | --------------------------------------------- |
-| `bun dev`           | Lance le serveur avec rechargement à chaud    |
-| `bun start`         | Lance le serveur                              |
-| `bun test`          | Lance les tests                               |
-| `bun run test:s3`   | Lance les tests, y compris l'intégration S3   |
-| `bun run typecheck` | Vérification des types (`tsc --noEmit`)       |
-| `bun run lint`      | Lint avec Biome                               |
-| `bun run format`    | Formate le code avec Biome                    |
-| `bun run check`     | Lint + format + tri des imports (sans écrire) |
-| `bun run check:fix` | Idem, en appliquant les corrections           |
-| `bun run db:migrate` | Crée et applique les migrations (dev)        |
-| `bun run db:deploy` | Applique les migrations existantes            |
-| `bun run db:check`  | Détecte un changement de schéma sans migration |
-| `bun run db:generate` | Régénère le client Prisma                   |
-| `bun run db:studio` | Ouvre Prisma Studio pour consulter la base    |
+| Commande                          | Description                                    |
+| --------------------------------- | ---------------------------------------------- |
+| `bun dev`                         | Lance le serveur avec rechargement à chaud     |
+| `bun start`                       | Lance le serveur                               |
+| `bun test`                        | Lance les tests                                |
+| `bun run test:s3`                 | Lance les tests, y compris l'intégration S3    |
+| `bun run typecheck`               | Vérification des types (`tsc --noEmit`)        |
+| `bun run lint`                    | Lint avec Biome                                |
+| `bun run format`                  | Formate le code avec Biome                     |
+| `bun run check`                   | Lint + format + tri des imports (sans écrire)  |
+| `bun run check:fix`               | Idem, en appliquant les corrections            |
+| `bun run db:migrate`              | Crée et applique les migrations (dev)          |
+| `bun run db:deploy`               | Applique les migrations existantes             |
+| `bun run db:check`                | Détecte un changement de schéma sans migration |
+| `bun run db:generate`             | Régénère le client Prisma                      |
+| `bun run db:studio`               | Ouvre Prisma Studio pour consulter la base     |
+| `bun run sounds:import <dossier>` | Ajoute au catalogue les sons d'un dossier      |
 
 ## Lint & format
 
-Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.json`).
+Le lint et le formatage sont gérés par [Biome](https://biomejs.dev) (`biome.json`), y compris pour le Markdown de `docs/` : formater avec `bun run check:fix`, pas avec un autre outil.
+
+`.gitattributes` impose des fins de ligne LF, même sous Windows avec `core.autocrlf=true`. Sur un clone antérieur à ce fichier, convertir une fois la copie de travail (après avoir commité ou remisé ses changements, car la commande les écrase) :
+
+```bash
+git rm -r -q --cached . && git reset -q --hard
+```
 
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `develop`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy` et `image` (build et scan). Une version se publie avec le workflow manuel `Release`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
+
+## Logs
+
+Logs pino : lisibles en dev, JSON en production, niveau réglé par `LOG_LEVEL` (`info` par défaut). Champs et niveaux : [`docs/features/logs.md`](docs/features/logs.md).
+
+## Erreurs (Sentry)
+
+Les erreurs 5xx et les exceptions du WebSocket remontent dans Sentry quand `SENTRY_DSN` est défini
+(vide par défaut : désactivé en local). Détails : [`docs/features/sentry.md`](docs/features/sentry.md).
+
+## Observabilité (OpenTelemetry)
+
+Traces (requêtes HTTP, messages WebSocket, Prisma), métriques (salles actives, connexions WebSocket, messages WebSocket, durée des requêtes) et logs envoyés en OTLP HTTP quand `OTEL_EXPORTER_OTLP_ENDPOINT` est défini
+(vide par défaut : désactivé). Liste des spans et métriques : [`docs/features/observabilite.md`](docs/features/observabilite.md).
+
+En local, `docker compose --profile observability up -d` démarre aussi Grafana sur http://localhost:3001 (accès anonyme, ou `admin` / `admin`), déjà relié au back :
+logs, traces, métriques, dashboards _API_ et _Santé du jeu_. Ajouter un dashboard : l'exporter en JSON dans `observability/grafana/dashboards/`.
+Détails : [`docs/features/grafana.md`](docs/features/grafana.md).
+
+Rôle de chaque outil (Sentry pour les erreurs, OpenTelemetry pour produire les données, Grafana pour les lire) : [`docs/features/observabilite.md`](docs/features/observabilite.md#vue-densemble--sentry-opentelemetry-grafana).
 
 ## Déploiement
 

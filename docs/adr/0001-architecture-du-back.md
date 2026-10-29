@@ -116,6 +116,7 @@ app.doc("/openapi.json", {
 });
 app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 ```
+
 - WebSocket : les schémas zod de `realtime/protocol.ts` sont la source unique des types de messages. Tant que front et back sont dans deux dépôts, le fichier est recopié dans `src/lib/ws/protocol.ts` du front (règle déjà en place dans `CLAUDE.md`). Un package partagé remplacera la copie si elle devient source d'erreurs.
 
 ### Règles de dépendance

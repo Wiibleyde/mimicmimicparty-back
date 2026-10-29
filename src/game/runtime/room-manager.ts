@@ -1,14 +1,33 @@
+import { errorReporter } from "../../infra/sentry";
+import { env } from "../../lib/env";
+import { logger } from "../../lib/logger";
+import {
+  type GameEvent,
+  type GameMode,
+  type GameState,
+  initialState,
+  transition,
+} from "../core/machine";
+import { classicMode } from "../modes/classic";
+
 export const MAX_PLAYERS = 8;
 export const CONNECT_TIMEOUT_MS = 30_000;
+export const LOADING_TIMEOUT_MS = 15_000;
 
-export type Player = { id: string; nickname: string };
+export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"] as const;
+export type PlayerColor = (typeof PLAYER_COLORS)[number];
+export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
+
+export type Player = { id: string; nickname: string; color: PlayerColor; lobbyReady: boolean };
 
 export type Room = {
   code: string;
   hostId: string;
   capacity: number;
   players: Player[];
-  started: boolean;
+  game: GameState;
+  phaseTimer?: ReturnType<typeof setTimeout>;
+  playback?: { roundId: string; playedAt: Map<string, number> };
 };
 
 export type Session = { code: string; playerId: string };
@@ -21,7 +40,24 @@ export type JoinResult =
 
 export type StartResult =
   | { ok: true; room: Room }
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" };
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" };
+
+export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
+
+export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
+
+export type SubmitResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" };
+
+export type PlaybackReport = {
+  roundId: string;
+  startAt: number;
+  players: { playerId: string; deltaMs: number }[];
+  spreadMs: number;
+};
+
+export type PlaybackResult =
+  | { ok: true; room: Room; report: PlaybackReport }
+  | { ok: false; code: "ROUND_NOT_FOUND" };
 
 export function generateRoomCode(): string {
   return String(10000 + Math.floor(Math.random() * 90000));
@@ -30,13 +66,47 @@ export function generateRoomCode(): string {
 export function createRoomManager({
   generateCode = generateRoomCode,
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
+  loadingTimeoutMs = LOADING_TIMEOUT_MS,
+  startDelayMs = env.roundStartDelayMs,
+  mode = classicMode as GameMode,
+  newId = () => crypto.randomUUID(),
 } = {}) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
   const listeners = new Set<(room: Room) => void>();
+  const phaseListeners = new Set<(room: Room) => void>();
+  const progressListeners = new Set<(room: Room) => void>();
 
   function notify(room: Room) {
     for (const listener of listeners) listener(room);
+  }
+
+  function dispatch(room: Room, event: GameEvent) {
+    const context = { now: Date.now(), newId, loadingTimeoutMs, startDelayMs };
+    const { state, effects } = transition(room.game, event, context);
+    room.game = state;
+    // Timer posé avant les listeners : un listener qui échoue ou relance dispatch ne doit pas bloquer la salle.
+    for (const effect of effects) {
+      if (effect.type !== "schedule") continue;
+      clearTimeout(room.phaseTimer);
+      room.phaseTimer = setTimeout(() => dispatch(room, effect.event), effect.delayMs);
+      room.phaseTimer.unref();
+    }
+    for (const effect of effects) {
+      if (effect.type === "schedule") continue;
+      const targets = effect.type === "phase_changed" ? phaseListeners : progressListeners;
+      for (const listener of targets) notifySafely(listener, room);
+    }
+  }
+
+  function notifySafely(listener: (room: Room) => void, room: Room) {
+    try {
+      listener(room);
+    } catch (err) {
+      const tags = { roomCode: room.code, phase: room.game.phase };
+      logger.error({ err, ...tags }, "Game listener failed");
+      errorReporter.capture(err, tags);
+    }
   }
 
   function leave(code: string, playerId: string) {
@@ -45,11 +115,13 @@ export function createRoomManager({
     room.players = room.players.filter((p) => p.id !== playerId);
     const [oldestPlayer] = room.players;
     if (!oldestPlayer) {
+      clearTimeout(room.phaseTimer);
       rooms.delete(code);
       return;
     }
     if (room.hostId === playerId) room.hostId = oldestPlayer.id;
     notify(room);
+    dispatch(room, { type: "player_left", playerId });
   }
 
   function admit(room: Room, player: Player): Admission {
@@ -64,25 +136,34 @@ export function createRoomManager({
   }
 
   return {
-    create(nickname: string, capacity = MAX_PLAYERS): Admission {
+    create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = { id: crypto.randomUUID(), nickname };
-      const room: Room = { code, hostId: host.id, capacity, players: [], started: false };
+      const host = { id: crypto.randomUUID(), nickname, color, lobbyReady: false };
+      const room: Room = {
+        code,
+        hostId: host.id,
+        capacity,
+        players: [],
+        game: initialState(mode),
+      };
       rooms.set(code, room);
       return admit(room, host);
     },
 
-    join(code: string, nickname: string): JoinResult {
+    join(code: string, nickname: string, color = DEFAULT_PLAYER_COLOR): JoinResult {
       const room = rooms.get(code);
       if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
-      if (room.started) return { ok: false, code: "GAME_STARTED" };
+      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_STARTED" };
       if (room.players.length >= room.capacity) return { ok: false, code: "ROOM_FULL" };
       const lowerNickname = nickname.toLowerCase();
       if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
-      return { ok: true, ...admit(room, { id: crypto.randomUUID(), nickname }) };
+      return {
+        ok: true,
+        ...admit(room, { id: crypto.randomUUID(), nickname, color, lobbyReady: false }),
+      };
     },
 
     connect(token: string): Session | undefined {
@@ -94,17 +175,82 @@ export function createRoomManager({
     start(code: string, playerId: string): StartResult {
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
-      if (room.started) return { ok: false, code: "GAME_ALREADY_STARTED" };
-      room.started = true;
+      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
+      if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
+        return { ok: false, code: "PLAYERS_NOT_READY" };
+      }
+      dispatch(room, { type: "start", playerIds: room.players.map((p) => p.id) });
       return { ok: true, room };
+    },
+
+    setLobbyReady(code: string, playerId: string, ready: boolean): LobbyReadyResult {
+      const room = rooms.get(code);
+      const player = room?.players.find((p) => p.id === playerId);
+      if (!room || !player) return { ok: true };
+      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
+      if (player.lobbyReady !== ready) {
+        player.lobbyReady = ready;
+        notify(room);
+      }
+      return { ok: true };
+    },
+
+    ready(code: string, playerId: string, roundId: string): ReadyResult {
+      const room = rooms.get(code);
+      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      dispatch(room, { type: "ready", playerId });
+      return { ok: true };
+    },
+
+    submit(code: string, playerId: string, roundId: string): SubmitResult {
+      const room = rooms.get(code);
+      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
+      dispatch(room, { type: "submit", playerId });
+      return { ok: true };
+    },
+
+    reportPlayback(
+      code: string,
+      playerId: string,
+      roundId: string,
+      playedAt: number,
+    ): PlaybackResult {
+      const room = rooms.get(code);
+      const round = room?.game.round;
+      if (!room || round?.id !== roundId || round.startAt === undefined) {
+        return { ok: false, code: "ROUND_NOT_FOUND" };
+      }
+      const { startAt } = round;
+      if (room.playback?.roundId !== roundId) room.playback = { roundId, playedAt: new Map() };
+      room.playback.playedAt.set(playerId, playedAt);
+      const players = [...room.playback.playedAt].map(([id, at]) => ({
+        playerId: id,
+        deltaMs: at - startAt,
+      }));
+      const deltas = players.map((p) => p.deltaMs);
+      const spreadMs = Math.max(...deltas) - Math.min(...deltas);
+      return { ok: true, room, report: { roundId, startAt, players, spreadMs } };
     },
 
     get(code: string): Room | undefined {
       return rooms.get(code);
     },
 
+    count(): number {
+      return rooms.size;
+    },
+
     onPlayersChange(listener: (room: Room) => void) {
       listeners.add(listener);
+    },
+
+    onPhaseChange(listener: (room: Room) => void) {
+      phaseListeners.add(listener);
+    },
+
+    onReadyProgress(listener: (room: Room) => void) {
+      progressListeners.add(listener);
     },
 
     leave,

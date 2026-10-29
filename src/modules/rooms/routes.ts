@@ -1,16 +1,19 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { type Admission, roomManager } from "../../game/runtime/room-manager";
+import { type Admission, PLAYER_COLORS, roomManager } from "../../game/runtime/room-manager";
+import { rateLimit } from "../../http/middlewares/rate-limit";
 import { createRouter } from "../../http/router";
 import { errorBody, errorResponseSchema } from "../../lib/errors";
+import { limits } from "../../lib/limits";
 
 export const NICKNAME_MAX_LENGTH = 20;
 
-const nicknameBody = {
+const playerBody = {
   required: true,
   content: {
     "application/json": {
       schema: z.object({
         nickname: z.string().trim().min(1).max(NICKNAME_MAX_LENGTH).openapi({ example: "Alice" }),
+        color: z.enum(PLAYER_COLORS).optional().openapi({ description: "`chart-1` par défaut" }),
       }),
     },
   },
@@ -21,7 +24,14 @@ const admissionSchema = z
     code: z.string().openapi({ example: "12345" }),
     playerId: z.string(),
     hostId: z.string(),
-    players: z.array(z.object({ id: z.string(), nickname: z.string() })),
+    players: z.array(
+      z.object({
+        id: z.string(),
+        nickname: z.string(),
+        color: z.enum(PLAYER_COLORS),
+        lobbyReady: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
+      }),
+    ),
     token: z
       .string()
       .openapi({ description: "À passer à `/ws?token=`, usage unique, expire en 30 s" }),
@@ -33,13 +43,14 @@ const errorContent = { "application/json": { schema: errorResponseSchema } };
 const createRoomRoute = createRoute({
   method: "post",
   path: "/rooms/create",
-  request: { body: nicknameBody },
+  request: { body: playerBody },
   responses: {
     201: {
       description: "Salle créée, le créateur en est l'hôte",
       content: { "application/json": { schema: admissionSchema } },
     },
-    400: { description: "Pseudo invalide", content: errorContent },
+    400: { description: "Pseudo ou couleur invalide", content: errorContent },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });
 
@@ -53,19 +64,20 @@ const joinRoomRoute = createRoute({
         .regex(/^\d{5}$/)
         .openapi({ example: "12345" }),
     }),
-    body: nicknameBody,
+    body: playerBody,
   },
   responses: {
     201: {
       description: "Salle rejointe",
       content: { "application/json": { schema: admissionSchema } },
     },
-    400: { description: "Code ou pseudo invalide", content: errorContent },
+    400: { description: "Code, pseudo ou couleur invalide", content: errorContent },
     404: { description: "`ROOM_NOT_FOUND`", content: errorContent },
     409: {
       description: "`GAME_STARTED`, `ROOM_FULL` ou `NICKNAME_TAKEN`",
       content: errorContent,
     },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });
 
@@ -80,12 +92,18 @@ function toBody({ room, playerId, token }: Admission) {
   return { code: room.code, playerId, hostId: room.hostId, players: room.players, token };
 }
 
-export const roomRoutes = createRouter()
-  .openapi(createRoomRoute, (c) =>
-    c.json(toBody(roomManager.create(c.req.valid("json").nickname)), 201),
-  )
+const router = createRouter();
+router.use("/rooms/create", rateLimit(limits.createRoomRate));
+router.use("/rooms/:code/join", rateLimit(limits.joinRoomRate));
+
+export const roomRoutes = router
+  .openapi(createRoomRoute, (c) => {
+    const { nickname, color } = c.req.valid("json");
+    return c.json(toBody(roomManager.create(nickname, color)), 201);
+  })
   .openapi(joinRoomRoute, (c) => {
-    const joined = roomManager.join(c.req.valid("param").code, c.req.valid("json").nickname);
+    const { nickname, color } = c.req.valid("json");
+    const joined = roomManager.join(c.req.valid("param").code, nickname, color);
     if (!joined.ok) {
       const { status, message } = joinErrors[joined.code];
       return c.json(errorBody(joined.code, message), status);

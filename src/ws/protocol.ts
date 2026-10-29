@@ -1,20 +1,50 @@
+import type { Phase } from "../game/core/machine";
+import type { PlaybackReport, Player } from "../game/runtime/room-manager";
+
+export type PhaseRound = {
+  id: string;
+  index: number;
+  total: number;
+  soundId: string | null;
+  startAt: number | null;
+  scores: Record<string, number>;
+};
+
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "start_game" }
+  | { type: "lobby_ready"; payload: { ready: boolean } }
+  | { type: "ready"; payload: { roundId: string } }
+  | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
+  | { type: "imitation_submitted"; payload: { roundId: string } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
   | { type: "welcome"; payload: { clientId: string } }
   | {
       type: "players_updated";
-      payload: { hostId: string; players: { id: string; nickname: string }[] };
+      payload: { hostId: string; players: Player[] };
     }
   | { type: "game_started" }
-  | { type: "pong"; payload: { ts: number } }
+  | {
+      type: "phase_changed";
+      payload: { phase: Phase; round: PhaseRound | null; deadline: number | null };
+    }
+  | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
+  | { type: "round_started"; payload: { roundId: string; startAt: number } }
+  | { type: "playback_report"; payload: PlaybackReport }
+  | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
-export type ErrorCode = "INVALID_JSON" | "INVALID_MESSAGE" | "NOT_HOST" | "GAME_ALREADY_STARTED";
+export type ErrorCode =
+  | "INVALID_JSON"
+  | "INVALID_MESSAGE"
+  | "NOT_HOST"
+  | "GAME_ALREADY_STARTED"
+  | "PLAYERS_NOT_READY"
+  | "ROUND_NOT_FOUND"
+  | "INVALID_PHASE";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }
@@ -50,6 +80,51 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       };
     case "start_game":
       return { ok: true, message: { type: "start_game" } };
+    case "lobby_ready":
+      if (isRecord(payload) && typeof payload.ready === "boolean") {
+        return { ok: true, message: { type: "lobby_ready", payload: { ready: payload.ready } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`lobby_ready` requires a boolean `payload.ready`",
+      };
+    case "ready":
+      if (isRecord(payload) && typeof payload.roundId === "string") {
+        return { ok: true, message: { type: "ready", payload: { roundId: payload.roundId } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`ready` requires a string `payload.roundId`",
+      };
+    case "playback_started":
+      if (
+        isRecord(payload) &&
+        typeof payload.roundId === "string" &&
+        typeof payload.playedAt === "number"
+      ) {
+        const { roundId, playedAt } = payload;
+        return { ok: true, message: { type: "playback_started", payload: { roundId, playedAt } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message:
+          "`playback_started` requires a string `payload.roundId` and a numeric `payload.playedAt`",
+      };
+    case "imitation_submitted":
+      if (isRecord(payload) && typeof payload.roundId === "string") {
+        return {
+          ok: true,
+          message: { type: "imitation_submitted", payload: { roundId: payload.roundId } },
+        };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`imitation_submitted` requires a string `payload.roundId`",
+      };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };

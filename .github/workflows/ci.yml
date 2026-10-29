@@ -20,63 +20,67 @@ permissions:
 
 jobs:
   bun-version:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - run: ./scripts/check-bun-version.sh
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
       - run: bunx biome ci .
 
   typecheck:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
       - run: bun run typecheck
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
       - run: bun test
 
   openapi:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
       - run: bun run gen:openapi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: openapi
           path: openapi.json
 
   migrations:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
+    # migrations, s3, docker et image lancent docker compose sur les ports 3000, 5432 et 3900 de la machine des runners : un seul à la fois, les autres attendent (queue: max).
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
@@ -90,10 +94,13 @@ jobs:
         if: always()
 
   s3:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
@@ -108,10 +115,10 @@ jobs:
         if: always()
 
   trivy:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       # v0.36.0
@@ -128,13 +135,20 @@ jobs:
 
   image:
     needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml:.github/docker-compose.ci.yml
+      COMPOSE_PROJECT_NAME: mimic-ci
+      BACK_IMAGE: mimic-back:scan
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: docker/setup-buildx-action@v4
@@ -151,29 +165,22 @@ jobs:
           context: .
           load: true
           tags: mimic-back:scan
+          build-args: SENTRY_RELEASE=${{ inputs.version || github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: cp .env.example .env
-      - run: echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: |
+          echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "GARAGE_ADMIN_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Démarrer la stack de production avec l'image
-        env:
-          COMPOSE_FILE: docker-compose.prod.yml
-          BACK_IMAGE: mimic-back:scan
         run: |
           docker compose up -d
-          ./scripts/garage-init.sh
           curl --retry 30 --retry-delay 2 --retry-all-errors --fail-with-body http://localhost:3000/health
       - name: Logs de la stack
         if: failure()
-        env:
-          COMPOSE_FILE: docker-compose.prod.yml
-          BACK_IMAGE: mimic-back:scan
         run: docker compose logs
       - run: docker compose down -v
         if: always()
-        env:
-          COMPOSE_FILE: docker-compose.prod.yml
-          BACK_IMAGE: mimic-back:scan
       # v0.36.0
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
@@ -194,14 +201,18 @@ jobs:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+          build-args: SENTRY_RELEASE=${{ inputs.version || github.sha }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
 
   docker:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mimic-local]
+    concurrency:
+      group: docker-compose-host-ports
+      queue: max
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - run: cp .env.example .env
