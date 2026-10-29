@@ -20,6 +20,36 @@
       "preset": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["src/game/core/**", "src/game/modes/**", "src/game/scoring/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../core/**",
+                      "!../modes/**",
+                      "!../scoring/**",
+                      "!../../lib/**",
+                      "!bun:test"
+                    ],
+                    "message": "game/core, game/modes et game/scoring restent purs : imports limités à game/ et lib/ (ADR 0001)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "double",
