@@ -105,8 +105,13 @@ describe("sound service", () => {
       "INVALID_AUDIO",
     ],
     [
-      "un son muet",
-      fakeAudio({ decodeToPcm: async () => new Float32Array(16_000) }),
+      "un son muet, sans le transcoder",
+      fakeAudio({
+        decodeToPcm: async () => new Float32Array(16_000),
+        transcodeForPlayback: async () => {
+          throw new AudioError("lame: calc_energy: Assertion `el >= 0' failed");
+        },
+      }),
       "SILENT_SOUND",
     ],
   ])("refuse %s", async (_, audio, code) => {

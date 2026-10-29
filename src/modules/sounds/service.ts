@@ -39,6 +39,15 @@ export type AddSoundResult = { ok: true; sound: SoundView } | { ok: false; code:
 
 export type SoundService = ReturnType<typeof createSoundService>;
 
+async function orInvalid<T>(result: Promise<T>): Promise<T | null> {
+  try {
+    return await result;
+  } catch (err) {
+    if (err instanceof AudioError) return null;
+    throw err;
+  }
+}
+
 export function createSoundService({
   repository,
   storage,
@@ -62,17 +71,13 @@ export function createSoundService({
     if (!format) return { ok: false, code: "UNSUPPORTED_FORMAT" };
     if (probe.durationMs > limits.soundMaxDurationMs) return { ok: false, code: "SOUND_TOO_LONG" };
 
-    let samples: Float32Array;
-    let playback: ArrayBuffer;
-    try {
-      samples = await audio.decodeToPcm(path);
-      playback = await audio.transcodeForPlayback(path);
-    } catch (err) {
-      if (err instanceof AudioError) return { ok: false, code: "INVALID_AUDIO" };
-      throw err;
-    }
+    const samples = await orInvalid(audio.decodeToPcm(path));
+    if (!samples) return { ok: false, code: "INVALID_AUDIO" };
     const features = extractFeatures(samples, FEATURES_SAMPLE_RATE);
+    // Avant le transcodage : sur un silence numérique, loudnorm fait planter l'encodeur MP3.
     if (features.onsets.length === 0) return { ok: false, code: "SILENT_SOUND" };
+    const playback = await orInvalid(audio.transcodeForPlayback(path));
+    if (!playback) return { ok: false, code: "INVALID_AUDIO" };
 
     const id = newId();
     const originalKey = `sounds/${id}/original.${format.extension}`;
