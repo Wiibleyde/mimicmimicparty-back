@@ -28,3 +28,5 @@ L'image Garage ne contient pas de shell : un service d'initialisation ne peut pa
 - Plus d'étape manuelle : la stack s'installe et se met à jour uniquement par Portainer.
 - Un secret de plus en production, `GARAGE_ADMIN_TOKEN`. L'API d'administration donne tous les droits sur Garage : elle n'est jamais exposée hors de la stack.
 - La logique d'initialisation existe deux fois (script shell en dev, TypeScript en prod) : une évolution (nouveau bucket, nouveaux droits) se fait aux deux endroits.
+- La config de Garage aussi est dupliquée : `garage.toml` en dev, `configs.garage` du compose en prod (avec en plus la section `[admin]`). Un commentaire dans chacun renvoie à l'autre : une nouvelle option se reporte des deux côtés.
+- L'API d'administration reste active pendant toute la vie de la stack, pas seulement pendant l'initialisation. Elle n'est joignable que depuis le réseau interne, mais un service compromis de la stack (`back` par exemple) qui obtiendrait le jeton aurait tous les droits sur Garage.

@@ -18,16 +18,22 @@ if (command === "start") {
   process.exit(await runPrisma(["migrate", "deploy"]));
 } else if (command === "garage-init") {
   const { env } = await import("../src/lib/env");
+  const { logger } = await import("../src/lib/logger");
   const { initGarage } = await import("../src/infra/garage-init");
   const { url, token } = env.garageAdmin;
   const { bucket, accessKeyId, secretAccessKey } = env.s3;
   if (!url || !token || !bucket || !accessKeyId || !secretAccessKey) {
-    console.error(
-      "garage-init : GARAGE_ADMIN_URL, GARAGE_ADMIN_TOKEN et S3_* doivent être définis",
+    logger.error(
+      "garage-init : GARAGE_ADMIN_URL, GARAGE_ADMIN_TOKEN, S3_BUCKET, S3_ACCESS_KEY_ID et S3_SECRET_ACCESS_KEY doivent être définis",
     );
     process.exit(1);
   }
-  await initGarage({ adminUrl: url, adminToken: token, bucket, accessKeyId, secretAccessKey });
+  try {
+    await initGarage({ adminUrl: url, adminToken: token, bucket, accessKeyId, secretAccessKey });
+  } catch (err) {
+    logger.error({ err }, "garage-init failed");
+    process.exit(1);
+  }
 } else if (command === "prisma") {
   process.exit(await runPrisma(args));
 } else {

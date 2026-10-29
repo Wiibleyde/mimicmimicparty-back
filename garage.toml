@@ -1,3 +1,4 @@
+# Copie de la config de prod (configs.garage de docker-compose.prod.yml), sans l'API d'administration : toute autre option se reporte des deux côtés.
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"
 db_engine = "sqlite"

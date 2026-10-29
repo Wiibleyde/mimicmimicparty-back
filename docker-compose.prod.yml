@@ -92,6 +92,7 @@ services:
       proxy:
 
 configs:
+  # Même config que garage.toml (dev), plus l'API d'administration pour garage-init : toute autre option se reporte des deux côtés.
   garage:
     content: |
       metadata_dir = "/var/lib/garage/meta"

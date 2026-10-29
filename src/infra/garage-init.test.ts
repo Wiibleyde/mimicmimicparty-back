@@ -10,7 +10,13 @@ const options = {
   retryDelayMs: 0,
 };
 
-function fakeGarage({ unreachableAttempts = 0 } = {}) {
+function fakeGarage({
+  unreachableAttempts = 0,
+  failWith,
+}: {
+  unreachableAttempts?: number;
+  failWith?: { path: string; status: number };
+} = {}) {
   const state = {
     layoutVersion: 0,
     role: null as unknown,
@@ -29,6 +35,9 @@ function fakeGarage({ unreachableAttempts = 0 } = {}) {
 
     if (path === "GetClusterStatus" && attempts++ < unreachableAttempts) {
       throw new TypeError("connection refused");
+    }
+    if (path === failWith?.path) {
+      return new Response("failure", { status: failWith.status });
     }
     switch (path) {
       case "GetClusterStatus":
@@ -109,7 +118,22 @@ describe("initGarage", () => {
     const { fetchImpl } = fakeGarage({ unreachableAttempts: 5 });
 
     await expect(initGarage({ ...options, maxAttempts: 3 }, fetchImpl)).rejects.toThrow(
-      "connection refused",
+      "Garage injoignable sur http://garage:3903 après 3 tentatives",
     );
+  });
+
+  test("ne réessaie pas sur une réponse HTTP en erreur", async () => {
+    const { state, fetchImpl } = fakeGarage({
+      failWith: { path: "GetClusterStatus", status: 401 },
+    });
+
+    await expect(initGarage(options, fetchImpl)).rejects.toThrow("Garage GetClusterStatus : 401");
+    expect(state.calls).toEqual(["GetClusterStatus"]);
+  });
+
+  test("échoue si une écriture renvoie 404", async () => {
+    const { fetchImpl } = fakeGarage({ failWith: { path: "AllowBucketKey", status: 404 } });
+
+    await expect(initGarage(options, fetchImpl)).rejects.toThrow("Garage AllowBucketKey : 404");
   });
 });
