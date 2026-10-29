@@ -42,6 +42,7 @@ describe("importSounds", () => {
     const dir = await folder({
       "Chat.wav": "a",
       "Chat.flac": "b",
+      "chat.ogg": "e",
       "Chien.mp3": "c",
       "notes.txt": "d",
     });

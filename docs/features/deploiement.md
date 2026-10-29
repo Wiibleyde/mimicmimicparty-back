@@ -8,6 +8,7 @@ Cible : un serveur Linux avec Docker et le plugin Compose, la stack étant gér�
 - Compose 2.23.1 ou plus (`configs.content`). Portainer embarque son propre binaire Compose : vérifier sa version sur l'environnement cible.
 - Un accès en lecture au paquet GHCR, privé par défaut : une entrée _Registries_ dans Portainer (`ghcr.io`, utilisateur et jeton `read:packages`), sélectionnée dans la stack. Avec `docker compose` sans Portainer : `docker login ghcr.io -u <utilisateur>`.
 - Un réseau Docker externe `proxy_network`, partagé avec le reverse proxy qui termine le HTTPS (et `wss://`). Le back n'expose aucun port sur l'hôte : le reverse proxy le joint sur `http://mimicmimicparty-back:3000`, transmet l'IP du client dans `X-Forwarded-For` et laisse passer les WebSocket sur `/ws` (en-têtes `Upgrade` et `Connection`, délai d'inactivité d'au moins 60 s, l'`idleTimeout` du serveur WebSocket). PostgreSQL et Garage restent sur le réseau interne de la stack.
+- Environ 1 Go de disque pour l'image du back, dont environ 185 Mo pour ffmpeg (traitement des sons, voir [`sounds.md`](sounds.md)).
 
 ## Installation
 

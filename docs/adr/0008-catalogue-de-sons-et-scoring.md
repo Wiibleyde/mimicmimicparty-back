@@ -141,7 +141,7 @@ Positives :
 
 Négatives :
 
-- ffmpeg alourdit l'image d'une trentaine de Mo et doit être installé pour lancer le back hors Docker.
+- ffmpeg alourdit l'image de production d'environ 185 Mo (mesuré pendant SCRUM-407 : 781 Mo sans, 965 Mo avec) et doit être installé pour lancer le back hors Docker. Une version de ffmpeg réduite aux formats utiles allégerait l'image si besoin.
 - `features.ts` est recopié dans le front : même risque de désynchronisation que `protocol.ts`.
 - La clé admin partagée est une solution d'attente, à remplacer par des comptes.
 - Les seuils du scoring (tolérance en ms, écart maximal en demi-tons) sont provisoires, à régler avec la page de test solo (SCRUM-49).

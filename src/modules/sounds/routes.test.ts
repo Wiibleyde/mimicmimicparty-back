@@ -149,6 +149,24 @@ describe("POST /admin/sounds", () => {
   });
 });
 
+describe("noms de son", () => {
+  test("refuse en 409 l'ajout d'un nom déjà pris, casse ignorée", async () => {
+    const { router } = await addSound();
+    const { res } = await addSound(router, { name: "CHAT" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "NAME_TAKEN" } });
+  });
+
+  test("refuse en 409 le renommage vers le nom d'un autre son", async () => {
+    const { router } = await addSound();
+    const { res } = await addSound(router, { name: "Chien" });
+    const { id } = (await res.json()) as Sound;
+    const renamed = await patch(router, id, { name: "chat" });
+    expect(renamed.status).toBe(409);
+    expect(await renamed.json()).toMatchObject({ error: { code: "NAME_TAKEN" } });
+  });
+});
+
 describe("GET /admin/sounds", () => {
   test("liste les sons ajoutés", async () => {
     const { router } = await addSound();
@@ -184,6 +202,14 @@ describe("PATCH /admin/sounds/{id}", () => {
     const res = await patch(routes(), "42", { active: false });
     expect(res.status).toBe(400);
   });
+
+  test("refuse une modification vide", async () => {
+    const { res, router } = await addSound();
+    const { id } = (await res.json()) as Sound;
+    const empty = await patch(router, id, {});
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+  });
 });
 
 describe("GET /sounds/{id}/playback.mp3", () => {
@@ -194,7 +220,27 @@ describe("GET /sounds/{id}/playback.mp3", () => {
     expect(playback.status).toBe(200);
     expect(playback.headers.get("content-type")).toBe("audio/mpeg");
     expect(playback.headers.get("cache-control")).toContain("immutable");
+    expect(playback.headers.get("accept-ranges")).toBe("bytes");
+    expect(playback.headers.get("content-length")).toBe("3");
     expect((await playback.arrayBuffer()).byteLength).toBe(3);
+  });
+
+  test("sert une plage demandée par Range en 206", async () => {
+    const { res, router } = await addSound();
+    const { playbackUrl } = (await res.json()) as { playbackUrl: string };
+    const partial = await router.request(playbackUrl, { headers: { Range: "bytes=1-" } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("content-range")).toBe("bytes 1-2/3");
+    expect(partial.headers.get("content-length")).toBe("2");
+    expect((await partial.arrayBuffer()).byteLength).toBe(2);
+  });
+
+  test("répond 416 à une plage hors du fichier", async () => {
+    const { res, router } = await addSound();
+    const { playbackUrl } = (await res.json()) as { playbackUrl: string };
+    const outside = await router.request(playbackUrl, { headers: { Range: "bytes=10-" } });
+    expect(outside.status).toBe(416);
+    expect(outside.headers.get("content-range")).toBe("bytes */3");
   });
 
   test("renvoie 404 SOUND_NOT_FOUND pour un son inconnu", async () => {
@@ -236,6 +282,13 @@ describe("app", () => {
     });
     expect(res.status).toBe(413);
     expect(await res.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
+  });
+
+  test("autorise la lecture des sons depuis une autre origine (CORP)", async () => {
+    const sound = await app.request("/sounds/pas-un-uuid/playback.mp3");
+    expect(sound.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+    const api = await app.request("/health");
+    expect(api.headers.get("cross-origin-resource-policy")).toBe("same-origin");
   });
 
   test("garde la limite globale de 16 Kio sur les autres routes admin", async () => {

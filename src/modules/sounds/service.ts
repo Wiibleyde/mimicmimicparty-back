@@ -1,7 +1,7 @@
 import { extractFeatures, FEATURES_SAMPLE_RATE } from "../../game/scoring/features";
 import { AudioError, type AudioProcessor, ffmpegAudio, withTempFile } from "../../infra/audio";
 import { prisma } from "../../infra/prisma";
-import { type Storage, storage } from "../../infra/storage";
+import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 import {
@@ -42,9 +42,14 @@ export type AddSoundError =
   | "UNSUPPORTED_FORMAT"
   | "SOUND_TOO_LONG"
   | "SILENT_SOUND"
-  | "NO_ONSET";
+  | "NO_ONSET"
+  | "NAME_TAKEN";
 
 export type AddSoundResult = { ok: true; sound: SoundView } | { ok: false; code: AddSoundError };
+
+export type UpdateSoundResult =
+  | { ok: true; sound: SoundView }
+  | { ok: false; code: "SOUND_NOT_FOUND" | "NAME_TAKEN" };
 
 export type SoundService = ReturnType<typeof createSoundService>;
 
@@ -129,10 +134,9 @@ export function createSoundService({
   }
 
   return {
-    add(input: NewSoundInput): Promise<AddSoundResult> {
-      if (input.file.size > limits.soundMaxBytes) {
-        return Promise.resolve({ ok: false, code: "FILE_TOO_LARGE" });
-      }
+    async add(input: NewSoundInput): Promise<AddSoundResult> {
+      if (input.file.size > limits.soundMaxBytes) return { ok: false, code: "FILE_TOO_LARGE" };
+      if (await repository.findByName(input.name)) return { ok: false, code: "NAME_TAKEN" };
       return withTempFile(input.file, (path) => store(input, path));
     },
 
@@ -140,12 +144,17 @@ export function createSoundService({
       return (await repository.list()).map(toView);
     },
 
-    async update(id: string, patch: SoundPatch): Promise<SoundView | null> {
+    async update(id: string, patch: SoundPatch): Promise<UpdateSoundResult> {
+      if (patch.name !== undefined) {
+        const homonym = await repository.findByName(patch.name);
+        if (homonym && homonym.id !== id) return { ok: false, code: "NAME_TAKEN" };
+      }
       const sound = await repository.update(id, patch);
-      return sound && toView(sound);
+      if (!sound) return { ok: false, code: "SOUND_NOT_FOUND" };
+      return { ok: true, sound: toView(sound) };
     },
 
-    playback(id: string): Promise<Blob | null> {
+    playback(id: string): Promise<StoredFile | null> {
       return storage.read(playbackKey(id));
     },
   };

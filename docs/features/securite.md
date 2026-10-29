@@ -16,6 +16,8 @@ Protections du back contre les abus et les failles courantes. Les seuils sont re
 | `Cross-Origin-Resource-Policy` | `same-origin`                         |
 | `X-XSS-Protection`             | `0`                                   |
 
+Exception : sur `/sounds/*`, `Cross-Origin-Resource-Policy` vaut `cross-origin`, pour que le front puisse lire les sons avec `<audio>` (voir [`sounds.md`](sounds.md#lecture-dun-son)).
+
 Vérification : `curl -I http://localhost:3000/health`.
 
 Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Security-Policy` ici. La CSP du front se configure côté hébergement du front.

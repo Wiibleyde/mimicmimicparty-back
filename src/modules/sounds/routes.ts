@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { parseRange } from "../../http/range";
 import { createRouter } from "../../http/router";
 import { env } from "../../lib/env";
 import { errorBody, errorResponseSchema, notFoundHandler } from "../../lib/errors";
@@ -78,6 +79,10 @@ const addSoundRoute = createRoute({
     201: { description: "Son ajouté, features calculées", content: soundContent },
     400: { description: "`INVALID_REQUEST`", content: errorContent },
     ...authResponses,
+    409: {
+      description: "`NAME_TAKEN` : un son porte déjà ce nom (casse ignorée)",
+      content: errorContent,
+    },
     413: { description: "`FILE_TOO_LARGE` : plus de 5 Mio", content: errorContent },
     415: {
       description:
@@ -115,12 +120,16 @@ const updateSoundRoute = createRoute({
       required: true,
       content: {
         "application/json": {
-          schema: z.object({
-            name: name.optional(),
-            aliases: aliases.optional(),
-            category: category.nullable().optional(),
-            active: z.boolean().optional(),
-          }),
+          schema: z
+            .object({
+              name: name.optional(),
+              aliases: aliases.optional(),
+              category: category.nullable().optional(),
+              active: z.boolean().optional(),
+            })
+            .refine((patch) => Object.keys(patch).length > 0, {
+              message: "au moins un champ à modifier",
+            }),
         },
       },
     },
@@ -133,24 +142,39 @@ const updateSoundRoute = createRoute({
       description: "`SOUND_NOT_FOUND`, ou `NOT_FOUND` si `ADMIN_API_KEY` n'est pas configurée",
       content: errorContent,
     },
+    409: { description: "`NAME_TAKEN` : un autre son porte déjà ce nom", content: errorContent },
   },
 });
+
+const mp3Content = {
+  "audio/mpeg": { schema: z.string().openapi({ type: "string", format: "binary" }) },
+};
 
 const playbackRoute = createRoute({
   method: "get",
   path: "/sounds/{id}/playback.mp3",
-  request: { params: z.object({ id: z.uuid() }) },
+  request: {
+    params: z.object({ id: z.uuid() }),
+    headers: z.object({
+      range: z
+        .string()
+        .optional()
+        .openapi({ description: "Une seule plage", example: "bytes=0-1023" }),
+    }),
+  },
   responses: {
     200: {
       description: "MP3 de lecture du son (mono, volume normalisé), actif ou non",
-      content: {
-        "audio/mpeg": { schema: z.string().openapi({ type: "string", format: "binary" }) },
-      },
+      content: mp3Content,
     },
+    206: { description: "Plage demandée par `Range`, avec `Content-Range`", content: mp3Content },
     400: { description: "`INVALID_REQUEST` : id invalide", content: errorContent },
     404: { description: "`SOUND_NOT_FOUND`", content: errorContent },
+    416: { description: "Plage hors du fichier, avec `Content-Range: bytes */<taille>`" },
   },
 });
+
+const soundNotFound = errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id");
 
 const addErrors = {
   FILE_TOO_LARGE: { status: 413, message: "Le fichier dépasse 5 Mio" },
@@ -159,6 +183,7 @@ const addErrors = {
   SOUND_TOO_LONG: { status: 422, message: "Le son dépasse 15 s" },
   SILENT_SOUND: { status: 422, message: "Le son est muet" },
   NO_ONSET: { status: 422, message: "Aucune note détectée dans le son" },
+  NAME_TAKEN: { status: 409, message: "Un son porte déjà ce nom" },
 } as const satisfies Record<AddSoundError, { status: number; message: string }>;
 
 function toBody({ createdAt, updatedAt, ...sound }: SoundView) {
@@ -212,7 +237,10 @@ export function createSoundRoutes({
       const parsedAliases = aliases.safeParse(parseAliases(form.aliases));
       if (!parsedAliases.success) {
         return c.json(
-          errorBody("INVALID_REQUEST", "aliases: 10 alias de 60 caractères maximum"),
+          errorBody(
+            "INVALID_REQUEST",
+            `aliases: ${SOUND_ALIASES_MAX} alias de ${SOUND_NAME_MAX_LENGTH} caractères maximum`,
+          ),
           400,
         );
       }
@@ -234,21 +262,41 @@ export function createSoundRoutes({
     })
     .openapi(updateSoundRoute, async (c) => {
       const { category: newCategory, ...patch } = c.req.valid("json");
-      const sound = await service.update(c.req.valid("param").id, {
+      const result = await service.update(c.req.valid("param").id, {
         ...patch,
         ...(newCategory !== undefined && { category: newCategory || null }),
       });
-      if (!sound)
-        return c.json(errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id"), 404);
-      return c.json(toBody(sound), 200);
+      if (result.ok) return c.json(toBody(result.sound), 200);
+      if (result.code === "NAME_TAKEN") {
+        return c.json(errorBody(result.code, addErrors.NAME_TAKEN.message), 409);
+      }
+      return c.json(soundNotFound, 404);
     })
     .openapi(playbackRoute, async (c) => {
       const file = await service.playback(c.req.valid("param").id);
-      if (!file)
-        return c.json(errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id"), 404);
-      return c.body(file.stream(), 200, {
+      if (!file) return c.json(soundNotFound, 404);
+      const headers = {
         "Content-Type": "audio/mpeg",
         "Cache-Control": "public, max-age=31536000, immutable",
+        "Accept-Ranges": "bytes",
+      };
+      const range = parseRange(c.req.valid("header").range, file.size);
+      if (range.kind === "unsatisfiable") {
+        return c.body(null, 416, { ...headers, "Content-Range": `bytes */${file.size}` });
+      }
+      // Octets plutôt qu'un flux : Bun ignore Content-Length sur un flux et répond en chunked.
+      // Un MP3 de lecture fait au plus environ 250 Ko.
+      if (range.kind === "full") {
+        return c.body(await file.slice(0, file.size).arrayBuffer(), 200, {
+          ...headers,
+          "Content-Length": String(file.size),
+        });
+      }
+      const { start, end } = range;
+      return c.body(await file.slice(start, end + 1).arrayBuffer(), 206, {
+        ...headers,
+        "Content-Length": String(end - start + 1),
+        "Content-Range": `bytes ${start}-${end}/${file.size}`,
       });
     });
 }

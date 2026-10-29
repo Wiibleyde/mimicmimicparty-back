@@ -184,6 +184,42 @@ describe("sound service", () => {
     expect(await storage.exists("sounds/sound-1/playback.mp3")).toBe(false);
   });
 
+  test("refuse un nom déjà pris, sans tenir compte de la casse", async () => {
+    let probed = false;
+    const { service } = setup(
+      fakeAudio({
+        probe: async () => {
+          probed = true;
+          return { format: "wav", durationMs: 1000 };
+        },
+      }),
+    );
+    await service.add(input);
+    probed = false;
+    expect(await service.add({ ...input, name: "CHAT" })).toEqual({
+      ok: false,
+      code: "NAME_TAKEN",
+    });
+    expect(probed).toBe(false);
+  });
+
+  test("refuse de renommer un son avec le nom d'un autre, pas avec le sien", async () => {
+    let id = 0;
+    const service = createSoundService({
+      repository: createMemorySoundRepository(),
+      storage: createMemoryStorage(),
+      audio: fakeAudio(),
+      newId: () => `sound-${++id}`,
+    });
+    await service.add(input);
+    await service.add({ ...input, name: "Chien" });
+    expect(await service.update("sound-2", { name: "chat" })).toEqual({
+      ok: false,
+      code: "NAME_TAKEN",
+    });
+    expect(await service.update("sound-1", { name: "CHAT" })).toMatchObject({ ok: true });
+  });
+
   test("liste les sons sans les clés de stockage", async () => {
     const { service } = setup();
     await service.add(input);
@@ -197,22 +233,25 @@ describe("sound service", () => {
     const { service } = setup();
     await service.add(input);
     expect(await service.update("sound-1", { name: "Chaton", active: false })).toMatchObject({
-      name: "Chaton",
-      aliases: ["miaou"],
-      active: false,
+      ok: true,
+      sound: { name: "Chaton", aliases: ["miaou"], active: false },
     });
   });
 
   test("renvoie null pour un son inconnu", async () => {
     const { service } = setup();
-    expect(await service.update("absent", { active: false })).toBeNull();
+    expect(await service.update("absent", { active: false })).toEqual({
+      ok: false,
+      code: "SOUND_NOT_FOUND",
+    });
   });
 
   test("lit le MP3 de lecture d'un son", async () => {
     const { service } = setup();
     await service.add(input);
     const playback = await service.playback("sound-1");
-    expect(await playback?.bytes()).toEqual(new Uint8Array([1, 2, 3]));
+    expect(playback?.size).toBe(3);
+    expect(await playback?.slice(1, 3).bytes()).toEqual(new Uint8Array([2, 3]));
     expect(await service.playback("absent")).toBeNull();
   });
 });

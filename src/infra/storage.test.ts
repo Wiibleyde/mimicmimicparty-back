@@ -12,7 +12,9 @@ function describeStorage(name: string, createStorage: () => Storage) {
         expect(await storage.exists(key)).toBe(false);
         await storage.upload(key, "hello", "text/plain");
         expect(await storage.exists(key)).toBe(true);
-        expect(await (await storage.read(key))?.text()).toBe("hello");
+        const file = await storage.read(key);
+        expect(file?.size).toBe(5);
+        expect(await file?.slice(1, 4).text()).toBe("ell");
       } finally {
         await storage.delete(key);
       }

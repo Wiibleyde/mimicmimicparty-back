@@ -35,15 +35,15 @@ ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte qu
 
 Toutes les routes `/admin` exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>` (schéma `Bearer` sans tenir compte de la casse). Sans `ADMIN_API_KEY` configurée, elles répondent 404 comme une route inexistante ; avec une clé absente ou fausse, 401 `UNAUTHORIZED`. La clé est comparée en temps constant. Elle sera remplacée par les rôles quand les comptes existeront (SCRUM-228).
 
-| Route                      | Corps                                                                                    | Réponse                          |
-| -------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
-| `POST /admin/sounds`       | multipart : `file`, `name`, `aliases` (séparés par des virgules), `category`             | 201, le son                      |
-| `GET /admin/sounds`        | -                                                                                        | 200, `{ sounds }`, actifs ou non |
-| `PATCH /admin/sounds/{id}` | JSON : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active` | 200, le son                      |
+| Route                      | Corps                                                                                                       | Réponse                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `POST /admin/sounds`       | multipart : `file`, `name`, `aliases` (séparés par des virgules), `category`                                | 201, le son                      |
+| `GET /admin/sounds`        | -                                                                                                           | 200, `{ sounds }`, actifs ou non |
+| `PATCH /admin/sounds/{id}` | JSON, au moins un champ : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active` | 200, le son                      |
 
 Un son est renvoyé sans ses features ni ses clés de stockage, avec `playbackUrl`, le chemin de son MP3 de lecture sur l'API (voir plus bas).
 
-Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), catégorie de 40 caractères.
+Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), catégorie de 40 caractères. Deux sons ne peuvent pas porter le même nom, sans tenir compte de la casse (`Chat` et `chat`) : l'ajout ou le renommage répond 409 `NAME_TAKEN`. Le contrôle est fait par le service, pas par une contrainte en base : deux ajouts simultanés du même nom passeraient, ce qui reste improbable pour des routes admin.
 
 | Code | Erreur               | Cas                              |
 | ---- | -------------------- | -------------------------------- |
@@ -56,6 +56,7 @@ Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), ca
 | 422  | `SOUND_TOO_LONG`     | Plus de 15 s                     |
 | 422  | `SILENT_SOUND`       | Silence numérique                |
 | 422  | `NO_ONSET`           | Aucune note détectée             |
+| 409  | `NAME_TAKEN`         | Nom déjà porté par un autre son  |
 
 `POST /admin/sounds` échappe à la limite globale de 16 Kio par requête. Sa propre limite, 5 Mio plus 64 Kio d'enveloppe multipart, est appliquée après la vérification de la clé : le corps d'une requête sans clé valide n'est jamais lu. Au-delà de cette limite, la requête est coupée en 413 ; un fichier entre 5 Mio et 5 Mio + 64 Kio est lu puis refusé par le service, avec le même code `FILE_TOO_LARGE`. Toute variante du chemin (`/admin/sounds/`, autre casse) reste soumise à la limite de 16 Kio.
 
@@ -69,7 +70,17 @@ curl -H "Authorization: Bearer $ADMIN_API_KEY" \
 
 ## Lecture d'un son
 
-`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`). Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400. Pas de requêtes partielles (`Range`) : le client télécharge le fichier en entier avant de le décoder (voir [round-loading.md](round-loading.md)).
+`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`). Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400.
+
+Pour que `<audio>` lise correctement le son (Safari et iOS en particulier) :
+
+- la réponse porte `Content-Length` et `Accept-Ranges: bytes` ;
+- une seule plage `Range` est servie en 206 avec `Content-Range`, une plage hors du fichier renvoie 416 (`Content-Range: bytes */<taille>`), une plage multiple ou illisible renvoie le fichier entier (`src/http/range.ts`) ;
+- l'en-tête `Cross-Origin-Resource-Policy` vaut `cross-origin` sur `/sounds/*`, au lieu de `same-origin` ailleurs : `new Audio(src)` charge le son en requête no-cors depuis l'origine du front, que `same-origin` bloquerait.
+
+Le stockage lit d'abord la taille du fichier (`stat`), puis seulement la tranche demandée.
+
+`playbackUrl` est un chemin relatif à l'API : le front le préfixe par l'URL du back (`VITE_API_URL`).
 
 ## Import en lot
 
@@ -77,7 +88,7 @@ curl -H "Authorization: Bearer $ADMIN_API_KEY" \
 bun run sounds:import <dossier>
 ```
 
-Chaque fichier `.mp3`, `.wav`, `.ogg` ou `.flac` du dossier (sans les sous-dossiers) passe par le même service que la route : mêmes contrôles, mêmes features. Le nom du son est le nom du fichier sans son extension, sans alias ni catégorie (à compléter avec `PATCH`) ; un nom de plus de 60 caractères est refusé. Un fichier dont le nom existe déjà, dans le catalogue ou plus tôt dans le même dossier (`Chat.wav` et `Chat.flac`), est ignoré : relancer l'import n'ajoute pas de doublon. Le résultat de chaque fichier est logué, et le script sort avec le code 1 si au moins un fichier a été refusé ou a échoué.
+Chaque fichier `.mp3`, `.wav`, `.ogg` ou `.flac` du dossier (sans les sous-dossiers) passe par le même service que la route : mêmes contrôles, mêmes features. Le nom du son est le nom du fichier sans son extension, sans alias ni catégorie (à compléter avec `PATCH`) ; un nom de plus de 60 caractères est refusé. Un fichier dont le nom existe déjà, casse ignorée, dans le catalogue ou plus tôt dans le même dossier (`Chat.wav` et `chat.flac`), est ignoré : relancer l'import n'ajoute pas de doublon. Le résultat de chaque fichier est logué, et le script sort avec le code 1 si au moins un fichier a été refusé ou a échoué.
 
 Le script a besoin de la base, de Garage et de ffmpeg : il lit `.env` comme le serveur. En production, l'image le contient :
 
@@ -87,7 +98,7 @@ docker compose run --rm -v ./demo:/sounds:ro back sounds:import /sounds
 
 ## Prérequis
 
-ffmpeg (avec ffprobe) est installé dans les deux images Docker. Pour lancer le back ou l'import hors Docker, l'installer sur la machine. Les tests de `src/infra/audio.test.ts` sont ignorés quand ffmpeg est absent : le reste des tests utilise un faux ffmpeg.
+ffmpeg (avec ffprobe) est installé dans les deux images Docker. Il alourdit l'image de production d'environ 185 Mo (781 Mo sans, 965 Mo avec, mesuré le 29/10/2026), à cause des bibliothèques que tire le paquet Alpine. Pour lancer le back ou l'import hors Docker, l'installer sur la machine. Les tests de `src/infra/audio.test.ts` sont ignorés quand ffmpeg est absent : le reste des tests utilise un faux ffmpeg.
 
 ## Limites
 

@@ -21,7 +21,12 @@ export const app = createRouter();
 app.use(requestId({ limitLength: 0 }));
 app.use(httpTelemetry);
 app.use(requestLogger);
-app.use(secureHeaders());
+const apiSecureHeaders = secureHeaders();
+// Les sons sont lus par <audio> depuis l'origine du front, en requête no-cors : same-origin les bloquerait.
+const mediaSecureHeaders = secureHeaders({ crossOriginResourcePolicy: "cross-origin" });
+app.use((c, next) =>
+  (c.req.path.startsWith("/sounds/") ? mediaSecureHeaders : apiSecureHeaders)(c, next),
+);
 app.use(cors({ origin: env.frontOrigin }));
 app.use(rateLimit(limits.globalRate));
 const globalBodyLimit = bodyLimit({
