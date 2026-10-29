@@ -142,7 +142,9 @@ describe("roomManager.ready", () => {
     const rooms = createRoomManager(options);
     const updates: string[] = [];
     rooms.onRoundChange((room, round) =>
-      updates.push(round.started ? "started" : `${round.readyIds.size}/${room.players.length}`),
+      updates.push(
+        round.startAt !== undefined ? "started" : `${round.readyIds.size}/${room.players.length}`,
+      ),
     );
     const { room, playerId } = rooms.create("Alice");
     const bob = rooms.join(room.code, "Bob");
@@ -155,7 +157,7 @@ describe("roomManager.ready", () => {
   test("crée un round en chargement au lancement de la partie", () => {
     const { room, roundId } = startedRoom();
     expect(roundId).toBeString();
-    expect(room.round?.started).toBe(false);
+    expect(room.round?.startAt).toBeUndefined();
   });
 
   test("démarre le round quand tous les joueurs sont prêts, une seule fois", () => {
@@ -187,11 +189,67 @@ describe("roomManager.ready", () => {
     expect(updates).toEqual(["1/2", "0/1"]);
   });
 
+  test("fixe l'heure de lecture à maintenant plus la marge au démarrage du round", () => {
+    const { rooms, room, roundId, aliceId, bobId } = startedRoom({ startDelayMs: 1_500 });
+    expect(room.round?.startAt).toBeUndefined();
+    const before = Date.now();
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.ready(room.code, bobId, roundId);
+    expect(room.round?.startAt).toBeWithin(before + 1_500, Date.now() + 1_501);
+  });
+
   test("démarre le round au délai maximum de chargement", async () => {
     const { room, updates } = startedRoom({ loadingTimeoutMs: 5 });
     await Bun.sleep(20);
-    expect(room.round?.started).toBe(true);
+    expect(room.round?.startAt).toBeNumber();
     expect(updates).toEqual(["started"]);
+  });
+});
+
+describe("roomManager.reportPlayback", () => {
+  function playingRoom() {
+    const rooms = createRoomManager();
+    const { room, playerId: aliceId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.start(room.code, aliceId);
+    const roundId = room.round?.id ?? "";
+    return { rooms, room, roundId, aliceId, bobId: bob.playerId };
+  }
+
+  test("refuse une mesure avant le démarrage du round ou pour un autre round", () => {
+    const { rooms, room, roundId, aliceId, bobId } = playingRoom();
+    const refused = { ok: false, code: "ROUND_NOT_FOUND" } as const;
+    expect(rooms.reportPlayback(room.code, aliceId, roundId, 0)).toEqual(refused);
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.ready(room.code, bobId, roundId);
+    expect(rooms.reportPlayback(room.code, aliceId, "nope", 0)).toEqual(refused);
+    expect(rooms.reportPlayback("00000", aliceId, roundId, 0)).toEqual(refused);
+  });
+
+  test("calcule l'écart de chaque joueur à startAt et l'écart entre joueurs", () => {
+    const { rooms, room, roundId, aliceId, bobId } = playingRoom();
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.ready(room.code, bobId, roundId);
+    const startAt = room.round?.startAt ?? 0;
+
+    const first = rooms.reportPlayback(room.code, aliceId, roundId, startAt + 12);
+    expect(first).toMatchObject({ ok: true, report: { spreadMs: 0 } });
+
+    const second = rooms.reportPlayback(room.code, bobId, roundId, startAt - 8);
+    expect(second).toEqual({
+      ok: true,
+      room,
+      report: {
+        roundId,
+        startAt,
+        players: [
+          { playerId: aliceId, deltaMs: 12 },
+          { playerId: bobId, deltaMs: -8 },
+        ],
+        spreadMs: 20,
+      },
+    });
   });
 });
 

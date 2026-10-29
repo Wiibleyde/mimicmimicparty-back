@@ -8,7 +8,7 @@ Avant chaque round, chaque client télécharge et décode le son, puis signale a
 2. Tous les joueurs reçoivent `game_started`, puis `ready_progress` avec `ready: 0` : c'est le signal pour précharger le son du round.
 3. Chaque client envoie `{ "type": "ready", "payload": { "roundId": "..." } }` une fois le son décodé.
 4. À chaque `ready`, le serveur diffuse `ready_progress { roundId, ready, total }` à toute la salle.
-5. Quand `ready` atteint `total`, ou au bout de 15 s (`LOADING_TIMEOUT_MS`), le serveur diffuse `round_started { roundId }`.
+5. Quand `ready` atteint `total`, ou au bout de 15 s (`LOADING_TIMEOUT_MS`), le serveur diffuse `round_started { roundId, startAt }`, avec l'heure de lecture du son (voir [playback-sync.md](playback-sync.md)).
 
 ## Règles
 
@@ -21,4 +21,3 @@ Avant chaque round, chaque client télécharge et décode le son, puis signale a
 
 - Un seul round par partie : rien ne crée encore les rounds suivants.
 - Le serveur n'indique pas encore quel son charger : à ajouter à `ready_progress` ou à un message dédié quand les sons du round existeront.
-- `round_started` ne porte pas d'heure de démarrage : la lecture synchronisée (heure serveur commune, voir [clock-sync.md](clock-sync.md)) viendra avec la lecture du son.

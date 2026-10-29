@@ -30,7 +30,9 @@ function playersUpdated({ hostId, players }: Room): ServerMessage {
 }
 
 function roundUpdate(room: Room, round: Round): ServerMessage {
-  if (round.started) return { type: "round_started", payload: { roundId: round.id } };
+  if (round.startAt !== undefined) {
+    return { type: "round_started", payload: { roundId: round.id, startAt: round.startAt } };
+  }
   return {
     type: "ready_progress",
     payload: { roundId: round.id, ready: round.readyIds.size, total: room.players.length },
@@ -120,6 +122,17 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         case "ready": {
           const ready = roomManager.ready(code, playerId, message.payload.roundId);
           if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
+          break;
+        }
+        case "playback_started": {
+          const { roundId, playedAt } = message.payload;
+          const played = roomManager.reportPlayback(code, playerId, roundId, playedAt);
+          if (!played.ok) {
+            sendError(ws, played.code, "Aucun round démarré avec cet id");
+            break;
+          }
+          log.info({ roundId, spreadMs: played.report.spreadMs }, "Playback reported");
+          broadcast(played.room, { type: "playback_report", payload: played.report });
           break;
         }
       }

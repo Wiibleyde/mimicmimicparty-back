@@ -1,9 +1,10 @@
-import type { Player } from "../game/runtime/room-manager";
+import type { PlaybackReport, Player } from "../game/runtime/room-manager";
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "start_game" }
   | { type: "ready"; payload: { roundId: string } }
+  | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -14,7 +15,8 @@ export type ServerMessage =
     }
   | { type: "game_started" }
   | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
-  | { type: "round_started"; payload: { roundId: string } }
+  | { type: "round_started"; payload: { roundId: string; startAt: number } }
+  | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
@@ -68,6 +70,21 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         ok: false,
         code: "INVALID_MESSAGE",
         message: "`ready` requires a string `payload.roundId`",
+      };
+    case "playback_started":
+      if (
+        isRecord(payload) &&
+        typeof payload.roundId === "string" &&
+        typeof payload.playedAt === "number"
+      ) {
+        const { roundId, playedAt } = payload;
+        return { ok: true, message: { type: "playback_started", payload: { roundId, playedAt } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message:
+          "`playback_started` requires a string `payload.roundId` and a numeric `payload.playedAt`",
       };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {

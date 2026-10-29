@@ -32,6 +32,12 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("rejette un playback_started sans playedAt numérique", () => {
+    expect(
+      parseClientMessage('{"type":"playback_started","payload":{"roundId":"r","playedAt":"1"}}'),
+    ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+  });
+
   test("rejette un payload invalide", () => {
     expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
       ok: false,
@@ -218,9 +224,29 @@ describe("serveur WebSocket", () => {
     expect(await karl.next()).toEqual(halfReady);
 
     judy.ws.send(JSON.stringify({ type: "ready", payload: { roundId } }));
-    const roundStarted = { type: "round_started", payload: { roundId } } as const;
-    expect(await judy.next()).toEqual(roundStarted);
+    const roundStarted = await judy.next();
+    expect(roundStarted).toEqual({
+      type: "round_started",
+      payload: { roundId, startAt: expect.any(Number) },
+    });
     expect(await karl.next()).toEqual(roundStarted);
+    if (roundStarted.type !== "round_started") throw new Error(roundStarted.type);
+    const { startAt } = roundStarted.payload;
+
+    karl.ws.send(
+      JSON.stringify({ type: "playback_started", payload: { roundId, playedAt: startAt + 5 } }),
+    );
+    const report: ServerMessage = {
+      type: "playback_report",
+      payload: {
+        roundId,
+        startAt,
+        players: [{ playerId: guest.playerId, deltaMs: 5 }],
+        spreadMs: 0,
+      },
+    };
+    expect(await judy.next()).toEqual(report);
+    expect(await karl.next()).toEqual(report);
     judy.ws.close();
     karl.ws.close();
   });
