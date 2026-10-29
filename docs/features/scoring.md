@@ -11,7 +11,9 @@ Le scoring compare l'imitation d'un joueur au son de référence sur deux critè
 Ces fichiers sont purs (aucune I/O, aucune dépendance). Deux règles Biome le garantissent pour `src/game/core/`, `src/game/modes/` et `src/game/scoring/` (ADR 0001) :
 
 - `noRestrictedImports` : imports limités à `game/core`, `game/modes`, `game/scoring`, `lib/errors` et `lib/limits` (et `bun:test` dans les tests) ;
-- `noRestrictedGlobals` : pas de `Bun`, `process`, `fetch`, `setTimeout` ni `setInterval`.
+- `noRestrictedGlobals` : pas de `Bun`, `process`, `fetch`, `setTimeout`, `setInterval`, `Date` ni `performance`.
+
+`Math.random` reste autorisé : la règle ne vise que des globales entières, et interdire `Math` bloquerait tout le calcul. Ne pas l'utiliser dans ces dossiers (le cœur reçoit `newId` par son contexte).
 
 Ils se testent avec des signaux générés, sans fichier audio.
 
@@ -88,7 +90,7 @@ Limite : une note très courte au milieu d'un long son peut tomber entre deux de
 
 ## Score de rythme
 
-`scoreRhythm` renvoie `{ score, meanOffsetMs, matched, missed, extra }` :
+`scoreRhythm` renvoie `{ score, shiftMs, meanOffsetMs, matched, missed, extra }` :
 
 1. l'imitation est décalée d'un écart global pour retirer le temps de réaction du joueur. Les écarts candidats sont ceux entre l'un des 3 premiers onsets de la référence et l'un des 5 premiers de l'imitation : un bruit avant la première note (souffle, clic du micro) ne fausse pas le recalage ;
 2. pour chaque écart candidat, les deux suites d'onsets sont alignées de façon optimale (programmation dynamique avec sauts, de type Needleman-Wunsch) : chaque onset est apparié au plus une fois, dans l'ordre, et un onset en trop ou manquant est sauté ;
@@ -96,19 +98,27 @@ Limite : une note très courte au milieu d'un long son peut tomber entre deux de
 4. l'écart candidat retenu est celui dont l'alignement rapporte le plus ;
 5. `score = 100 * 2 * total / (onsets de la référence + onsets de l'imitation)` : les onsets manqués (`missed`) comme ceux en trop (`extra`) font baisser le score.
 
-`meanOffsetMs` est l'écart moyen des onsets appariés après recalage : positif si le joueur est en retard sur le rythme, négatif s'il est en avance.
+Les deux écarts renvoyés ne mesurent pas la même chose :
+
+- `shiftMs` est le décalage global retenu (imitation moins référence) : temps de réaction du joueur, plus un éventuel retard ou une avance uniforme. Un joueur en retard de 80 ms sur toutes les notes obtient `shiftMs` augmenté de 80 et un score de 100 ;
+- `meanOffsetMs` est l'écart moyen des onsets appariés après ce recalage : il mesure la régularité par rapport au rythme, positif si les notes traînent, négatif si elles se précipitent. La paire qui sert d'ancre compte pour 0, donc il reste proche de 0 quand une seule note est décalée.
 
 Cas limites :
 
 - sans onset dans l'imitation, le score est 0 ;
 - une référence sans onset renvoie `null` ;
-- `toleranceMs` doit être positif, sinon `RangeError`.
+- `toleranceMs` doit être positif, sinon `RangeError` ;
+- seuls les 3 premiers onsets de la référence et les 5 premiers de l'imitation servent d'ancres : avec plus de 4 bruits avant la première vraie note, le recalage est raté et le score s'effondre.
+
+Limite : taper en rafale rapporte des points. Avec 4 onsets réguliers en référence, taper 2 fois plus vite donne 67, puisque chaque note de la référence trouve un onset proche. Les onsets en trop pèsent dans le dénominateur, mais pas assez pour l'empêcher : à revoir avec les seuils (SCRUM-49).
 
 Coût : 15 alignements de `n × m` cases, environ 25 ms pour 300 onsets de chaque côté.
 
 ## Features venant du client
 
 À l'étape 5 de l'ADR 0008, les features de l'imitation arriveront du navigateur dans `imitation_submitted`. Elles devront être validées (zod) avant d'appeler les scores : `version`, valeurs finies, `pitch` et `onsets` de longueur bornée, `onsets` triés dans l'ordre croissant.
+
+`extractFeatures` est synchrone et prend environ 200 ms pour 15 s de son : appelée dans le processus du serveur, elle bloque la boucle d'événements (heartbeat, pings WebSocket de toutes les salles) pendant ce temps. Les features des imitations sont donc calculées dans le navigateur (SCRUM-46), jamais par le serveur pendant une partie.
 
 ## Seuils provisoires
 
