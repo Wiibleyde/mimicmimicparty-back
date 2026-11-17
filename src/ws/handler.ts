@@ -105,6 +105,10 @@ function startErrorMessage(refusal: StartRefusal): string {
 }
 
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
+roomManager.onConnectionChange((room, playerId, connected) => {
+  const type = connected ? "player_reconnected" : "player_disconnected";
+  broadcast(room, { type, payload: { playerId } });
+});
 roomManager.onPhaseChange((room) => {
   logger.info({ roomCode: room.code, phase: room.game.phase }, "Game phase changed");
   for (const message of phaseMessages(room)) broadcast(room, message);

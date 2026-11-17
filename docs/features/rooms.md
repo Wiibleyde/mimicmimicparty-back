@@ -115,14 +115,14 @@ L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur fait pass
 
 Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
-## Départ et reconnexion (SCRUM-88)
+## Départ et reconnexion (SCRUM-88, SCRUM-89)
 
 Un joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
 
 - `RECONNECT_GRACE_MS` (30 s) après la fermeture de sa connexion WebSocket sans qu'il se soit reconnecté, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s ;
 - s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP.
 
-Pendant le délai de grâce, le joueur reste dans `room.players` avec `connected: false` : son état de salle et de round est conservé. Le serveur diffuse alors `players_updated` aux autres joueurs.
+Pendant le délai de grâce, le joueur reste dans `room.players` avec `connected: false` : son état de salle et de round est conservé. Le serveur diffuse alors `players_updated` puis `{ "type": "player_disconnected", "payload": { "playerId": "..." } }` aux autres joueurs.
 
 ### Token de session
 
@@ -136,7 +136,7 @@ Le client ouvre `/ws?rejoin` (sans `token`) et envoie dans les 10 s :
 { "type": "rejoin", "payload": { "code": "12345", "sessionToken": "..." } }
 ```
 
-Le serveur répond comme à une première connexion : `welcome` avec le `clientId` d'origine, `players_updated`, et hors lobby l'état de la phase (`phase_changed`, `ready_progress`, `round_started`). Les autres joueurs reçoivent `players_updated`. Si le joueur avait encore une connexion ouverte, elle est fermée au profit de la nouvelle. Cette ancienne connexion reçoit la fermeture `1000` avec la raison `Replaced by a new connection` : le client ne doit pas relancer `rejoin` après celle-ci, sinon deux onglets du même joueur se remplaceraient en boucle. Un `rejoin` réussi annule aussi le `token` de connexion encore en attente du joueur, qui ne peut donc plus le faire expulser au timeout de 30 s.
+Le serveur répond comme à une première connexion : `welcome` avec le `clientId` d'origine, `players_updated`, et hors lobby l'état de la phase (`phase_changed`, `ready_progress`, `round_started`). Les autres joueurs reçoivent `players_updated` puis `{ "type": "player_reconnected", "payload": { "playerId": "..." } }`. Si le joueur avait encore une connexion ouverte, elle est fermée au profit de la nouvelle. Cette ancienne connexion reçoit la fermeture `1000` avec la raison `Replaced by a new connection` : le client ne doit pas relancer `rejoin` après celle-ci, sinon deux onglets du même joueur se remplaceraient en boucle. Un `rejoin` réussi annule aussi le `token` de connexion encore en attente du joueur, qui ne peut donc plus le faire expulser au timeout de 30 s.
 
 Session absente, invalide ou expirée, ou autre message avant `rejoin` : erreur `INVALID_SESSION` puis fermeture avec le code 1008. Sans `rejoin` après 10 s, la connexion est aussi fermée.
 

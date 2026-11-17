@@ -525,10 +525,15 @@ describe("reconnexion (SCRUM-88, SCRUM-89)", () => {
     return { rooms, host, guest };
   }
 
-  test("disconnect marque le joueur déconnecté sans le retirer", () => {
+  test("disconnect marque le joueur déconnecté sans le retirer et prévient les écouteurs", () => {
     const { rooms, host, guest } = twoPlayers();
+    const events: [string, boolean][] = [];
+    rooms.onConnectionChange((_room, playerId, connected) => events.push([playerId, connected]));
     rooms.disconnect(host.room.code, guest.playerId);
     expect(host.room.players.map((p) => p.connected)).toEqual([true, false]);
+    expect(events).toEqual([[guest.playerId, false]]);
+    rooms.disconnect(host.room.code, guest.playerId);
+    expect(events).toHaveLength(1);
     rooms.leave(host.room.code, guest.playerId);
     rooms.leave(host.room.code, host.playerId);
   });
@@ -542,8 +547,10 @@ describe("reconnexion (SCRUM-88, SCRUM-89)", () => {
     rooms.leave(host.room.code, host.playerId);
   });
 
-  test("rejoin rend la session et annule le retrait", async () => {
+  test("rejoin rend la session, annule le retrait et prévient les écouteurs", async () => {
     const { rooms, host, guest } = twoPlayers({ reconnectGraceMs: 10 });
+    const events: [string, boolean][] = [];
+    rooms.onConnectionChange((_room, playerId, connected) => events.push([playerId, connected]));
     rooms.disconnect(host.room.code, guest.playerId);
     expect(rooms.rejoin(host.room.code, guest.sessionToken)).toEqual({
       code: host.room.code,
@@ -551,6 +558,10 @@ describe("reconnexion (SCRUM-88, SCRUM-89)", () => {
     });
     await Bun.sleep(30);
     expect(host.room.players.map((p) => p.connected)).toEqual([true, true]);
+    expect(events).toEqual([
+      [guest.playerId, false],
+      [guest.playerId, true],
+    ]);
     rooms.leave(host.room.code, guest.playerId);
     rooms.leave(host.room.code, host.playerId);
   });
