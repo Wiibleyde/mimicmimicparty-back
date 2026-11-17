@@ -22,7 +22,7 @@
     "quality:coverage": "bun test --coverage --coverage-reporter=lcov --coverage-dir=reports/coverage",
     "quality:duplication": "jscpd",
     "quality:dead-code": "knip --no-exit-code --reporter json --output-file json=reports/knip.json",
-    "quality:security": "docker run --rm -v \"$PWD\":/src:ro -w /src semgrep/semgrep:1.150.0 semgrep scan --config p/typescript --config p/nodejs --config p/secrets --metrics off --exclude src/generated --json --quiet > reports/semgrep.json",
+    "quality:security": "mkdir -p reports && docker run --rm -v \"$PWD\":/src:ro -w /src semgrep/semgrep:1.150.0 semgrep scan --config p/typescript --config p/nodejs --config p/secrets --metrics off --exclude src/generated --json --quiet > reports/semgrep.json",
     "quality:report": "bun scripts/quality-report.ts",
     "typecheck": "tsc --noEmit",
     "gen:openapi": "bun scripts/gen-openapi.ts",

@@ -34,7 +34,7 @@ La couverture de Bun ne compte que les fichiers chargés par au moins un test : 
 
 ## Rendu
 
-- **Commentaire de PR** : un seul commentaire, mis à jour à chaque push (`gh pr comment --edit-last --create-if-none`), avec la valeur de `develop`, celle de la branche, le seuil et le statut. Pas de commentaire sur les PR Dependabot (leur jeton est en lecture seule).
+- **Commentaire de PR** : un seul commentaire, retrouvé par son marqueur `<!-- quality-report -->` et mis à jour à chaque push, avec la valeur de `develop`, celle de la branche, le seuil et le statut. Sans référence (première exécution, branche `quality-badges` inaccessible), le commentaire le signale. Pas de commentaire sur les PR Dependabot ni sur celles d'un fork (jeton en lecture seule), et un échec de cette étape ne fait pas échouer le job.
 - **Résumé du job** : le même tableau dans l'onglet Actions.
 - **Artefact `quality`** : tous les rapports, dont le rapport HTML de jscpd.
 - **Branche `quality-badges`** : sur `develop`, le job `quality-badges` y publie `quality.json` et les badges `quality-gate.svg`, `coverage.svg` et `duplication.svg` (un seul commit, réécrit à chaque fois). Les PR y lisent la colonne « develop » du commentaire.
