@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   bun-version:
-    runs-on: [self-hosted, linux, x64, mimic-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -29,7 +29,7 @@ jobs:
       - run: ./scripts/check-bun-version.sh
 
   lint:
-    runs-on: [self-hosted, linux, x64, mimic-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +39,7 @@ jobs:
       - run: bunx biome ci .
 
   typecheck:
-    runs-on: [self-hosted, linux, x64, mimic-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +49,7 @@ jobs:
       - run: bun run typecheck
 
   test:
-    runs-on: [self-hosted, linux, x64, mimic-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -59,7 +59,7 @@ jobs:
       - run: bun test
 
   openapi:
-    runs-on: [self-hosted, linux, x64, mimic-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -73,11 +73,7 @@ jobs:
           path: openapi.json
 
   migrations:
-    runs-on: [self-hosted, linux, x64, mimic-local]
-    # migrations, s3, docker et image lancent docker compose sur les ports 3000, 5432 et 3900 de la machine des runners : un seul à la fois, les autres attendent (queue: max).
-    concurrency:
-      group: docker-compose-host-ports
-      queue: max
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -94,10 +90,7 @@ jobs:
         if: always()
 
   s3:
-    runs-on: [self-hosted, linux, x64, mimic-local]
-    concurrency:
-      group: docker-compose-host-ports
-      queue: max
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -115,7 +108,7 @@ jobs:
         if: always()
 
   trivy:
-    runs-on: [self-hosted, linux, x64, mimic-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -133,12 +126,74 @@ jobs:
           skip-files: Dockerfile.dev
           trivyignores: .trivyignore.yaml
 
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version && format('v{0}', inputs.version) }}
+      - uses: ./.github/actions/setup
+      - run: bun run quality:coverage
+      - if: ${{ !cancelled() }}
+        run: bun run quality:duplication
+      - if: ${{ !cancelled() }}
+        run: bun run quality:dead-code
+      - if: ${{ !cancelled() }}
+        run: bun run quality:security
+      - name: Récupérer les métriques de develop
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          mkdir -p reports/base
+          if git fetch --depth 1 origin quality-badges; then
+            git show FETCH_HEAD:quality.json > reports/base/quality.json
+          fi
+      - name: Quality gate
+        if: ${{ !cancelled() }}
+        run: bun run quality:report
+      - if: ${{ !cancelled() }}
+        run: cat reports/quality.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Commentaire sur la PR
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --body-file reports/quality.md --edit-last --create-if-none
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: quality
+          path: reports/
+
+  quality-badges:
+    needs: quality
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: quality
+          path: ${{ runner.temp }}/quality
+      - name: Publier les badges et les métriques sur la branche quality-badges
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan quality-badges
+          cp "$RUNNER_TEMP"/quality/quality.json "$RUNNER_TEMP"/quality/badges/*.svg .
+          git add quality.json ./*.svg
+          git commit -q -m "chore: update quality badges for ${GITHUB_SHA::7}"
+          git push --force origin quality-badges
+
   image:
-    needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy]
-    runs-on: [self-hosted, linux, x64, mimic-local]
-    concurrency:
-      group: docker-compose-host-ports
-      queue: max
+    needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy, quality]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       COMPOSE_FILE: docker-compose.prod.yml:.github/docker-compose.ci.yml
@@ -206,10 +261,7 @@ jobs:
           cache-from: type=gha
 
   docker:
-    runs-on: [self-hosted, linux, x64, mimic-local]
-    concurrency:
-      group: docker-compose-host-ports
-      queue: max
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

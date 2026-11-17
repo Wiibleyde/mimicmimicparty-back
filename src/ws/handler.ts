@@ -2,13 +2,19 @@ import { upgradeWebSocket, websocket } from "@hono/bun";
 import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { type Room, roomManager, type Session } from "../game/runtime/room-manager";
+import {
+  type Room,
+  roomManager,
+  type Session,
+  type StartRefusal,
+} from "../game/runtime/room-manager";
 import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes, tracer } from "../infra/telemetry";
 import { errorBody } from "../lib/errors";
 import { limits, type RateWindow } from "../lib/limits";
 import { logger } from "../lib/logger";
+import { playbackPath } from "../modules/sounds/service";
 import {
   type ClientMessage,
   type ErrorCode,
@@ -41,7 +47,9 @@ function phaseChanged({ game }: Room): ServerMessage {
             index: round.index,
             total: mode.rounds,
             soundId: round.soundId,
+            soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
+            skippedIds: [...round.skippedIds],
             scores: round.scores,
           }
         : null,
@@ -90,6 +98,12 @@ const startErrors = {
   PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
 } as const;
 
+function startErrorMessage(refusal: StartRefusal): string {
+  if (refusal.code !== "NOT_ENOUGH_SOUNDS") return startErrors[refusal.code];
+  const { available, required } = refusal;
+  return `Pas assez de sons actifs dans le catalogue : ${available} pour ${required} nécessaires`;
+}
+
 roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
 roomManager.onPhaseChange((room) => {
   logger.info({ roomCode: room.code, phase: room.game.phase }, "Game phase changed");
@@ -100,9 +114,17 @@ roomManager.onReadyProgress((room) => {
   if (progress) broadcast(room, progress);
 });
 
+const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
+
 const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",
+  PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
+} as const;
+
+const playbackErrors = {
+  ROUND_NOT_FOUND: "Aucun round démarré avec cet id",
+  PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
 } as const;
 
 export const POLICY_VIOLATION = 1008;
@@ -146,7 +168,18 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       [telemetryAttributes.playerId]: playerId,
     };
 
-    function dispatch(message: ClientMessage, ws: WSContext) {
+    function startGame(ws: WSContext): Promise<void> {
+      return roomManager.start(code, playerId).then((started) => {
+        if (!started.ok) {
+          log.warn({ errorCode: started.code }, "Game start refused");
+          sendError(ws, started.code, startErrorMessage(started));
+          return;
+        }
+        log.info("Game started");
+      });
+    }
+
+    function dispatch(message: ClientMessage, ws: WSContext): Promise<void> | undefined {
       log.debug({ type: message.type }, "WebSocket message");
       switch (message.type) {
         case "ping":
@@ -155,16 +188,8 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         case "echo":
           send(ws, { type: "echo", payload: { text: message.payload.text } });
           break;
-        case "start_game": {
-          const started = roomManager.start(code, playerId);
-          if (!started.ok) {
-            log.warn({ errorCode: started.code }, "Game start refused");
-            sendError(ws, started.code, startErrors[started.code]);
-            break;
-          }
-          log.info("Game started");
-          break;
-        }
+        case "start_game":
+          return startGame(ws);
         case "lobby_ready": {
           const lobbyReady = roomManager.setLobbyReady(code, playerId, message.payload.ready);
           if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
@@ -184,7 +209,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           const { roundId, playedAt } = message.payload;
           const played = roomManager.reportPlayback(code, playerId, roundId, playedAt);
           if (!played.ok) {
-            sendError(ws, played.code, "Aucun round démarré avec cet id");
+            sendError(ws, played.code, playbackErrors[played.code]);
             break;
           }
           log.info({ roundId, spreadMs: played.report.spreadMs }, "Playback reported");
@@ -194,25 +219,33 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       }
     }
 
-    function receive(data: unknown, ws: WSContext, span: Span): string {
+    function receive(
+      data: unknown,
+      ws: WSContext,
+      span: Span,
+    ): { type: string; settled?: Promise<void> } {
       const raw = typeof data === "string" ? data : Buffer.from(data as ArrayBuffer);
       const result = parseClientMessage(raw);
       if (!result.ok) {
         log.warn({ errorCode: result.code }, "Invalid WebSocket message");
         sendError(ws, result.code, result.message);
-        return "invalid";
+        return { type: "invalid" };
       }
 
       const { type } = result.message;
-      try {
-        dispatch(result.message, ws);
-      } catch (err) {
+      const fail = (err: unknown) => {
         log.error({ err, type }, "WebSocket message failed");
         errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
         span.recordException(err as Error);
         span.setStatus({ code: SpanStatusCode.ERROR });
+        sendError(ws, "INTERNAL_ERROR", "Erreur interne");
+      };
+      try {
+        return { type, settled: dispatch(result.message, ws)?.catch(fail) };
+      } catch (err) {
+        fail(err);
+        return { type };
       }
-      return type;
     }
 
     return {
@@ -238,13 +271,20 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           { kind: SpanKind.SERVER, attributes: spanAttributes },
           (span) => {
             const start = performance.now();
-            const type = receive(event.data, ws, span);
+            const { type, settled } = receive(event.data, ws, span);
             const attributes = { [telemetryAttributes.wsMessageType]: type };
             span.updateName(`ws ${type}`);
             span.setAttributes(attributes);
-            span.end();
-            instruments().wsMessages.add(1, attributes);
-            instruments().wsMessageDuration.record((performance.now() - start) / 1000, attributes);
+            const finish = () => {
+              span.end();
+              instruments().wsMessages.add(1, attributes);
+              instruments().wsMessageDuration.record(
+                (performance.now() - start) / 1000,
+                attributes,
+              );
+            };
+            if (settled) settled.finally(finish);
+            else finish();
           },
         );
       },

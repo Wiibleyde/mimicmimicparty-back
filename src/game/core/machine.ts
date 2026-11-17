@@ -3,6 +3,7 @@ export type Phase = "lobby" | "loading" | "listening" | "imitating" | "results" 
 export type GameMode = {
   id: string;
   rounds: number;
+  uniqueSounds: boolean;
   durations: { listeningMs: number; imitatingMs: number; resultsMs: number };
 };
 
@@ -12,6 +13,7 @@ export type GameRound = {
   soundId: string | null;
   readyIds: ReadonlySet<string>;
   submittedIds: ReadonlySet<string>;
+  skippedIds: ReadonlySet<string>;
   startAt?: number;
   deadline?: number;
   scores: Readonly<Record<string, number>>;
@@ -21,11 +23,12 @@ export type GameState = {
   phase: Phase;
   mode: GameMode;
   playerIds: readonly string[];
+  soundIds: readonly string[];
   round?: GameRound;
 };
 
 export type GameEvent =
-  | { type: "start"; playerIds: string[] }
+  | { type: "start"; playerIds: string[]; soundIds: string[] }
   | { type: "ready"; playerId: string }
   | { type: "submit"; playerId: string }
   | { type: "player_left"; playerId: string }
@@ -46,7 +49,7 @@ export type TransitionContext = {
 export type Transition = { state: GameState; effects: Effect[] };
 
 export function initialState(mode: GameMode): GameState {
-  return { phase: "lobby", mode, playerIds: [] };
+  return { phase: "lobby", mode, playerIds: [], soundIds: [] };
 }
 
 function unchanged(state: GameState): Transition {
@@ -69,9 +72,10 @@ function load(state: GameState, index: number, ctx: TransitionContext): Transiti
   const round: GameRound = {
     id: ctx.newId(),
     index,
-    soundId: null,
+    soundId: state.soundIds[index] ?? null,
     readyIds: new Set(),
     submittedIds: new Set(),
+    skippedIds: new Set(),
     scores: {},
     deadline: ctx.now + ctx.loadingTimeoutMs,
   };
@@ -93,10 +97,17 @@ function timed(state: GameState, phase: Phase, round: GameRound, ctx: Transition
 const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>
   playerIds.every((id) => ids.has(id));
 
+const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
+  playerIds.every((id) => round.skippedIds.has(id) || round.submittedIds.has(id));
+
 function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
   switch (state.phase) {
-    case "loading":
-      return listen(state, round, ctx);
+    case "loading": {
+      const skippedIds = new Set(state.playerIds.filter((id) => !round.readyIds.has(id)));
+      const next = { ...round, skippedIds };
+      if (skippedIds.size === state.playerIds.length) return timed(state, "results", next, ctx);
+      return listen(state, next, ctx);
+    }
     case "listening":
       return timed(state, "imitating", round, ctx);
     case "imitating":
@@ -112,26 +123,29 @@ function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): 
 function onPlayerLeft(state: GameState, playerId: string, ctx: TransitionContext): Transition {
   const playerIds = state.playerIds.filter((id) => id !== playerId);
   const left = { ...state, playerIds };
-  const { round } = state;
-  if (!round) return unchanged(left);
+  if (!state.round) return unchanged(left);
+  const skippedIds = new Set([...state.round.skippedIds].filter((id) => id !== playerId));
+  const round = { ...state.round, skippedIds };
   if (state.phase === "loading") {
     const readyIds = new Set([...round.readyIds].filter((id) => id !== playerId));
     const next = { ...round, readyIds };
     if (allIn(readyIds, playerIds)) return listen(left, next, ctx);
     return { state: { ...left, round: next }, effects: [{ type: "ready_progress" }] };
   }
-  if (state.phase === "imitating" && allIn(round.submittedIds, playerIds)) {
+  if (state.phase === "imitating" && allSubmitted(round, playerIds)) {
     return timed(left, "results", round, ctx);
   }
-  return unchanged(left);
+  return unchanged({ ...left, round });
 }
 
 export function transition(state: GameState, event: GameEvent, ctx: TransitionContext): Transition {
   const { round } = state;
   switch (event.type) {
-    case "start":
+    case "start": {
       if (state.phase !== "lobby") return unchanged(state);
-      return load({ ...state, playerIds: event.playerIds }, 0, ctx);
+      const { playerIds, soundIds } = event;
+      return load({ ...state, playerIds, soundIds }, 0, ctx);
+    }
 
     case "ready": {
       if (state.phase !== "loading" || !round || round.readyIds.has(event.playerId)) {
@@ -143,11 +157,16 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     }
 
     case "submit": {
-      if (state.phase !== "imitating" || !round || round.submittedIds.has(event.playerId)) {
+      if (
+        state.phase !== "imitating" ||
+        !round ||
+        round.submittedIds.has(event.playerId) ||
+        round.skippedIds.has(event.playerId)
+      ) {
         return unchanged(state);
       }
       const next = { ...round, submittedIds: new Set([...round.submittedIds, event.playerId]) };
-      if (allIn(next.submittedIds, state.playerIds)) return timed(state, "results", next, ctx);
+      if (allSubmitted(next, state.playerIds)) return timed(state, "results", next, ctx);
       return unchanged({ ...state, round: next });
     }
 

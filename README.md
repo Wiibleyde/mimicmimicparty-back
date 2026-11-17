@@ -1,5 +1,9 @@
 # MimicMimicParty - Back
 
+![Quality gate](https://github.com/MimicMimicParty/mimicmimicparty-back/raw/quality-badges/quality-gate.svg)
+![Couverture](https://github.com/MimicMimicParty/mimicmimicparty-back/raw/quality-badges/coverage.svg)
+![Duplication](https://github.com/MimicMimicParty/mimicmimicparty-back/raw/quality-badges/duplication.svg)
+
 API de MimicMimicParty (Bun + TypeScript).
 
 ## Prérequis
@@ -83,25 +87,25 @@ Endpoint : `ws://localhost:3000/ws?token=<token>`, avec le token obtenu en créa
 une salle en HTTP (`POST /rooms/create`, `POST /rooms/{code}/join`, voir `docs/features/rooms.md`).
 Les messages sont des objets JSON `{ type, payload }` (voir `src/ws/protocol.ts`).
 
-| Sens             | `type`                | `payload`                                                    | Description                                                                                                                                    |
-| ---------------- | --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| serveur → client | `welcome`             | `{ clientId: string }`                                       | Envoyé à la connexion, `clientId` = `playerId`                                                                                                 |
-| serveur → client | `players_updated`     | `{ hostId, players: { id, nickname, color, lobbyReady }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée, départ ou changement de `lobbyReady`                             |
-| client → serveur | `lobby_ready`         | `{ ready: boolean }`                                         | Statut prêt en lobby, requis pour tous les joueurs sauf l'hôte avant `start_game`                                                              |
-| client → serveur | `start_game`          | aucun                                                        | Lance la partie, réservé à l'hôte, une fois les autres joueurs prêts                                                                           |
-| serveur → client | `game_started`        | aucun                                                        | Partie lancée, envoyé à tous les joueurs de la salle                                                                                           |
-| serveur → client | `phase_changed`       | `{ phase, round, deadline }`                                 | Changement de phase de la partie, voir `docs/features/game-phases.md`                                                                          |
-| client → serveur | `ready`               | `{ roundId: string }`                                        | Son du round chargé, voir `docs/features/round-loading.md`                                                                                     |
-| serveur → client | `ready_progress`      | `{ roundId, ready, total }`                                  | Progression du chargement, envoyée au lancement puis à chaque `ready` ou départ                                                                |
-| serveur → client | `round_started`       | `{ roundId, startAt }`                                       | Tous les joueurs sont prêts, ou délai de chargement dépassé. `startAt` : heure serveur de lecture du son                                       |
-| client → serveur | `playback_started`    | `{ roundId, playedAt }`                                      | Debug : heure serveur réelle du démarrage du son, voir `docs/features/playback-sync.md`                                                        |
-| serveur → client | `playback_report`     | `{ roundId, startAt, players, spreadMs }`                    | Debug : écart de chaque joueur à `startAt` et écart entre joueurs, à chaque `playback_started`                                                 |
-| client → serveur | `imitation_submitted` | `{ roundId: string }`                                        | Imitation envoyée, pendant la phase `imitating`                                                                                                |
-| client → serveur | `ping`                | `{ ts: number }`                                             | Heartbeat applicatif et synchronisation d'horloge                                                                                              |
-| serveur → client | `pong`                | `{ ts: number, serverTs: number }`                           | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md`                                        |
-| client → serveur | `echo`                | `{ text: string }`                                           | Message de test                                                                                                                                |
-| serveur → client | `echo`                | `{ text: string }`                                           | Renvoie le texte reçu                                                                                                                          |
-| serveur → client | `error`               | `{ code, message }`                                          | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `PLAYERS_NOT_READY`, `ROUND_NOT_FOUND`, `INVALID_PHASE`) |
+| Sens             | `type`                | `payload`                                                    | Description                                                                                                                                                                                                          |
+| ---------------- | --------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| serveur → client | `welcome`             | `{ clientId: string }`                                       | Envoyé à la connexion, `clientId` = `playerId`                                                                                                                                                                       |
+| serveur → client | `players_updated`     | `{ hostId, players: { id, nickname, color, lobbyReady }[] }` | Liste des joueurs de la salle, envoyée après `welcome` puis à chaque arrivée, départ ou changement de `lobbyReady`                                                                                                   |
+| client → serveur | `lobby_ready`         | `{ ready: boolean }`                                         | Statut prêt en lobby, requis pour tous les joueurs sauf l'hôte avant `start_game`                                                                                                                                    |
+| client → serveur | `start_game`          | aucun                                                        | Lance la partie, réservé à l'hôte, une fois les autres joueurs prêts                                                                                                                                                 |
+| serveur → client | `game_started`        | aucun                                                        | Partie lancée, envoyé à tous les joueurs de la salle                                                                                                                                                                 |
+| serveur → client | `phase_changed`       | `{ phase, round, deadline }`                                 | Changement de phase de la partie, `round.soundUrl` : son du round à charger, `round.skippedIds` : joueurs exclus du round, voir `docs/features/game-phases.md`                                                       |
+| client → serveur | `ready`               | `{ roundId: string }`                                        | Son du round chargé, voir `docs/features/round-loading.md`                                                                                                                                                           |
+| serveur → client | `ready_progress`      | `{ roundId, ready, total }`                                  | Progression du chargement, envoyée au lancement puis à chaque `ready` ou départ                                                                                                                                      |
+| serveur → client | `round_started`       | `{ roundId, startAt }`                                       | Tous les joueurs sont prêts, ou délai de chargement dépassé. `startAt` : heure serveur de lecture du son                                                                                                             |
+| client → serveur | `playback_started`    | `{ roundId, playedAt }`                                      | Debug : heure serveur réelle du démarrage du son, voir `docs/features/playback-sync.md`                                                                                                                              |
+| serveur → client | `playback_report`     | `{ roundId, startAt, players, spreadMs }`                    | Debug : écart de chaque joueur à `startAt` et écart entre joueurs, à chaque `playback_started`                                                                                                                       |
+| client → serveur | `imitation_submitted` | `{ roundId: string }`                                        | Imitation envoyée, pendant la phase `imitating`                                                                                                                                                                      |
+| client → serveur | `ping`                | `{ ts: number }`                                             | Heartbeat applicatif et synchronisation d'horloge                                                                                                                                                                    |
+| serveur → client | `pong`                | `{ ts: number, serverTs: number }`                           | Réponse au `ping` (même `ts`), `serverTs` = `Date.now()` du serveur, voir `docs/features/clock-sync.md`                                                                                                              |
+| client → serveur | `echo`                | `{ text: string }`                                           | Message de test                                                                                                                                                                                                      |
+| serveur → client | `echo`                | `{ text: string }`                                           | Renvoie le texte reçu                                                                                                                                                                                                |
+| serveur → client | `error`               | `{ code, message }`                                          | Message invalide (`INVALID_JSON`, ...) ou refusé (`NOT_HOST`, `GAME_ALREADY_STARTED`, `PLAYERS_NOT_READY`, `NOT_ENOUGH_SOUNDS`, `ROUND_NOT_FOUND`, `INVALID_PHASE`, `PLAYER_SKIPPED`) ou en échec (`INTERNAL_ERROR`) |
 
 En plus du heartbeat applicatif, le serveur envoie des pings WebSocket natifs et ferme les
 connexions inactives depuis plus de 60 s. Un message de plus de 16 Kio coupe la connexion, et au-delà
@@ -123,23 +127,25 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 
 ## Scripts
 
-| Commande                          | Description                                    |
-| --------------------------------- | ---------------------------------------------- |
-| `bun dev`                         | Lance le serveur avec rechargement à chaud     |
-| `bun start`                       | Lance le serveur                               |
-| `bun test`                        | Lance les tests                                |
-| `bun run test:s3`                 | Lance les tests, y compris l'intégration S3    |
-| `bun run typecheck`               | Vérification des types (`tsc --noEmit`)        |
-| `bun run lint`                    | Lint avec Biome                                |
-| `bun run format`                  | Formate le code avec Biome                     |
-| `bun run check`                   | Lint + format + tri des imports (sans écrire)  |
-| `bun run check:fix`               | Idem, en appliquant les corrections            |
-| `bun run db:migrate`              | Crée et applique les migrations (dev)          |
-| `bun run db:deploy`               | Applique les migrations existantes             |
-| `bun run db:check`                | Détecte un changement de schéma sans migration |
-| `bun run db:generate`             | Régénère le client Prisma                      |
-| `bun run db:studio`               | Ouvre Prisma Studio pour consulter la base     |
-| `bun run sounds:import <dossier>` | Ajoute au catalogue les sons d'un dossier      |
+| Commande                          | Description                                          |
+| --------------------------------- | ---------------------------------------------------- |
+| `bun dev`                         | Lance le serveur avec rechargement à chaud           |
+| `bun start`                       | Lance le serveur                                     |
+| `bun test`                        | Lance les tests                                      |
+| `bun run test:s3`                 | Lance les tests, y compris l'intégration S3          |
+| `bun run quality`                 | Analyses de qualité et quality gate (Docker requis)  |
+| `bun run typecheck`               | Vérification des types (`tsc --noEmit`)              |
+| `bun run lint`                    | Lint avec Biome                                      |
+| `bun run format`                  | Formate le code avec Biome                           |
+| `bun run check`                   | Lint + format + tri des imports (sans écrire)        |
+| `bun run check:fix`               | Idem, en appliquant les corrections                  |
+| `bun run db:migrate`              | Crée et applique les migrations (dev)                |
+| `bun run db:deploy`               | Applique les migrations existantes                   |
+| `bun run db:check`                | Détecte un changement de schéma sans migration       |
+| `bun run db:generate`             | Régénère le client Prisma                            |
+| `bun run db:studio`               | Ouvre Prisma Studio pour consulter la base           |
+| `bun run sounds:import <dossier>` | Ajoute au catalogue les sons d'un dossier            |
+| `bun run sounds:seed`             | Ajoute au catalogue les sons de dev de `seed/sounds` |
 
 ## Lint & format
 
@@ -153,7 +159,11 @@ git rm -r -q --cached . && git reset -q --hard
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `develop`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy` et `image` (build et scan). Une version se publie avec le workflow manuel `Release`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
+GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `develop`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy`, `quality`, `quality-badges` et `image` (build et scan). Une version se publie avec le workflow manuel `Release`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
+
+## Qualité du code
+
+Couverture, duplication, code mort et failles (Semgrep) sont analysés sur chaque PR, avec un quality gate et un commentaire récapitulatif. Détails et seuils : [`docs/features/qualite.md`](docs/features/qualite.md).
 
 ## Logs
 

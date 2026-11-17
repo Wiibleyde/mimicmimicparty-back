@@ -16,29 +16,30 @@ lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
                                                      \-> finished (dernier round)
 ```
 
-| Phase       | Entrée                                          | Sortie                                                |
-| ----------- | ----------------------------------------------- | ----------------------------------------------------- |
-| `lobby`     | Création de la salle                            | `start_game` de l'hôte (voir [rooms.md](rooms.md))    |
-| `loading`   | Lancement de la partie, ou fin des résultats    | Tous les joueurs prêts, ou délai de chargement (15 s) |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + durée d'écoute               |
-| `imitating` | Fin de l'écoute                                 | `deadline`, ou dès que tous les joueurs ont soumis    |
-| `results`   | Fin de l'imitation                              | `deadline`                                            |
-| `finished`  | Fin des résultats du dernier round              | Aucune                                                |
+| Phase       | Entrée                                                            | Sortie                                                        |
+| ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `lobby`     | Création de la salle                                              | `start_game` de l'hôte (voir [rooms.md](rooms.md))            |
+| `loading`   | Lancement de la partie, ou fin des résultats                      | Tous les joueurs prêts, ou délai de chargement (15 s)         |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                   | `deadline` = `startAt` + durée d'écoute                       |
+| `imitating` | Fin de l'écoute                                                   | `deadline`, ou dès que tous les joueurs non exclus ont soumis |
+| `results`   | Fin de l'imitation, ou délai de chargement sans aucun joueur prêt | `deadline`                                                    |
+| `finished`  | Fin des résultats du dernier round                                | Aucune                                                        |
 
 `loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds et la durée de chaque phase. Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le tirage des sons. Mode classique :
 
-| Paramètre     | Valeur |
-| ------------- | ------ |
-| `rounds`      | 3      |
-| `listeningMs` | 10 s   |
-| `imitatingMs` | 15 s   |
-| `resultsMs`   | 8 s    |
+| Paramètre      | Valeur |
+| -------------- | ------ |
+| `rounds`       | 3      |
+| `uniqueSounds` | oui    |
+| `listeningMs`  | 10 s   |
+| `imitatingMs`  | 15 s   |
+| `resultsMs`    | 8 s    |
 
-Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [round-loading.md](round-loading.md). Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
 
 ## Messages
 
@@ -53,8 +54,10 @@ Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le sco
       "id": "...",
       "index": 0,
       "total": 3,
-      "soundId": null,
+      "soundId": "0b7e2429-9b5b-4844-83a1-ec353260dce0",
+      "soundUrl": "/sounds/0b7e2429-9b5b-4844-83a1-ec353260dce0/playback.mp3",
       "startAt": 1761728400000,
+      "skippedIds": [],
       "scores": {}
     },
     "deadline": 1761728410000
@@ -65,7 +68,9 @@ Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le sco
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
-- `soundId` et `scores` restent vides tant que les sons du round et le scoring n'existent pas.
+- `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
+- `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
+- `scores` reste vide tant que le scoring n'est pas branché dans la partie.
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
@@ -74,7 +79,7 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`.
 
-Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs ont soumis.
+Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
 
 | `error.code`      | Cas                                                     |
 | ----------------- | ------------------------------------------------------- |

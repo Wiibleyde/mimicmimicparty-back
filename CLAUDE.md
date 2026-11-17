@@ -14,7 +14,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 - `src/ws/handler.ts` : gestion des connexions WebSocket (taille max et quota de messages par client).
 - `src/http/middlewares/rate-limit.ts` : limite de débit par IP. Tous les seuils (débit, tailles) sont dans `src/lib/limits.ts`, voir `docs/features/securite.md`.
 - `src/game/runtime/room-manager.ts` : salles en mémoire (code -> joueurs) et tokens de connexion WebSocket, voir `docs/features/rooms.md`.
-- `src/game/core/machine.ts` : machine à états de la partie (fonction pure `transition`), exécutée par `room-manager`. Modes dans `src/game/modes/`, voir `docs/features/game-phases.md`.
+- `src/game/core/machine.ts` : machine à états de la partie (fonction pure `transition`), exécutée par `room-manager`. Tirage des sons de la partie dans `src/game/core/sounds.ts`. Modes dans `src/game/modes/`, voir `docs/features/game-phases.md`.
 - `src/game/scoring/` : extraction des features d'un son et scores de pitch et de rythme, purs. `features.ts` est recopié dans le front (SCRUM-46) : même règle de synchronisation que `protocol.ts`. Voir `docs/features/scoring.md`.
 - `src/modules/sounds/` : catalogue de sons (repository Prisma, service d'ajout, routes `/admin/sounds` protégées par `ADMIN_API_KEY`, `/sounds/{id}/playback.mp3` publique qui sert le MP3 depuis Garage). `src/infra/audio.ts` : ffmpeg/ffprobe, seul endroit qui lance ffmpeg. Import en lot : `scripts/sounds-import.ts`. Voir `docs/features/sounds.md`.
 - `src/modules/rooms/routes.ts` : créer et rejoindre une salle en HTTP. Le WebSocket ne sert qu'au temps réel (ADR 0006).
@@ -58,6 +58,7 @@ Crée le dossier s'il n'existe pas. Mets à jour la doc concernée dans la même
 
 - Branches : `feature/SCRUM-XX-description-courte`, créées depuis `develop`.
 - Les PR ciblent `develop` (branche par défaut). Ne jamais merger ni pousser sur `main` : seul le workflow `Release` le fait (voir `docs/features/ci.md`).
+- Ne jamais merger une PR dont le job `quality` échoue : le blocage est une convention, GitHub ne l'impose pas (voir `docs/features/qualite.md`).
 - Commits au format Conventional Commits avec le ticket Jira : `feat: add X (SCRUM-XX)`.
 - Titre de PR : `[SCRUM-XX] Description`.
 - Pas de ligne `Co-Authored-By` ni de mention "Generated with" dans les commits et PR.

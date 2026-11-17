@@ -6,7 +6,9 @@ export type PhaseRound = {
   index: number;
   total: number;
   soundId: string | null;
+  soundUrl: string | null;
   startAt: number | null;
+  skippedIds: string[];
   scores: Record<string, number>;
 };
 
@@ -43,8 +45,11 @@ export type ErrorCode =
   | "NOT_HOST"
   | "GAME_ALREADY_STARTED"
   | "PLAYERS_NOT_READY"
+  | "NOT_ENOUGH_SOUNDS"
   | "ROUND_NOT_FOUND"
-  | "INVALID_PHASE";
+  | "INVALID_PHASE"
+  | "PLAYER_SKIPPED"
+  | "INTERNAL_ERROR";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }
