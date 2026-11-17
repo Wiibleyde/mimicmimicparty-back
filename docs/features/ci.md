@@ -4,20 +4,22 @@ Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request et su
 
 ## Jobs
 
-| Job           | Vérifie                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------ |
-| `bun-version` | `Dockerfile` et `Dockerfile.dev` utilisent la même version de Bun que `.bun-version`             |
-| `lint`        | `biome ci`                                                                                       |
-| `typecheck`   | `tsc --noEmit`                                                                                   |
-| `test`        | `bun test`                                                                                       |
-| `openapi`     | Génération et publication de `openapi.json` en artefact                                          |
-| `migrations`  | Les migrations s'appliquent sur une base vide et le schéma Prisma n'a pas de migration manquante |
-| `s3`          | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                        |
-| `docker`      | La stack `docker compose` démarre et `/health` répond                                            |
-| `trivy`       | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations              |
-| `image`       | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement)       |
+| Job              | Vérifie                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `bun-version`    | `Dockerfile` et `Dockerfile.dev` utilisent la même version de Bun que `.bun-version`                        |
+| `lint`           | `biome ci`                                                                                                  |
+| `typecheck`      | `tsc --noEmit`                                                                                              |
+| `test`           | `bun test`                                                                                                  |
+| `openapi`        | Génération et publication de `openapi.json` en artefact                                                     |
+| `migrations`     | Les migrations s'appliquent sur une base vide et le schéma Prisma n'a pas de migration manquante            |
+| `s3`             | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                                   |
+| `docker`         | La stack `docker compose` démarre et `/health` répond                                                       |
+| `trivy`          | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations                         |
+| `quality`        | Couverture, duplication, code mort et Semgrep, quality gate et commentaire de PR ([qualite.md](qualite.md)) |
+| `quality-badges` | Sur `develop` : publie badges et métriques sur la branche `quality-badges`                                  |
+| `image`          | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement)                  |
 
-Les jobs `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy` et `docker` tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue.
+Les jobs `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy`, `docker` et `quality` tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue.
 
 ## Version de Bun
 
@@ -90,4 +92,4 @@ Pour publier une version : onglet Actions, workflow `Release`, `Run workflow` su
 3. pousse `develop`, `main` et le tag (push atomique : tout ou rien) ;
 4. relance la CI complète sur le tag, puis publie l'image.
 
-La CI est appelée par le workflow (`workflow_call`) parce qu'un push fait avec le `GITHUB_TOKEN` ne déclenche pas d'autre workflow. Si elle échoue, le tag existe sans image : corriger sur `develop` et publier une nouvelle version.
+La CI est appelée par le workflow (`workflow_call`) parce qu'un push fait avec le `GITHUB_TOKEN` ne déclenche pas d'autre workflow. Un workflow appelé ne peut pas demander plus de permissions que l'appelant ne lui en donne, même pour un job ignoré : `publish` accorde donc `contents: write` et `pull-requests: write` (jobs `quality-badges` et `quality`) en plus de `packages: write`. Si elle échoue, le tag existe sans image : corriger sur `develop` et publier une nouvelle version.

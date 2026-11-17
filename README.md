@@ -1,5 +1,9 @@
 # MimicMimicParty - Back
 
+![Quality gate](https://github.com/MimicMimicParty/mimicmimicparty-back/raw/quality-badges/quality-gate.svg)
+![Couverture](https://github.com/MimicMimicParty/mimicmimicparty-back/raw/quality-badges/coverage.svg)
+![Duplication](https://github.com/MimicMimicParty/mimicmimicparty-back/raw/quality-badges/duplication.svg)
+
 API de MimicMimicParty (Bun + TypeScript).
 
 ## Prérequis
@@ -129,6 +133,7 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 | `bun start`                       | Lance le serveur                                     |
 | `bun test`                        | Lance les tests                                      |
 | `bun run test:s3`                 | Lance les tests, y compris l'intégration S3          |
+| `bun run quality`                 | Analyses de qualité et quality gate (Docker requis)  |
 | `bun run typecheck`               | Vérification des types (`tsc --noEmit`)              |
 | `bun run lint`                    | Lint avec Biome                                      |
 | `bun run format`                  | Formate le code avec Biome                           |
@@ -154,7 +159,11 @@ git rm -r -q --cached . && git reset -q --hard
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `develop`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy` et `image` (build et scan). Une version se publie avec le workflow manuel `Release`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
+GitHub Actions (`.github/workflows/ci.yml`) tourne sur chaque pull request et sur `develop`. Jobs : `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `docker`, `trivy`, `quality`, `quality-badges` et `image` (build et scan). Une version se publie avec le workflow manuel `Release`. Détails : [`docs/features/ci.md`](docs/features/ci.md).
+
+## Qualité du code
+
+Couverture, duplication, code mort et failles (Semgrep) sont analysés sur chaque PR, avec un quality gate et un commentaire récapitulatif. Détails et seuils : [`docs/features/qualite.md`](docs/features/qualite.md).
 
 ## Logs
 
