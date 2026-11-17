@@ -569,4 +569,15 @@ describe("reconnexion (SCRUM-88, SCRUM-89)", () => {
     rooms.leave(host.room.code, guest.playerId);
     expect(rooms.rejoin(host.room.code, guest.sessionToken)).toBeUndefined();
   });
+
+  test("rejoin avant la première connexion annule l'expulsion au timeout de connexion", async () => {
+    const { rooms, host, guest } = twoPlayers({ connectTimeoutMs: 20, reconnectGraceMs: 1000 });
+    rooms.connect(host.token);
+    expect(rooms.rejoin(host.room.code, guest.sessionToken)).toBeDefined();
+    expect(rooms.connect(guest.token)).toBeUndefined();
+    await Bun.sleep(50);
+    expect(host.room.players.map((p) => p.nickname)).toEqual(["Alice", "Bob"]);
+    rooms.leave(host.room.code, guest.playerId);
+    rooms.leave(host.room.code, host.playerId);
+  });
 });

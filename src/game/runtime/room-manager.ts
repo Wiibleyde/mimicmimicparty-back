@@ -247,6 +247,9 @@ export function createRoomManager(
       const player = room?.players.find((p) => p.id === session.playerId);
       if (!room || !player) return undefined;
       clearGrace(player.id);
+      for (const [token, pending] of pendingSessions) {
+        if (pending.playerId === player.id) pendingSessions.delete(token);
+      }
       if (!player.connected) {
         player.connected = true;
         notify(room);
