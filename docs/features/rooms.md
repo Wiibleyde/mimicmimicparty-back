@@ -35,7 +35,9 @@ Les deux routes répondent `201` avec :
   "code": "12345",
   "playerId": "...",
   "hostId": "...",
-  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }],
+  "players": [
+    { "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false, "connected": true }
+  ],
   "token": "..."
 }
 ```
@@ -65,7 +67,15 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
   "type": "players_updated",
   "payload": {
     "hostId": "...",
-    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }]
+    "players": [
+      {
+        "id": "...",
+        "nickname": "Alice",
+        "color": "chart-2",
+        "lobbyReady": false,
+        "connected": true
+      }
+    ]
   }
 }
 ```
@@ -105,16 +115,34 @@ L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur fait pass
 
 Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
-## Départ
+## Départ et reconnexion (SCRUM-88)
 
-Le joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
+Un joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
 
-- à la fermeture de sa connexion WebSocket, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s (connexion perdue sans fermeture propre) ;
+- `RECONNECT_GRACE_MS` (30 s) après la fermeture de sa connexion WebSocket sans qu'il se soit reconnecté, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s ;
 - s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP.
 
-Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitte une salle non vide, `hostId` passe au plus ancien joueur restant.
+Pendant le délai de grâce, le joueur reste dans `room.players` avec `connected: false` : son état de salle et de round est conservé. Le serveur diffuse alors `players_updated` aux autres joueurs.
+
+### Token de session
+
+Les réponses HTTP de création et de jonction contiennent aussi un `sessionToken` aléatoire, réutilisable, que le client garde en `sessionStorage`. Il expire quand le joueur est retiré ou que la salle est fermée.
+
+### Rejoin
+
+Le client ouvre `/ws?rejoin` (sans `token`) et envoie dans les 10 s :
+
+```json
+{ "type": "rejoin", "payload": { "code": "12345", "sessionToken": "..." } }
+```
+
+Le serveur répond comme à une première connexion : `welcome` avec le `clientId` d'origine, `players_updated`, et hors lobby l'état de la phase (`phase_changed`, `ready_progress`, `round_started`). Les autres joueurs reçoivent `players_updated`. Si le joueur avait encore une connexion ouverte, elle est fermée au profit de la nouvelle.
+
+Session absente, invalide ou expirée, ou autre message avant `rejoin` : erreur `INVALID_SESSION` puis fermeture avec le code 1008. Sans `rejoin` après 10 s, la connexion est aussi fermée.
+
+Une salle vide est supprimée et son code redevient disponible. Si l'hôte est retiré d'une salle non vide, `hostId` passe au plus ancien joueur restant.
 
 ## Limites
 
-- Pas de reconnexion : le token est consommé à la première connexion.
+- Les sessions vivent en mémoire : un redémarrage du serveur les perd.
 - Pas de nombre minimum de joueurs pour lancer la partie.

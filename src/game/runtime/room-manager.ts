@@ -15,12 +15,19 @@ import { classicMode } from "../modes/classic";
 export const MAX_PLAYERS = 8;
 export const CONNECT_TIMEOUT_MS = 30_000;
 export const LOADING_TIMEOUT_MS = 15_000;
+export const RECONNECT_GRACE_MS = 30_000;
 
 export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"] as const;
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
 
-export type Player = { id: string; nickname: string; color: PlayerColor; lobbyReady: boolean };
+export type Player = {
+  id: string;
+  nickname: string;
+  color: PlayerColor;
+  lobbyReady: boolean;
+  connected: boolean;
+};
 
 export type Room = {
   code: string;
@@ -34,7 +41,7 @@ export type Room = {
 
 export type Session = { code: string; playerId: string };
 
-export type Admission = { room: Room; playerId: string; token: string };
+export type Admission = { room: Room; playerId: string; token: string; sessionToken: string };
 
 export type JoinResult =
   | ({ ok: true } & Admission)
@@ -77,6 +84,7 @@ export function createRoomManager(
     generateCode = generateRoomCode,
     connectTimeoutMs = CONNECT_TIMEOUT_MS,
     loadingTimeoutMs = LOADING_TIMEOUT_MS,
+    reconnectGraceMs = RECONNECT_GRACE_MS,
     startDelayMs = env.roundStartDelayMs,
     mode = classicMode as GameMode,
     newId = () => crypto.randomUUID(),
@@ -85,6 +93,8 @@ export function createRoomManager(
 ) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
+  const sessionTokens = new Map<string, Session>();
+  const graceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Set<(room: Room) => void>();
   const phaseListeners = new Set<(room: Room) => void>();
   const progressListeners = new Set<(room: Room) => void>();
@@ -121,14 +131,30 @@ export function createRoomManager(
     }
   }
 
+  function forgetSession(code: string, playerId?: string) {
+    for (const [sessionToken, session] of sessionTokens) {
+      if (session.code === code && (playerId === undefined || session.playerId === playerId)) {
+        sessionTokens.delete(sessionToken);
+      }
+    }
+  }
+
+  function clearGrace(playerId: string) {
+    clearTimeout(graceTimers.get(playerId));
+    graceTimers.delete(playerId);
+  }
+
   function leave(code: string, playerId: string) {
     const room = rooms.get(code);
     if (!room) return;
+    clearGrace(playerId);
+    forgetSession(code, playerId);
     room.players = room.players.filter((p) => p.id !== playerId);
     const [oldestPlayer] = room.players;
     if (!oldestPlayer) {
       clearTimeout(room.phaseTimer);
       rooms.delete(code);
+      forgetSession(code);
       return;
     }
     if (room.hostId === playerId) room.hostId = oldestPlayer.id;
@@ -151,17 +177,19 @@ export function createRoomManager(
     notify(room);
     const token = crypto.randomUUID();
     pendingSessions.set(token, { code: room.code, playerId: player.id });
+    const sessionToken = crypto.randomUUID();
+    sessionTokens.set(sessionToken, { code: room.code, playerId: player.id });
     setTimeout(() => {
       if (pendingSessions.delete(token)) leave(room.code, player.id);
     }, connectTimeoutMs).unref();
-    return { room, playerId: player.id, token };
+    return { room, playerId: player.id, token, sessionToken };
   }
 
   return {
     create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = { id: crypto.randomUUID(), nickname, color, lobbyReady: false };
+      const host = { id: crypto.randomUUID(), nickname, color, lobbyReady: false, connected: true };
       const room: Room = {
         code,
         hostId: host.id,
@@ -184,13 +212,45 @@ export function createRoomManager(
       }
       return {
         ok: true,
-        ...admit(room, { id: crypto.randomUUID(), nickname, color, lobbyReady: false }),
+        ...admit(room, {
+          id: crypto.randomUUID(),
+          nickname,
+          color,
+          lobbyReady: false,
+          connected: true,
+        }),
       };
     },
 
     connect(token: string): Session | undefined {
       const session = pendingSessions.get(token);
       pendingSessions.delete(token);
+      return session;
+    },
+
+    disconnect(code: string, playerId: string) {
+      const room = rooms.get(code);
+      const player = room?.players.find((p) => p.id === playerId);
+      if (!room || !player?.connected) return;
+      player.connected = false;
+      clearGrace(playerId);
+      const timer = setTimeout(() => leave(code, playerId), reconnectGraceMs);
+      timer.unref();
+      graceTimers.set(playerId, timer);
+      notify(room);
+    },
+
+    rejoin(code: string, sessionToken: string): Session | undefined {
+      const session = sessionTokens.get(sessionToken);
+      if (session?.code !== code) return undefined;
+      const room = rooms.get(code);
+      const player = room?.players.find((p) => p.id === session.playerId);
+      if (!room || !player) return undefined;
+      clearGrace(player.id);
+      if (!player.connected) {
+        player.connected = true;
+        notify(room);
+      }
       return session;
     },
 

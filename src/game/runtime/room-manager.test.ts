@@ -515,3 +515,58 @@ describe("roomManager.onPlayersChange", () => {
     expect(updates).toEqual([["Alice"], ["Alice", "Bob"], ["Bob"]]);
   });
 });
+
+describe("reconnexion (SCRUM-88, SCRUM-89)", () => {
+  function twoPlayers(options: TestOptions = {}) {
+    const rooms = testRoomManager(options);
+    const host = rooms.create("Alice");
+    const guest = rooms.join(host.room.code, "Bob");
+    if (!guest.ok) throw new Error(guest.code);
+    return { rooms, host, guest };
+  }
+
+  test("disconnect marque le joueur déconnecté sans le retirer", () => {
+    const { rooms, host, guest } = twoPlayers();
+    rooms.disconnect(host.room.code, guest.playerId);
+    expect(host.room.players.map((p) => p.connected)).toEqual([true, false]);
+    rooms.leave(host.room.code, guest.playerId);
+    rooms.leave(host.room.code, host.playerId);
+  });
+
+  test("le joueur est retiré à l'expiration du délai de grâce", async () => {
+    const { rooms, host, guest } = twoPlayers({ reconnectGraceMs: 10 });
+    rooms.disconnect(host.room.code, guest.playerId);
+    await Bun.sleep(30);
+    expect(host.room.players.map((p) => p.id)).toEqual([host.playerId]);
+    expect(rooms.rejoin(host.room.code, guest.sessionToken)).toBeUndefined();
+    rooms.leave(host.room.code, host.playerId);
+  });
+
+  test("rejoin rend la session et annule le retrait", async () => {
+    const { rooms, host, guest } = twoPlayers({ reconnectGraceMs: 10 });
+    rooms.disconnect(host.room.code, guest.playerId);
+    expect(rooms.rejoin(host.room.code, guest.sessionToken)).toEqual({
+      code: host.room.code,
+      playerId: guest.playerId,
+    });
+    await Bun.sleep(30);
+    expect(host.room.players.map((p) => p.connected)).toEqual([true, true]);
+    rooms.leave(host.room.code, guest.playerId);
+    rooms.leave(host.room.code, host.playerId);
+  });
+
+  test("rejoin refuse un token inconnu ou un autre code de salle", () => {
+    const { rooms, host, guest } = twoPlayers();
+    expect(rooms.rejoin(host.room.code, "nope")).toBeUndefined();
+    expect(rooms.rejoin("00000", guest.sessionToken)).toBeUndefined();
+    rooms.leave(host.room.code, guest.playerId);
+    rooms.leave(host.room.code, host.playerId);
+  });
+
+  test("le token de session expire à la fermeture de la salle", () => {
+    const { rooms, host, guest } = twoPlayers();
+    rooms.leave(host.room.code, host.playerId);
+    rooms.leave(host.room.code, guest.playerId);
+    expect(rooms.rejoin(host.room.code, guest.sessionToken)).toBeUndefined();
+  });
+});

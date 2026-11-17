@@ -128,6 +128,7 @@ const playbackErrors = {
 } as const;
 
 export const POLICY_VIOLATION = 1008;
+const REJOIN_TIMEOUT_MS = 10_000;
 
 export const websocketHandler = {
   ...websocket,
@@ -152,23 +153,54 @@ function messageQuota({ max, windowMs }: RateWindow) {
 export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
   async (c, next) => {
-    const session = roomManager.connect(c.req.query("token") ?? "");
-    if (!session) {
-      return c.json(errorBody("INVALID_TOKEN", "Token absent, invalide ou expiré"), 401);
+    if (c.req.query("rejoin") === undefined) {
+      const session = roomManager.connect(c.req.query("token") ?? "");
+      if (!session) {
+        return c.json(errorBody("INVALID_TOKEN", "Token absent, invalide ou expiré"), 401);
+      }
+      c.set("session", session);
     }
-    c.set("session", session);
     await next();
   },
   upgradeWebSocket((c) => {
-    const { code, playerId } = c.get("session");
-    const log = logger.child({ clientId: playerId, roomCode: code });
+    let session: Session | undefined = c.get("session");
+    let log = logger.child({});
+    let spanAttributes: Record<string, string> = {};
+    let rejoinTimer: ReturnType<typeof setTimeout> | undefined;
     const withinQuota = messageQuota(limits.wsMessages);
-    const spanAttributes = {
-      [telemetryAttributes.roomCode]: code,
-      [telemetryAttributes.playerId]: playerId,
-    };
 
-    function startGame(ws: WSContext): Promise<void> {
+    function bind(next: Session, ws: WSContext) {
+      clearTimeout(rejoinTimer);
+      session = next;
+      const { code, playerId } = next;
+      log = logger.child({ clientId: playerId, roomCode: code });
+      spanAttributes = {
+        [telemetryAttributes.roomCode]: code,
+        [telemetryAttributes.playerId]: playerId,
+      };
+      const previous = socketsByPlayer.get(playerId);
+      socketsByPlayer.set(playerId, ws);
+      if (previous && previous.raw !== ws.raw) previous.close(1000, "Replaced by a new connection");
+      instruments().connectedPlayers.add(1);
+      log.info("WebSocket connected");
+      send(ws, { type: "welcome", payload: { clientId: playerId } });
+      const room = roomManager.get(code);
+      if (!room) return;
+      send(ws, playersUpdated(room));
+      if (room.game.phase !== "lobby") for (const message of phaseMessages(room)) send(ws, message);
+    }
+
+    function rejoin(ws: WSContext, code: string, sessionToken: string) {
+      const rejoined = roomManager.rejoin(code, sessionToken);
+      if (!rejoined) {
+        sendError(ws, "INVALID_SESSION", "Session absente, invalide ou expirée");
+        ws.close(POLICY_VIOLATION, "Invalid session");
+        return;
+      }
+      bind(rejoined, ws);
+    }
+
+    function startGame(ws: WSContext, { code, playerId }: Session): Promise<void> {
       return roomManager.start(code, playerId).then((started) => {
         if (!started.ok) {
           log.warn({ errorCode: started.code }, "Game start refused");
@@ -179,7 +211,11 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       });
     }
 
-    function dispatch(message: ClientMessage, ws: WSContext): Promise<void> | undefined {
+    function dispatch(
+      message: ClientMessage,
+      ws: WSContext,
+      { code, playerId }: Session,
+    ): Promise<void> | undefined {
       log.debug({ type: message.type }, "WebSocket message");
       switch (message.type) {
         case "ping":
@@ -189,7 +225,10 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           send(ws, { type: "echo", payload: { text: message.payload.text } });
           break;
         case "start_game":
-          return startGame(ws);
+          return startGame(ws, { code, playerId });
+        case "rejoin":
+          sendError(ws, "INVALID_MESSAGE", "Session déjà ouverte");
+          break;
         case "lobby_ready": {
           const lobbyReady = roomManager.setLobbyReady(code, playerId, message.payload.ready);
           if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
@@ -224,6 +263,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       ws: WSContext,
       span: Span,
     ): { type: string; settled?: Promise<void> } {
+      const { code, playerId } = session ?? { code: "", playerId: "" };
       const raw = typeof data === "string" ? data : Buffer.from(data as ArrayBuffer);
       const result = parseClientMessage(raw);
       if (!result.ok) {
@@ -233,6 +273,16 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       }
 
       const { type } = result.message;
+      if (!session) {
+        if (result.message.type === "rejoin") {
+          rejoin(ws, result.message.payload.code, result.message.payload.sessionToken);
+        } else {
+          sendError(ws, "INVALID_SESSION", "Envoie `rejoin` avant tout autre message");
+          ws.close(POLICY_VIOLATION, "Rejoin required");
+        }
+        return { type };
+      }
+      const current = session;
       const fail = (err: unknown) => {
         log.error({ err, type }, "WebSocket message failed");
         errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
@@ -241,7 +291,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         sendError(ws, "INTERNAL_ERROR", "Erreur interne");
       };
       try {
-        return { type, settled: dispatch(result.message, ws)?.catch(fail) };
+        return { type, settled: dispatch(result.message, ws, current)?.catch(fail) };
       } catch (err) {
         fail(err);
         return { type };
@@ -250,14 +300,15 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
 
     return {
       onOpen(_event, ws) {
-        socketsByPlayer.set(playerId, ws);
-        instruments().connectedPlayers.add(1);
-        log.info("WebSocket connected");
-        send(ws, { type: "welcome", payload: { clientId: playerId } });
-        const room = roomManager.get(code);
-        if (!room) return;
-        send(ws, playersUpdated(room));
-        if (room.game.phase !== "lobby") send(ws, phaseChanged(room));
+        if (session) {
+          bind(session, ws);
+          return;
+        }
+        rejoinTimer = setTimeout(
+          () => ws.close(POLICY_VIOLATION, "Rejoin timeout"),
+          REJOIN_TIMEOUT_MS,
+        );
+        rejoinTimer.unref();
       },
 
       onMessage(event, ws) {
@@ -289,17 +340,21 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         );
       },
 
-      onClose(event) {
+      onClose(event, ws) {
+        clearTimeout(rejoinTimer);
+        if (!session) return;
+        const { code, playerId } = session;
         log.info({ closeCode: event.code }, "WebSocket disconnected");
         instruments().connectedPlayers.add(-1);
+        if (socketsByPlayer.get(playerId)?.raw !== ws.raw) return;
         socketsByPlayer.delete(playerId);
-        roomManager.leave(code, playerId);
+        roomManager.disconnect(code, playerId);
       },
     };
   }),
   (c) => {
-    const { code, playerId } = c.get("session");
-    roomManager.leave(code, playerId);
+    const session = c.get("session");
+    if (session) roomManager.leave(session.code, session.playerId);
     return c.json(errorBody("UPGRADE_REQUIRED", "Expected a WebSocket upgrade"), 426);
   },
 );
