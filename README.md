@@ -123,23 +123,24 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 
 ## Scripts
 
-| Commande                          | Description                                    |
-| --------------------------------- | ---------------------------------------------- |
-| `bun dev`                         | Lance le serveur avec rechargement à chaud     |
-| `bun start`                       | Lance le serveur                               |
-| `bun test`                        | Lance les tests                                |
-| `bun run test:s3`                 | Lance les tests, y compris l'intégration S3    |
-| `bun run typecheck`               | Vérification des types (`tsc --noEmit`)        |
-| `bun run lint`                    | Lint avec Biome                                |
-| `bun run format`                  | Formate le code avec Biome                     |
-| `bun run check`                   | Lint + format + tri des imports (sans écrire)  |
-| `bun run check:fix`               | Idem, en appliquant les corrections            |
-| `bun run db:migrate`              | Crée et applique les migrations (dev)          |
-| `bun run db:deploy`               | Applique les migrations existantes             |
-| `bun run db:check`                | Détecte un changement de schéma sans migration |
-| `bun run db:generate`             | Régénère le client Prisma                      |
-| `bun run db:studio`               | Ouvre Prisma Studio pour consulter la base     |
-| `bun run sounds:import <dossier>` | Ajoute au catalogue les sons d'un dossier      |
+| Commande                          | Description                                          |
+| --------------------------------- | ---------------------------------------------------- |
+| `bun dev`                         | Lance le serveur avec rechargement à chaud           |
+| `bun start`                       | Lance le serveur                                     |
+| `bun test`                        | Lance les tests                                      |
+| `bun run test:s3`                 | Lance les tests, y compris l'intégration S3          |
+| `bun run typecheck`               | Vérification des types (`tsc --noEmit`)              |
+| `bun run lint`                    | Lint avec Biome                                      |
+| `bun run format`                  | Formate le code avec Biome                           |
+| `bun run check`                   | Lint + format + tri des imports (sans écrire)        |
+| `bun run check:fix`               | Idem, en appliquant les corrections                  |
+| `bun run db:migrate`              | Crée et applique les migrations (dev)                |
+| `bun run db:deploy`               | Applique les migrations existantes                   |
+| `bun run db:check`                | Détecte un changement de schéma sans migration       |
+| `bun run db:generate`             | Régénère le client Prisma                            |
+| `bun run db:studio`               | Ouvre Prisma Studio pour consulter la base           |
+| `bun run sounds:import <dossier>` | Ajoute au catalogue les sons d'un dossier            |
+| `bun run sounds:seed`             | Ajoute au catalogue les sons de dev de `seed/sounds` |
 
 ## Lint & format
 
