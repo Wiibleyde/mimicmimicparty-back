@@ -4,10 +4,6 @@ description: Installe la version de Bun de .bun-version et les dépendances, ave
 runs:
   using: composite
   steps:
-    # Le preinstall de prisma appelle node : il n'est pas garanti sur le runner self-hosted.
-    - uses: actions/setup-node@v7
-      with:
-        node-version: lts/*
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version-file: .bun-version
