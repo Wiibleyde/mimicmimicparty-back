@@ -1,6 +1,7 @@
 import { errorReporter } from "../../infra/sentry";
 import { env } from "../../lib/env";
 import { logger } from "../../lib/logger";
+import { soundService } from "../../modules/sounds/service";
 import {
   type GameEvent,
   type GameMode,
@@ -8,6 +9,7 @@ import {
   initialState,
   transition,
 } from "../core/machine";
+import { drawSounds } from "../core/sounds";
 import { classicMode } from "../modes/classic";
 
 export const MAX_PLAYERS = 8;
@@ -38,9 +40,13 @@ export type JoinResult =
   | ({ ok: true } & Admission)
   | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" | "NICKNAME_TAKEN" };
 
-export type StartResult =
-  | { ok: true; room: Room }
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" };
+export type SoundCatalog = { activeSoundIds(): Promise<string[]> };
+
+export type StartRefusal =
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }
+  | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
+
+export type StartResult = { ok: true; room: Room } | StartRefusal;
 
 export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
 
@@ -70,6 +76,8 @@ export function createRoomManager({
   startDelayMs = env.roundStartDelayMs,
   mode = classicMode as GameMode,
   newId = () => crypto.randomUUID(),
+  soundCatalog = soundService as SoundCatalog,
+  random = Math.random,
 } = {}) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
@@ -124,6 +132,16 @@ export function createRoomManager({
     dispatch(room, { type: "player_left", playerId });
   }
 
+  function startable(code: string, playerId: string): { ok: true; room: Room } | StartRefusal {
+    const room = rooms.get(code);
+    if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
+    if (room.game.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
+    if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
+      return { ok: false, code: "PLAYERS_NOT_READY" };
+    }
+    return { ok: true, room };
+  }
+
   function admit(room: Room, player: Player): Admission {
     room.players.push(player);
     notify(room);
@@ -172,14 +190,19 @@ export function createRoomManager({
       return session;
     },
 
-    start(code: string, playerId: string): StartResult {
-      const room = rooms.get(code);
-      if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
-      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_ALREADY_STARTED" };
-      if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
-        return { ok: false, code: "PLAYERS_NOT_READY" };
+    async start(code: string, playerId: string): Promise<StartResult> {
+      const checked = startable(code, playerId);
+      if (!checked.ok) return checked;
+      const pool = await soundCatalog.activeSoundIds();
+      // La salle a pu changer pendant la lecture du catalogue (départ, second start_game).
+      const current = startable(code, playerId);
+      if (!current.ok) return current;
+      const { room } = current;
+      const soundIds = drawSounds(pool, room.game.mode, random);
+      if (!soundIds) {
+        return { ok: false, code: "NOT_ENOUGH_SOUNDS", available: pool.length, required: 1 };
       }
-      dispatch(room, { type: "start", playerIds: room.players.map((p) => p.id) });
+      dispatch(room, { type: "start", playerIds: room.players.map((p) => p.id), soundIds });
       return { ok: true, room };
     },
 

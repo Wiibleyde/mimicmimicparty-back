@@ -43,6 +43,7 @@ export type ErrorCode =
   | "NOT_HOST"
   | "GAME_ALREADY_STARTED"
   | "PLAYERS_NOT_READY"
+  | "NOT_ENOUGH_SOUNDS"
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE";
 

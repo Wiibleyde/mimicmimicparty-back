@@ -154,6 +154,10 @@ export function createSoundService({
       return { ok: true, sound: toView(sound) };
     },
 
+    activeSoundIds(): Promise<string[]> {
+      return repository.listActiveIds();
+    },
+
     playback(id: string): Promise<StoredFile | null> {
       return storage.read(playbackKey(id));
     },

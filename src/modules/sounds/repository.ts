@@ -24,6 +24,7 @@ export type SoundPatch = Partial<Pick<SoundSummary, "name" | "aliases" | "catego
 export interface SoundRepository {
   create(sound: NewSound): Promise<SoundSummary>;
   list(): Promise<SoundSummary[]>;
+  listActiveIds(): Promise<string[]>;
   findByName(name: string): Promise<SoundSummary | null>;
   update(id: string, patch: SoundPatch): Promise<SoundSummary | null>;
 }
@@ -37,6 +38,10 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     },
     list() {
       return prisma.sound.findMany({ orderBy: { createdAt: "desc" }, omit: withoutFeatures });
+    },
+    async listActiveIds() {
+      const sounds = await prisma.sound.findMany({ where: { active: true }, select: { id: true } });
+      return sounds.map((sound) => sound.id);
     },
     findByName(name) {
       return prisma.sound.findFirst({
@@ -70,6 +75,9 @@ export function createMemorySoundRepository(): SoundRepository & {
     },
     async list() {
       return [...sounds.values()].reverse().map(summary);
+    },
+    async listActiveIds() {
+      return [...sounds.values()].filter((sound) => sound.active).map((sound) => sound.id);
     },
     async findByName(name) {
       const found = [...sounds.values()].find(

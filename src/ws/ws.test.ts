@@ -3,6 +3,7 @@ import { type Player, roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
+import { soundService } from "../modules/sounds/service";
 import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
@@ -66,6 +67,7 @@ describe("serveur WebSocket", () => {
   let next: () => Promise<ServerMessage>;
   let playerId: string;
   let token: string;
+  let catalog: ReturnType<typeof spyOn<typeof soundService, "activeSoundIds">>;
 
   async function openClient(token: string) {
     const client = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
@@ -94,12 +96,15 @@ describe("serveur WebSocket", () => {
   }
 
   beforeAll(async () => {
+    catalog = spyOn(soundService, "activeSoundIds");
+    catalog.mockResolvedValue(["sound-a", "sound-b", "sound-c"]);
     server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ({ playerId, token } = roomManager.create("Alice"));
     ({ ws, next } = await openClient(token));
   });
 
   afterAll(() => {
+    catalog.mockRestore();
     ws.close();
     server.stop(true);
   });
@@ -228,7 +233,7 @@ describe("serveur WebSocket", () => {
           id: expect.any(String),
           index: 0,
           total: 3,
-          soundId: null,
+          soundId: expect.stringMatching(/^sound-[abc]$/),
           startAt: null,
           scores: {},
         },
@@ -368,6 +373,25 @@ describe("serveur WebSocket", () => {
     capture.mockRestore();
     start.mockRestore();
     oscar.ws.close();
+  });
+
+  test("remonte à Sentry l'échec de la lecture du catalogue au lancement", async () => {
+    const host = roomManager.create("Peggy");
+    const peggy = await openClientInRoom(host.token);
+    const capture = spyOn(errorReporter, "capture");
+    catalog.mockRejectedValueOnce(new Error("database down"));
+
+    peggy.ws.send(JSON.stringify({ type: "start_game" }));
+    await Bun.sleep(20);
+    expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+      clientId: host.playerId,
+      roomCode: host.room.code,
+      messageType: "start_game",
+    });
+    expect(roomManager.get(host.room.code)?.game.phase).toBe("lobby");
+
+    capture.mockRestore();
+    peggy.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {
