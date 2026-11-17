@@ -20,10 +20,11 @@ Avant chaque round, chaque client télécharge et décode le son, puis signale a
 ## Joueurs exclus (SCRUM-87)
 
 - À l'expiration du délai de chargement, chaque joueur de la partie absent de `readyIds` est ajouté à `round.skippedIds`.
-- La liste est diffusée à toute la salle dans `phase_changed` (`listening`), champ `round.skippedIds`, puis dans chaque `phase_changed` du round. Un client qui se reconnecte la reçoit aussi.
-- Un joueur exclu reste dans la partie : il ne joue pas ce round, sa soumission (`imitation_submitted`) est ignorée sans erreur et n'est pas attendue pour passer aux résultats.
+- La liste est diffusée à toute la salle dans `phase_changed` (`listening`), champ `round.skippedIds`, puis dans chaque `phase_changed` du round. Un joueur exclu qui quitte la salle est retiré de la liste.
+- Un joueur exclu reste dans la partie : il ne joue pas ce round, sa soumission (`imitation_submitted`) est refusée avec l'erreur `PLAYER_SKIPPED` et n'est pas attendue pour passer aux résultats. Son `playback_started` est refusé de la même façon : il ne fausse pas `spreadMs` (voir [playback-sync.md](playback-sync.md)).
 - L'exclusion ne vaut que pour le round : le round suivant repart avec `skippedIds` vide.
 - Quand tous les joueurs sont prêts avant le délai, personne n'est exclu.
+- Quand aucun joueur n'est prêt au délai, le round passe directement en `results` : pas d'écoute ni d'imitation que personne ne pourrait jouer.
 
 ## Son du round (SCRUM-408)
 

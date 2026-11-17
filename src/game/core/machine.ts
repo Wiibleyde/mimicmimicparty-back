@@ -98,16 +98,15 @@ const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>
   playerIds.every((id) => ids.has(id));
 
 const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
-  allIn(
-    round.submittedIds,
-    playerIds.filter((id) => !round.skippedIds.has(id)),
-  );
+  playerIds.every((id) => round.skippedIds.has(id) || round.submittedIds.has(id));
 
 function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
   switch (state.phase) {
     case "loading": {
       const skippedIds = new Set(state.playerIds.filter((id) => !round.readyIds.has(id)));
-      return listen(state, { ...round, skippedIds }, ctx);
+      const next = { ...round, skippedIds };
+      if (skippedIds.size === state.playerIds.length) return timed(state, "results", next, ctx);
+      return listen(state, next, ctx);
     }
     case "listening":
       return timed(state, "imitating", round, ctx);
@@ -124,8 +123,9 @@ function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): 
 function onPlayerLeft(state: GameState, playerId: string, ctx: TransitionContext): Transition {
   const playerIds = state.playerIds.filter((id) => id !== playerId);
   const left = { ...state, playerIds };
-  const { round } = state;
-  if (!round) return unchanged(left);
+  if (!state.round) return unchanged(left);
+  const skippedIds = new Set([...state.round.skippedIds].filter((id) => id !== playerId));
+  const round = { ...state.round, skippedIds };
   if (state.phase === "loading") {
     const readyIds = new Set([...round.readyIds].filter((id) => id !== playerId));
     const next = { ...round, readyIds };
@@ -135,7 +135,7 @@ function onPlayerLeft(state: GameState, playerId: string, ctx: TransitionContext
   if (state.phase === "imitating" && allSubmitted(round, playerIds)) {
     return timed(left, "results", round, ctx);
   }
-  return unchanged(left);
+  return unchanged({ ...left, round });
 }
 
 export function transition(state: GameState, event: GameEvent, ctx: TransitionContext): Transition {

@@ -48,6 +48,7 @@ export type ErrorCode =
   | "NOT_ENOUGH_SOUNDS"
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
+  | "PLAYER_SKIPPED"
   | "INTERNAL_ERROR";
 
 export type ParseResult =

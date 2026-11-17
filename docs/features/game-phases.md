@@ -16,14 +16,14 @@ lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
                                                      \-> finished (dernier round)
 ```
 
-| Phase       | Entrée                                          | Sortie                                                |
-| ----------- | ----------------------------------------------- | ----------------------------------------------------- |
-| `lobby`     | Création de la salle                            | `start_game` de l'hôte (voir [rooms.md](rooms.md))    |
-| `loading`   | Lancement de la partie, ou fin des résultats    | Tous les joueurs prêts, ou délai de chargement (15 s) |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + durée d'écoute               |
-| `imitating` | Fin de l'écoute                                 | `deadline`, ou dès que tous les joueurs ont soumis    |
-| `results`   | Fin de l'imitation                              | `deadline`                                            |
-| `finished`  | Fin des résultats du dernier round              | Aucune                                                |
+| Phase       | Entrée                                                            | Sortie                                                        |
+| ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `lobby`     | Création de la salle                                              | `start_game` de l'hôte (voir [rooms.md](rooms.md))            |
+| `loading`   | Lancement de la partie, ou fin des résultats                      | Tous les joueurs prêts, ou délai de chargement (15 s)         |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                   | `deadline` = `startAt` + durée d'écoute                       |
+| `imitating` | Fin de l'écoute                                                   | `deadline`, ou dès que tous les joueurs non exclus ont soumis |
+| `results`   | Fin de l'imitation, ou délai de chargement sans aucun joueur prêt | `deadline`                                                    |
+| `finished`  | Fin des résultats du dernier round                                | Aucune                                                        |
 
 `loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
@@ -68,7 +68,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
-- `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à l'entrée en `listening`, remis à vide au round suivant.
+- `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
 - `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
 - `scores` reste vide tant que le scoring n'est pas branché dans la partie.
 
@@ -79,7 +79,7 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`.
 
-Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est ignorée.
+Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
 
 | `error.code`      | Cas                                                     |
 | ----------------- | ------------------------------------------------------- |
