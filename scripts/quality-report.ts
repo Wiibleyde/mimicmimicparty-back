@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { logger } from "../src/lib/logger";
 
-export const QUALITY_GATE = {
+const QUALITY_GATE = {
   minLineCoveragePercent: 80,
   maxDuplicationPercent: 3,
   maxSecurityFindings: 0,
@@ -135,6 +135,11 @@ export function renderMarkdown(report: QualityReport, base: QualityMetrics | nul
       `| ${label} | ${baseValue} | ${formatValue(report.metrics[metric], unit)} | ${threshold} | ${icon} |`,
     );
   }
+  if (!base)
+    lines.push(
+      "",
+      "_Pas de référence `develop` : première exécution sur `develop`, ou branche `quality-badges` inaccessible (voir les logs du job)._",
+    );
   lines.push(
     "",
     "Rapports détaillés (couverture, duplication, Semgrep, knip) : artefact `quality` du run.",
@@ -142,20 +147,25 @@ export function renderMarkdown(report: QualityReport, base: QualityMetrics | nul
   return `${lines.join("\n")}\n`;
 }
 
-const BADGE_COLORS = { green: "#2ea043", orange: "#d29922", red: "#cf222e", grey: "#6e7781" };
+const BADGE_COLORS = { green: "#2ea043", red: "#cf222e", grey: "#6e7781" };
+
+function escapeXml(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
 
 export function renderBadge(label: string, message: string, color: keyof typeof BADGE_COLORS) {
   const charWidth = 7;
   const labelWidth = label.length * charWidth + 10;
   const messageWidth = message.length * charWidth + 10;
   const width = labelWidth + messageWidth;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20" role="img" aria-label="${label}: ${message}">
-<title>${label}: ${message}</title>
+  const text = { label: escapeXml(label), message: escapeXml(message) };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20" role="img" aria-label="${text.label}: ${text.message}">
+<title>${text.label}: ${text.message}</title>
 <rect width="${labelWidth}" height="20" fill="#555"/>
 <rect x="${labelWidth}" width="${messageWidth}" height="20" fill="${BADGE_COLORS[color]}"/>
 <g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
-<text x="${labelWidth / 2}" y="14">${label}</text>
-<text x="${labelWidth + messageWidth / 2}" y="14">${message}</text>
+<text x="${labelWidth / 2}" y="14">${text.label}</text>
+<text x="${labelWidth + messageWidth / 2}" y="14">${text.message}</text>
 </g>
 </svg>
 `;
@@ -194,10 +204,15 @@ async function readReport<T>(path: string, parse: (content: string) => T): Promi
     logger.warn({ path }, "Quality report missing");
     return null;
   }
-  return parse(await file.text());
+  try {
+    return parse(await file.text());
+  } catch (err) {
+    logger.warn({ err, path }, "Quality report unreadable");
+    return null;
+  }
 }
 
-export async function collectMetrics(dir: string): Promise<QualityMetrics> {
+async function collectMetrics(dir: string): Promise<QualityMetrics> {
   const coverage = await readReport(join(dir, "coverage/lcov.info"), parseLcov);
   return {
     lineCoveragePercent: coverage?.lineCoveragePercent ?? null,
@@ -220,10 +235,10 @@ export async function main(dir = REPORTS_DIR): Promise<number> {
     metrics,
     passed: evaluateGate(metrics).every((condition) => condition.passed),
   };
-  const baseFile = Bun.file(join(dir, "base/quality.json"));
-  const base = (await baseFile.exists())
-    ? ((await baseFile.json()) as QualityReport).metrics
-    : null;
+  const base = await readReport(
+    join(dir, "base/quality.json"),
+    (content) => (JSON.parse(content) as QualityReport).metrics,
+  );
 
   await Bun.write(join(dir, "quality.json"), `${JSON.stringify(report, null, 2)}\n`);
   await Bun.write(join(dir, "quality.md"), renderMarkdown(report, base));

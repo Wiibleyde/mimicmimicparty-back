@@ -150,6 +150,8 @@ jobs:
           mkdir -p reports/base
           if git fetch --depth 1 origin quality-badges; then
             git show FETCH_HEAD:quality.json > reports/base/quality.json
+          else
+            echo "::notice::Branche quality-badges introuvable : pas de comparaison avec develop"
           fi
       - name: Quality gate
         if: ${{ !cancelled() }}
@@ -157,11 +159,19 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cat reports/quality.md >> "$GITHUB_STEP_SUMMARY"
       - name: Commentaire sur la PR
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr comment "$PR_NUMBER" --body-file reports/quality.md --edit-last --create-if-none
+        run: |
+          comment_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            -q '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- quality-report -->"))) | .id' | head -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -F body=@reports/quality.md > /dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file reports/quality.md
+          fi
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

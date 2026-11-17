@@ -109,13 +109,29 @@ describe("renderMarkdown", () => {
     );
     expect(markdown).toContain("Quality gate en échec");
     expect(markdown).toContain("| Failles (Semgrep) | - | n/a | ≤ 0 | ❌ |");
+    expect(markdown).toContain("Pas de référence `develop`");
+  });
+
+  test("n'affiche pas d'avertissement quand la référence existe", () => {
+    expect(renderMarkdown({ metrics: passing, passed: true }, passing)).not.toContain(
+      "Pas de référence",
+    );
   });
 });
 
-test("renderBadge produit un SVG avec le libellé et la valeur", () => {
-  const svg = renderBadge("coverage", "92.0 %", "green");
-  expect(svg).toContain("<svg");
-  expect(svg).toContain("coverage: 92.0 %");
+describe("renderBadge", () => {
+  test("produit un SVG avec le libellé et la valeur", () => {
+    const svg = renderBadge("coverage", "92.0 %", "green");
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("coverage: 92.0 %");
+  });
+
+  test("échappe les caractères XML", () => {
+    const svg = renderBadge("a & b", "<1>", "green");
+    expect(svg).toContain("a &#38; b");
+    expect(svg).toContain("&#60;1&#62;");
+    expect(svg).not.toContain("<1>");
+  });
 });
 
 describe("main", () => {
@@ -160,5 +176,16 @@ describe("main", () => {
   test("renvoie 1 si le gate échoue", async () => {
     await writeReports(["ERROR"]);
     expect(await main(dir)).toBe(1);
+  });
+
+  test("traite un rapport vide comme manquant et écrit quand même le rapport", async () => {
+    await writeReports([]);
+    await Bun.write(join(dir, "semgrep.json"), "");
+    expect(await main(dir)).toBe(1);
+    const report = await Bun.file(join(dir, "quality.json")).json();
+    expect(report.metrics.securityFindings).toBeNull();
+    expect(await Bun.file(join(dir, "quality.md")).text()).toContain(
+      "| Failles (Semgrep) | - | n/a |",
+    );
   });
 });
