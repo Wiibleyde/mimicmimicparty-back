@@ -14,6 +14,7 @@ import { telemetryAttributes, tracer } from "../infra/telemetry";
 import { errorBody } from "../lib/errors";
 import { limits, type RateWindow } from "../lib/limits";
 import { logger } from "../lib/logger";
+import { playbackPath } from "../modules/sounds/service";
 import {
   type ClientMessage,
   type ErrorCode,
@@ -46,6 +47,7 @@ function phaseChanged({ game }: Room): ServerMessage {
             index: round.index,
             total: mode.rounds,
             soundId: round.soundId,
+            soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
             scores: round.scores,
           }

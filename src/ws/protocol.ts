@@ -6,6 +6,7 @@ export type PhaseRound = {
   index: number;
   total: number;
   soundId: string | null;
+  soundUrl: string | null;
   startAt: number | null;
   scores: Record<string, number>;
 };

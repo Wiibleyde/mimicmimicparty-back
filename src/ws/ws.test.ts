@@ -225,6 +225,8 @@ describe("serveur WebSocket", () => {
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
     const loading = await heidi.next();
+    if (loading.type !== "phase_changed") throw new Error(loading.type);
+    const soundId = loading.payload.round?.soundId;
     expect(loading).toEqual({
       type: "phase_changed",
       payload: {
@@ -234,6 +236,7 @@ describe("serveur WebSocket", () => {
           index: 0,
           total: 3,
           soundId: expect.stringMatching(/^sound-[abc]$/),
+          soundUrl: `/sounds/${soundId}/playback.mp3`,
           startAt: null,
           scores: {},
         },
