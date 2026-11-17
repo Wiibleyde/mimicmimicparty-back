@@ -97,6 +97,18 @@ docker cp ./demo mimicmimicparty-back:/tmp/sounds
 docker exec mimicmimicparty-back bun scripts/entrypoint.ts sounds:import /tmp/sounds
 ```
 
+## Sons de dev
+
+`seed/sounds/` contient 17 sons de memes connus (Vine boom, Bruh, MLG air horn...), récupérés sur [myinstants.com](https://www.myinstants.com/en/categories/sound%20effects/us/), pour avoir un catalogue jouable en local :
+
+```bash
+bun run sounds:seed
+# ou, dans le compose de dev
+docker compose exec back bun scripts/entrypoint.ts sounds:import seed/sounds
+```
+
+Le seed passe par l'import en lot : relancer ne crée pas de doublon. Le dossier n'est pas copié dans l'image de production (seuls `prisma/`, `src/` et les scripts le sont) : ces sons ne servent qu'au dev, leurs droits n'ont pas été vérifiés.
+
 ## Prérequis
 
 ffmpeg (avec ffprobe) est installé dans les deux images Docker. Il alourdit l'image de production d'environ 185 Mo (781 Mo sans, 965 Mo avec, mesuré le 29/10/2026), à cause des bibliothèques que tire le paquet Alpine. Pour lancer le back ou l'import hors Docker, l'installer sur la machine. Les tests de `src/infra/audio.test.ts` sont ignorés quand ffmpeg est absent : le reste des tests utilise un faux ffmpeg.
