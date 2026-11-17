@@ -8,6 +8,7 @@ export type PhaseRound = {
   soundId: string | null;
   soundUrl: string | null;
   startAt: number | null;
+  skippedIds: string[];
   scores: Record<string, number>;
 };
 

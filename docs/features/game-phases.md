@@ -57,6 +57,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
       "soundId": "0b7e2429-9b5b-4844-83a1-ec353260dce0",
       "soundUrl": "/sounds/0b7e2429-9b5b-4844-83a1-ec353260dce0/playback.mp3",
       "startAt": 1761728400000,
+      "skippedIds": [],
       "scores": {}
     },
     "deadline": 1761728410000
@@ -67,6 +68,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
+- `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à l'entrée en `listening`, remis à vide au round suivant.
 - `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
 - `scores` reste vide tant que le scoring n'est pas branché dans la partie.
 
@@ -77,7 +79,7 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`.
 
-Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs ont soumis.
+Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est ignorée.
 
 | `error.code`      | Cas                                                     |
 | ----------------- | ------------------------------------------------------- |

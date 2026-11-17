@@ -49,6 +49,7 @@ function phaseChanged({ game }: Room): ServerMessage {
             soundId: round.soundId,
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
+            skippedIds: [...round.skippedIds],
             scores: round.scores,
           }
         : null,

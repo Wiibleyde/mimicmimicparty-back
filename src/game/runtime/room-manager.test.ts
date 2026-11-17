@@ -396,6 +396,7 @@ describe("phases de la partie", () => {
       ok: false,
       code: "INVALID_PHASE",
     });
+    rooms.ready(room.code, playerId, roundId);
     await waitFor(() => room.game.phase === "imitating");
     expect(rooms.submit(room.code, playerId, "nope")).toEqual({
       ok: false,
