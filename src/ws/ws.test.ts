@@ -378,6 +378,22 @@ describe("serveur WebSocket", () => {
     oscar.ws.close();
   });
 
+  test("refuse le lancement avec une erreur claire si le catalogue est trop petit", async () => {
+    const host = roomManager.create("Rupert");
+    const rupert = await openClientInRoom(host.token);
+    catalog.mockResolvedValueOnce(["sound-a"]);
+
+    rupert.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await rupert.next()).toEqual({
+      type: "error",
+      payload: {
+        code: "NOT_ENOUGH_SOUNDS",
+        message: "Pas assez de sons actifs dans le catalogue : 1 pour 3 nécessaires",
+      },
+    });
+    rupert.ws.close();
+  });
+
   test("remonte à Sentry l'échec de la lecture du catalogue au lancement", async () => {
     const host = roomManager.create("Peggy");
     const peggy = await openClientInRoom(host.token);

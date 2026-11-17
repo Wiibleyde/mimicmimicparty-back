@@ -92,7 +92,11 @@ describe("POST /rooms/{code}/join", () => {
 
   test("renvoie 409 GAME_STARTED quand la partie est lancée", async () => {
     const { code, playerId } = await createRoom();
-    const catalog = spyOn(soundService, "activeSoundIds").mockResolvedValue(["sound-a"]);
+    const catalog = spyOn(soundService, "activeSoundIds").mockResolvedValue([
+      "sound-a",
+      "sound-b",
+      "sound-c",
+    ]);
     await roomManager.start(code, playerId);
     catalog.mockRestore();
     const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });

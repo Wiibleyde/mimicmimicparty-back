@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { classicMode } from "../modes/classic";
 import { createRoomManager, type SoundCatalog } from "./room-manager";
 
 const catalog: SoundCatalog = { activeSoundIds: async () => ["sound-a", "sound-b", "sound-c"] };
@@ -175,24 +176,47 @@ describe("roomManager.start", () => {
     expect(await rooms.start(room.code, bob.playerId)).toEqual({ ok: true, room });
   });
 
-  test("tire les sons de la partie dans le catalogue au lancement", async () => {
+  test("tire les sons de la partie dans le catalogue au lancement, sans doublon", async () => {
     const rooms = testRoomManager({ random: () => 0.5 });
     const { room, playerId } = rooms.create("Alice");
     await rooms.start(room.code, playerId);
-    expect(room.game.soundIds).toEqual(["sound-b", "sound-b", "sound-b"]);
+    expect(room.game.soundIds).toEqual(["sound-b", "sound-c", "sound-a"]);
     expect(room.game.round?.soundId).toBe("sound-b");
   });
 
-  test("refuse le lancement quand le catalogue n'a aucun son actif", async () => {
-    const rooms = testRoomManager({ soundCatalog: { activeSoundIds: async () => [] } });
+  test("refuse le lancement quand le catalogue a moins de sons actifs que de rounds", async () => {
+    const rooms = testRoomManager({ soundCatalog: { activeSoundIds: async () => ["s1", "s2"] } });
     const { room, playerId } = rooms.create("Alice");
     expect(await rooms.start(room.code, playerId)).toEqual({
+      ok: false,
+      code: "NOT_ENOUGH_SOUNDS",
+      available: 2,
+      required: 3,
+    });
+    expect(room.game.phase).toBe("lobby");
+  });
+
+  test("tirage libre : lance la partie avec un seul son, refuse un catalogue vide", async () => {
+    const freeMode = { ...classicMode, uniqueSounds: false };
+    const single = testRoomManager({
+      mode: freeMode,
+      soundCatalog: { activeSoundIds: async () => ["s1"] },
+    });
+    const alice = single.create("Alice");
+    expect((await single.start(alice.room.code, alice.playerId)).ok).toBe(true);
+    expect(alice.room.game.soundIds).toEqual(["s1", "s1", "s1"]);
+
+    const empty = testRoomManager({
+      mode: freeMode,
+      soundCatalog: { activeSoundIds: async () => [] },
+    });
+    const bob = empty.create("Bob");
+    expect(await empty.start(bob.room.code, bob.playerId)).toEqual({
       ok: false,
       code: "NOT_ENOUGH_SOUNDS",
       available: 0,
       required: 1,
     });
-    expect(room.game.phase).toBe("lobby");
   });
 
   test("revérifie la salle après la lecture du catalogue", async () => {
@@ -315,6 +339,7 @@ describe("phases de la partie", () => {
   const quickMode = {
     id: "test",
     rounds: 1,
+    uniqueSounds: false,
     durations: { listeningMs: 5, imitatingMs: 5, resultsMs: 5 },
   };
 

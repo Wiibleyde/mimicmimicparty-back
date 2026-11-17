@@ -3,6 +3,7 @@ export type Phase = "lobby" | "loading" | "listening" | "imitating" | "results" 
 export type GameMode = {
   id: string;
   rounds: number;
+  uniqueSounds: boolean;
   durations: { listeningMs: number; imitatingMs: number; resultsMs: number };
 };
 

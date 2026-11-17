@@ -11,6 +11,7 @@ import {
 const mode: GameMode = {
   id: "test",
   rounds: 2,
+  uniqueSounds: false,
   durations: { listeningMs: 100, imitatingMs: 200, resultsMs: 300 },
 };
 

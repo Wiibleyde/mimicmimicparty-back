@@ -9,7 +9,7 @@ import {
   initialState,
   transition,
 } from "../core/machine";
-import { drawSounds } from "../core/sounds";
+import { drawSounds, requiredSounds } from "../core/sounds";
 import { classicMode } from "../modes/classic";
 
 export const MAX_PLAYERS = 8;
@@ -198,9 +198,11 @@ export function createRoomManager({
       const current = startable(code, playerId);
       if (!current.ok) return current;
       const { room } = current;
-      const soundIds = drawSounds(pool, room.game.mode, random);
+      const { mode } = room.game;
+      const soundIds = drawSounds(pool, mode, random);
       if (!soundIds) {
-        return { ok: false, code: "NOT_ENOUGH_SOUNDS", available: pool.length, required: 1 };
+        const required = requiredSounds(mode);
+        return { ok: false, code: "NOT_ENOUGH_SOUNDS", available: pool.length, required };
       }
       dispatch(room, { type: "start", playerIds: room.players.map((p) => p.id), soundIds });
       return { ok: true, room };

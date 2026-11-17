@@ -17,7 +17,20 @@ Avant chaque round, chaque client télécharge et décode le son, puis signale a
 - Un `roundId` qui ne correspond pas au round de la salle renvoie l'erreur `ROUND_NOT_FOUND`.
 - Au délai maximum, le round démarre même si des joueurs ne sont pas prêts : ils jouent en retard plutôt que de bloquer la salle.
 
-## Son du round
+## Son du round (SCRUM-408)
 
+Les sons de tous les rounds sont tirés au lancement de la partie (`start_game`), parmi les sons actifs du catalogue (`active = true`, voir [sounds.md](sounds.md)), puis gardés dans l'état de la partie (`soundIds`). Le runtime lit le catalogue et fournit l'aléatoire, le tirage (`src/game/core/sounds.ts`) reste pur.
+
+- Option `uniqueSounds` du mode, « ne pas rejouer un son dans la même partie » (activée dans le mode classique) : un son n'est jamais tiré deux fois dans une partie, il faut au moins autant de sons actifs que de rounds. Désactivée, le tirage est entièrement libre : un seul son actif suffit.
+- Catalogue trop petit : le lancement est refusé avec l'erreur `NOT_ENOUGH_SOUNDS`, dont le message donne le nombre de sons actifs et le nombre nécessaire. La salle reste en `lobby`.
+- Un son désactivé pendant une partie est joué jusqu'à la fin de celle-ci : le tirage n'a lieu qu'une fois.
 - `soundUrl` est le chemin du MP3 de lecture (`/sounds/{id}/playback.mp3`), servi par le back et non par Garage, qui reste privé (voir [sounds.md](sounds.md)). Le client le préfixe par l'URL de l'API.
 - Le même son est envoyé à tous les joueurs du round.
+
+## Écart avec l'ADR 0008
+
+L'ADR (§7) prévoit un tirage à la création de chaque round. Tirer toute la partie au lancement permet de refuser le lancement d'emblée quand le catalogue est trop petit, plutôt qu'au milieu de la partie, et évite une requête en base entre deux rounds.
+
+## Limites
+
+- Si la lecture du catalogue échoue (base indisponible), l'erreur est loguée (`WebSocket message failed`) et remontée à Sentry, la partie n'est pas lancée, mais l'hôte ne reçoit pas de message d'erreur.

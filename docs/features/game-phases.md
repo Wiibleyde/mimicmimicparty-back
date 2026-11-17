@@ -29,16 +29,17 @@ lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds et la durée de chaque phase. Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le tirage des sons. Mode classique :
 
-| Paramètre     | Valeur |
-| ------------- | ------ |
-| `rounds`      | 3      |
-| `listeningMs` | 10 s   |
-| `imitatingMs` | 15 s   |
-| `resultsMs`   | 8 s    |
+| Paramètre      | Valeur |
+| -------------- | ------ |
+| `rounds`       | 3      |
+| `uniqueSounds` | oui    |
+| `listeningMs`  | 10 s   |
+| `imitatingMs`  | 15 s   |
+| `resultsMs`    | 8 s    |
 
-Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [round-loading.md](round-loading.md). Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
 
 ## Messages
 
