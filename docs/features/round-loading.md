@@ -1,4 +1,4 @@
-# Chargement du round et joueurs prêts (SCRUM-82)
+# Chargement du round et joueurs prêts (SCRUM-82, SCRUM-87)
 
 Avant chaque round, chaque client télécharge et décode le son, puis signale au serveur qu'il est prêt. Le round ne démarre que quand tous les joueurs sont prêts, ou après un délai maximum, pour que personne ne soit retardé par le réseau au moment de jouer. C'est la phase `loading` de la partie (voir [game-phases.md](game-phases.md)), avant chaque round. Logique dans `src/game/core/machine.ts`, messages dans `src/ws/handler.ts`.
 
@@ -15,7 +15,16 @@ Avant chaque round, chaque client télécharge et décode le son, puis signale a
 - `total` est le nombre de joueurs de la partie. Un joueur qui part pendant le chargement est retiré du décompte (et de `total`) : si tous les joueurs restants sont prêts, le round démarre aussitôt.
 - Un `ready` répété, ou reçu après le démarrage du round, est ignoré sans erreur.
 - Un `roundId` qui ne correspond pas au round de la salle renvoie l'erreur `ROUND_NOT_FOUND`.
-- Au délai maximum, le round démarre même si des joueurs ne sont pas prêts : ils jouent en retard plutôt que de bloquer la salle.
+- Au délai maximum (timer serveur, posé à l'entrée en `loading`), le round démarre sans attendre les joueurs pas prêts : ils sont exclus de ce round (`skipped`) plutôt que de bloquer la salle.
+
+## Joueurs exclus (SCRUM-87)
+
+- À l'expiration du délai de chargement, chaque joueur de la partie absent de `readyIds` est ajouté à `round.skippedIds`.
+- La liste est diffusée à toute la salle dans `phase_changed` (`listening`), champ `round.skippedIds`, puis dans chaque `phase_changed` du round. Un joueur exclu qui quitte la salle est retiré de la liste.
+- Un joueur exclu reste dans la partie : il ne joue pas ce round, sa soumission (`imitation_submitted`) est refusée avec l'erreur `PLAYER_SKIPPED` et n'est pas attendue pour passer aux résultats. Son `playback_started` est refusé de la même façon : il ne fausse pas `spreadMs` (voir [playback-sync.md](playback-sync.md)).
+- L'exclusion ne vaut que pour le round : le round suivant repart avec `skippedIds` vide.
+- Quand tous les joueurs sont prêts avant le délai, personne n'est exclu.
+- Quand aucun joueur n'est prêt au délai, le round passe directement en `results` : pas d'écoute ni d'imitation que personne ne pourrait jouer.
 
 ## Son du round (SCRUM-408)
 

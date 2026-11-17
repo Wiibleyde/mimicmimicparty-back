@@ -49,6 +49,7 @@ function phaseChanged({ game }: Room): ServerMessage {
             soundId: round.soundId,
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
+            skippedIds: [...round.skippedIds],
             scores: round.scores,
           }
         : null,
@@ -113,9 +114,17 @@ roomManager.onReadyProgress((room) => {
   if (progress) broadcast(room, progress);
 });
 
+const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
+
 const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",
+  PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
+} as const;
+
+const playbackErrors = {
+  ROUND_NOT_FOUND: "Aucun round démarré avec cet id",
+  PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
 } as const;
 
 export const POLICY_VIOLATION = 1008;
@@ -200,7 +209,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           const { roundId, playedAt } = message.payload;
           const played = roomManager.reportPlayback(code, playerId, roundId, playedAt);
           if (!played.ok) {
-            sendError(ws, played.code, "Aucun round démarré avec cet id");
+            sendError(ws, played.code, playbackErrors[played.code]);
             break;
           }
           log.info({ roundId, spreadMs: played.report.spreadMs }, "Playback reported");

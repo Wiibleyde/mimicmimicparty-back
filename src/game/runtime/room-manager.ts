@@ -52,7 +52,9 @@ export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_S
 
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
-export type SubmitResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" };
+export type SubmitResult =
+  | { ok: true }
+  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "PLAYER_SKIPPED" };
 
 export type PlaybackReport = {
   roundId: string;
@@ -63,7 +65,7 @@ export type PlaybackReport = {
 
 export type PlaybackResult =
   | { ok: true; room: Room; report: PlaybackReport }
-  | { ok: false; code: "ROUND_NOT_FOUND" };
+  | { ok: false; code: "ROUND_NOT_FOUND" | "PLAYER_SKIPPED" };
 
 export function generateRoomCode(): string {
   return String(10000 + Math.floor(Math.random() * 90000));
@@ -233,6 +235,7 @@ export function createRoomManager(
       const room = rooms.get(code);
       if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
       if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
+      if (room.game.round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
       dispatch(room, { type: "submit", playerId });
       return { ok: true };
     },
@@ -248,6 +251,7 @@ export function createRoomManager(
       if (!room || round?.id !== roundId || round.startAt === undefined) {
         return { ok: false, code: "ROUND_NOT_FOUND" };
       }
+      if (round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
       const { startAt } = round;
       if (room.playback?.roundId !== roundId) room.playback = { roundId, playedAt: new Map() };
       room.playback.playedAt.set(playerId, playedAt);

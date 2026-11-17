@@ -238,6 +238,7 @@ describe("serveur WebSocket", () => {
           soundId: expect.stringMatching(/^sound-[abc]$/),
           soundUrl: `/sounds/${soundId}/playback.mp3`,
           startAt: null,
+          skippedIds: [],
           scores: {},
         },
         deadline: expect.any(Number),

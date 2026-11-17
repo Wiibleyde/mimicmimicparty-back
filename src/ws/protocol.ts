@@ -8,6 +8,7 @@ export type PhaseRound = {
   soundId: string | null;
   soundUrl: string | null;
   startAt: number | null;
+  skippedIds: string[];
   scores: Record<string, number>;
 };
 
@@ -47,6 +48,7 @@ export type ErrorCode =
   | "NOT_ENOUGH_SOUNDS"
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
+  | "PLAYER_SKIPPED"
   | "INTERNAL_ERROR";
 
 export type ParseResult =

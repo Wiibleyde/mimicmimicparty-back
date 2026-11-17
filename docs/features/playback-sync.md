@@ -40,7 +40,7 @@ Outil de debug pour vérifier l'objectif d'un écart inférieur à 50 ms entre d
 ```
 
 - `deltaMs` : `playedAt - startAt` pour chaque joueur ayant envoyé sa mesure (positif = en retard).
-- `spreadMs` : écart entre le joueur le plus en avance et le plus en retard.
+- `spreadMs` : écart entre le joueur le plus en avance et le plus en retard. Un joueur exclu du round (`skippedIds`) n'y entre pas : son `playback_started` est refusé avec `PLAYER_SKIPPED`.
 
 Chaque rapport est aussi logué (`Playback reported`, avec `roundId` et `spreadMs`).
 

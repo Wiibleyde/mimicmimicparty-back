@@ -330,10 +330,11 @@ describe("roomManager.ready", () => {
   });
 
   test("démarre le round au délai maximum de chargement", async () => {
-    const { room, updates } = await startedRoom({ loadingTimeoutMs: 5 });
+    const { rooms, room, roundId, aliceId, updates } = await startedRoom({ loadingTimeoutMs: 5 });
+    rooms.ready(room.code, aliceId, roundId);
     await Bun.sleep(20);
     expect(room.game.round?.startAt).toBeNumber();
-    expect(updates).toEqual(["started"]);
+    expect(updates).toEqual(["1/2", "started"]);
   });
 });
 
@@ -353,11 +354,16 @@ describe("phases de la partie", () => {
     }
   }
 
-  async function playingRoom(mode = quickMode) {
+  async function playingRoom(mode = quickMode, autoReady = true) {
     const rooms = testRoomManager({ mode, loadingTimeoutMs: 5, startDelayMs: 0 });
     const phases: string[] = [];
-    rooms.onPhaseChange(({ game }) => phases.push(game.phase));
     const { room, playerId } = rooms.create("Alice");
+    rooms.onPhaseChange(({ game }) => {
+      phases.push(game.phase);
+      const roundId = game.round?.id ?? "";
+      if (autoReady && game.phase === "loading")
+        queueMicrotask(() => rooms.ready(room.code, playerId, roundId));
+    });
     await rooms.start(room.code, playerId);
     return { rooms, room, phases, aliceId: playerId };
   }
@@ -396,6 +402,7 @@ describe("phases de la partie", () => {
       ok: false,
       code: "INVALID_PHASE",
     });
+    rooms.ready(room.code, playerId, roundId);
     await waitFor(() => room.game.phase === "imitating");
     expect(rooms.submit(room.code, playerId, "nope")).toEqual({
       ok: false,
@@ -404,6 +411,28 @@ describe("phases de la partie", () => {
     expect(rooms.submit(room.code, playerId, roundId)).toEqual({ ok: true });
     expect(room.game.phase).toBe("results");
     rooms.leave(room.code, playerId);
+  });
+
+  test("refuse la soumission et la mesure de synchro d'un joueur exclu", async () => {
+    const rooms = testRoomManager({
+      mode: { ...quickMode, durations: { listeningMs: 5, imitatingMs: 60_000, resultsMs: 60_000 } },
+      loadingTimeoutMs: 5,
+      startDelayMs: 0,
+    });
+    const { room, playerId: aliceId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.setLobbyReady(room.code, bob.playerId, true);
+    await rooms.start(room.code, aliceId);
+    const roundId = room.game.round?.id ?? "";
+    rooms.ready(room.code, aliceId, roundId);
+    await waitFor(() => room.game.phase === "imitating");
+    const skipped = { ok: false, code: "PLAYER_SKIPPED" } as const;
+    expect(rooms.reportPlayback(room.code, bob.playerId, roundId, 0)).toEqual(skipped);
+    expect(rooms.submit(room.code, bob.playerId, roundId)).toEqual(skipped);
+    expect(room.game.phase).toBe("imitating");
+    rooms.leave(room.code, aliceId);
+    rooms.leave(room.code, bob.playerId);
   });
 
   test("continue la partie quand un listener lève une exception", async () => {
@@ -417,7 +446,7 @@ describe("phases de la partie", () => {
   });
 
   test("annule le timer de phase quand la salle se vide", async () => {
-    const { rooms, room, phases, aliceId } = await playingRoom();
+    const { rooms, room, phases, aliceId } = await playingRoom(quickMode, false);
     rooms.leave(room.code, aliceId);
     await Bun.sleep(30);
     expect(phases).toEqual(["loading"]);
