@@ -238,6 +238,20 @@ describe("sound service", () => {
     });
   });
 
+  test("liste les ids des sons actifs seulement", async () => {
+    const ids = ["sound-1", "sound-2"];
+    const service = createSoundService({
+      repository: createMemorySoundRepository(),
+      storage: createMemoryStorage(),
+      audio: fakeAudio(),
+      newId: () => ids.shift() ?? "",
+    });
+    await service.add(input);
+    await service.add({ ...input, name: "Chien" });
+    await service.update("sound-1", { active: false });
+    expect(await service.activeSoundIds()).toEqual(["sound-2"]);
+  });
+
   test("renvoie null pour un son inconnu", async () => {
     const { service } = setup();
     expect(await service.update("absent", { active: false })).toEqual({

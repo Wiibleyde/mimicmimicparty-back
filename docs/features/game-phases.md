@@ -29,16 +29,17 @@ lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds et la durée de chaque phase. Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le tirage des sons. Mode classique :
 
-| Paramètre     | Valeur |
-| ------------- | ------ |
-| `rounds`      | 3      |
-| `listeningMs` | 10 s   |
-| `imitatingMs` | 15 s   |
-| `resultsMs`   | 8 s    |
+| Paramètre      | Valeur |
+| -------------- | ------ |
+| `rounds`       | 3      |
+| `uniqueSounds` | oui    |
+| `listeningMs`  | 10 s   |
+| `imitatingMs`  | 15 s   |
+| `resultsMs`    | 8 s    |
 
-Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [round-loading.md](round-loading.md). Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
 
 ## Messages
 
@@ -53,7 +54,8 @@ Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le sco
       "id": "...",
       "index": 0,
       "total": 3,
-      "soundId": null,
+      "soundId": "0b7e2429-9b5b-4844-83a1-ec353260dce0",
+      "soundUrl": "/sounds/0b7e2429-9b5b-4844-83a1-ec353260dce0/playback.mp3",
       "startAt": 1761728400000,
       "scores": {}
     },
@@ -65,7 +67,8 @@ Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le sco
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
-- `soundId` et `scores` restent vides tant que les sons du round et le scoring n'existent pas.
+- `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
+- `scores` reste vide tant que le scoring n'est pas branché dans la partie.
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 

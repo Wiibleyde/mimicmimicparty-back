@@ -3,6 +3,7 @@ export type Phase = "lobby" | "loading" | "listening" | "imitating" | "results" 
 export type GameMode = {
   id: string;
   rounds: number;
+  uniqueSounds: boolean;
   durations: { listeningMs: number; imitatingMs: number; resultsMs: number };
 };
 
@@ -21,11 +22,12 @@ export type GameState = {
   phase: Phase;
   mode: GameMode;
   playerIds: readonly string[];
+  soundIds: readonly string[];
   round?: GameRound;
 };
 
 export type GameEvent =
-  | { type: "start"; playerIds: string[] }
+  | { type: "start"; playerIds: string[]; soundIds: string[] }
   | { type: "ready"; playerId: string }
   | { type: "submit"; playerId: string }
   | { type: "player_left"; playerId: string }
@@ -46,7 +48,7 @@ export type TransitionContext = {
 export type Transition = { state: GameState; effects: Effect[] };
 
 export function initialState(mode: GameMode): GameState {
-  return { phase: "lobby", mode, playerIds: [] };
+  return { phase: "lobby", mode, playerIds: [], soundIds: [] };
 }
 
 function unchanged(state: GameState): Transition {
@@ -69,7 +71,7 @@ function load(state: GameState, index: number, ctx: TransitionContext): Transiti
   const round: GameRound = {
     id: ctx.newId(),
     index,
-    soundId: null,
+    soundId: state.soundIds[index] ?? null,
     readyIds: new Set(),
     submittedIds: new Set(),
     scores: {},
@@ -129,9 +131,11 @@ function onPlayerLeft(state: GameState, playerId: string, ctx: TransitionContext
 export function transition(state: GameState, event: GameEvent, ctx: TransitionContext): Transition {
   const { round } = state;
   switch (event.type) {
-    case "start":
+    case "start": {
       if (state.phase !== "lobby") return unchanged(state);
-      return load({ ...state, playerIds: event.playerIds }, 0, ctx);
+      const { playerIds, soundIds } = event;
+      return load({ ...state, playerIds, soundIds }, 0, ctx);
+    }
 
     case "ready": {
       if (state.phase !== "loading" || !round || round.readyIds.has(event.playerId)) {

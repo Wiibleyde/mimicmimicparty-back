@@ -11,6 +11,7 @@ import {
 const mode: GameMode = {
   id: "test",
   rounds: 2,
+  uniqueSounds: false,
   durations: { listeningMs: 100, imitatingMs: 200, resultsMs: 300 },
 };
 
@@ -26,7 +27,11 @@ function run(events: GameEvent[], ctx = context()) {
   );
 }
 
-const start: GameEvent = { type: "start", playerIds: ["a", "b"] };
+const start: GameEvent = {
+  type: "start",
+  playerIds: ["a", "b"],
+  soundIds: ["sound-0", "sound-1"],
+};
 const timeout = (phase: GameState["phase"], roundId = "round-0"): GameEvent => ({
   type: "timeout",
   phase,
@@ -40,7 +45,7 @@ describe("transition", () => {
     expect(state.round).toMatchObject({
       id: "round-0",
       index: 0,
-      soundId: null,
+      soundId: "sound-0",
       scores: {},
       deadline: 1_050,
     });
@@ -171,6 +176,17 @@ describe("transition", () => {
     expect(transition(state, { type: "player_left", playerId: "b" }, ctx).state.phase).toBe(
       "finished",
     );
+  });
+
+  test("donne à chaque round le son tiré pour son index", () => {
+    const { state } = run([
+      start,
+      timeout("loading"),
+      timeout("listening"),
+      timeout("imitating"),
+      timeout("results"),
+    ]);
+    expect(state.round).toMatchObject({ index: 1, soundId: "sound-1" });
   });
 
   test("un départ pendant l'écoute ne change pas de phase", () => {

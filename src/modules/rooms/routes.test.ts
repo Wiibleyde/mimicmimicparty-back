@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { roomManager } from "../../game/runtime/room-manager";
 import { app } from "../../http/app";
+import { soundService } from "../sounds/service";
 
 function post(path: string, body: unknown) {
   return app.request(path, {
@@ -91,7 +92,13 @@ describe("POST /rooms/{code}/join", () => {
 
   test("renvoie 409 GAME_STARTED quand la partie est lancée", async () => {
     const { code, playerId } = await createRoom();
-    roomManager.start(code, playerId);
+    const catalog = spyOn(soundService, "activeSoundIds").mockResolvedValue([
+      "sound-a",
+      "sound-b",
+      "sound-c",
+    ]);
+    await roomManager.start(code, playerId);
+    catalog.mockRestore();
     const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "GAME_STARTED" } });

@@ -3,6 +3,7 @@ import { type Player, roomManager } from "../game/runtime/room-manager";
 import { app } from "../http/app";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
+import { soundService } from "../modules/sounds/service";
 import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
@@ -66,6 +67,7 @@ describe("serveur WebSocket", () => {
   let next: () => Promise<ServerMessage>;
   let playerId: string;
   let token: string;
+  let catalog: ReturnType<typeof spyOn<typeof soundService, "activeSoundIds">>;
 
   async function openClient(token: string) {
     const client = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
@@ -94,12 +96,15 @@ describe("serveur WebSocket", () => {
   }
 
   beforeAll(async () => {
+    catalog = spyOn(soundService, "activeSoundIds");
+    catalog.mockResolvedValue(["sound-a", "sound-b", "sound-c"]);
     server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ({ playerId, token } = roomManager.create("Alice"));
     ({ ws, next } = await openClient(token));
   });
 
   afterAll(() => {
+    catalog.mockRestore();
     ws.close();
     server.stop(true);
   });
@@ -220,6 +225,8 @@ describe("serveur WebSocket", () => {
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
     const loading = await heidi.next();
+    if (loading.type !== "phase_changed") throw new Error(loading.type);
+    const soundId = loading.payload.round?.soundId;
     expect(loading).toEqual({
       type: "phase_changed",
       payload: {
@@ -228,7 +235,8 @@ describe("serveur WebSocket", () => {
           id: expect.any(String),
           index: 0,
           total: 3,
-          soundId: null,
+          soundId: expect.stringMatching(/^sound-[abc]$/),
+          soundUrl: `/sounds/${soundId}/playback.mp3`,
           startAt: null,
           scores: {},
         },
@@ -358,6 +366,10 @@ describe("serveur WebSocket", () => {
 
     oscar.ws.send(JSON.stringify({ type: "start_game" }));
     oscar.ws.send(JSON.stringify({ type: "ping", payload: { ts: 1 } }));
+    expect(await oscar.next()).toEqual({
+      type: "error",
+      payload: { code: "INTERNAL_ERROR", message: "Erreur interne" },
+    });
     expect(await oscar.next()).toMatchObject({ type: "pong", payload: { ts: 1 } });
     expect(capture).toHaveBeenCalledWith(expect.any(Error), {
       clientId: host.playerId,
@@ -368,6 +380,44 @@ describe("serveur WebSocket", () => {
     capture.mockRestore();
     start.mockRestore();
     oscar.ws.close();
+  });
+
+  test("refuse le lancement avec une erreur claire si le catalogue est trop petit", async () => {
+    const host = roomManager.create("Rupert");
+    const rupert = await openClientInRoom(host.token);
+    catalog.mockResolvedValueOnce(["sound-a"]);
+
+    rupert.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await rupert.next()).toEqual({
+      type: "error",
+      payload: {
+        code: "NOT_ENOUGH_SOUNDS",
+        message: "Pas assez de sons actifs dans le catalogue : 1 pour 3 nécessaires",
+      },
+    });
+    rupert.ws.close();
+  });
+
+  test("remonte à Sentry l'échec de la lecture du catalogue au lancement", async () => {
+    const host = roomManager.create("Peggy");
+    const peggy = await openClientInRoom(host.token);
+    const capture = spyOn(errorReporter, "capture");
+    catalog.mockRejectedValueOnce(new Error("database down"));
+
+    peggy.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await peggy.next()).toEqual({
+      type: "error",
+      payload: { code: "INTERNAL_ERROR", message: "Erreur interne" },
+    });
+    expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+      clientId: host.playerId,
+      roomCode: host.room.code,
+      messageType: "start_game",
+    });
+    expect(roomManager.get(host.room.code)?.game.phase).toBe("lobby");
+
+    capture.mockRestore();
+    peggy.ws.close();
   });
 
   test("retire le joueur de sa salle à la déconnexion", async () => {

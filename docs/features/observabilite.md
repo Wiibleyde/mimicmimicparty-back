@@ -46,7 +46,7 @@ L'auto-instrumentation Node fonctionne mal sous Bun : les spans HTTP et WebSocke
 | `ws <type>` (`ws ping`, `ws start_game`, `ws invalid`...) | `SERVER` | `src/ws/handler.ts`, un par message WebSocket reçu | `mimic.room.code`, `mimic.player.id`, `mimic.ws.message.type`                |
 | `prisma:client:operation`, `prisma:client:db_query`...    |          | `@prisma/instrumentation`                          | Requête SQL, modèle, opération                                               |
 
-Un span est marqué en erreur pour une réponse HTTP 5xx ou une exception levée en traitant un message WebSocket. L'exception y est attachée (événement `exception`).
+Un span est marqué en erreur pour une réponse HTTP 5xx ou une exception levée en traitant un message WebSocket. L'exception y est attachée (événement `exception`). Un message traité de façon asynchrone (`start_game`, qui lit le catalogue de sons) ne termine son span qu'une fois le traitement fini : le span et `mimic.ws.message.duration` couvrent l'attente, et un échec asynchrone marque aussi le span en erreur.
 
 `url.path` ne contient jamais la query string : le token de connexion WebSocket y passe.
 
