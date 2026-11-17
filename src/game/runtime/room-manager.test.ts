@@ -4,8 +4,10 @@ import { createRoomManager, type SoundCatalog } from "./room-manager";
 
 const catalog: SoundCatalog = { activeSoundIds: async () => ["sound-a", "sound-b", "sound-c"] };
 
-function testRoomManager(options: Parameters<typeof createRoomManager>[0] = {}) {
-  return createRoomManager({ soundCatalog: catalog, random: () => 0, ...options });
+type TestOptions = Parameters<typeof createRoomManager>[1] & { soundCatalog?: SoundCatalog };
+
+function testRoomManager({ soundCatalog = catalog, ...options }: TestOptions = {}) {
+  return createRoomManager(soundCatalog, { random: () => 0, ...options });
 }
 
 describe("roomManager.create", () => {
@@ -265,7 +267,7 @@ describe("roomManager.setLobbyReady", () => {
 });
 
 describe("roomManager.ready", () => {
-  async function startedRoom(options?: Parameters<typeof createRoomManager>[0]) {
+  async function startedRoom(options?: TestOptions) {
     const rooms = testRoomManager(options);
     const updates: string[] = [];
     rooms.onReadyProgress(({ game }) =>

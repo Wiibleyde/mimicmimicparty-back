@@ -69,16 +69,18 @@ export function generateRoomCode(): string {
   return String(10000 + Math.floor(Math.random() * 90000));
 }
 
-export function createRoomManager({
-  generateCode = generateRoomCode,
-  connectTimeoutMs = CONNECT_TIMEOUT_MS,
-  loadingTimeoutMs = LOADING_TIMEOUT_MS,
-  startDelayMs = env.roundStartDelayMs,
-  mode = classicMode as GameMode,
-  newId = () => crypto.randomUUID(),
-  soundCatalog = soundService as SoundCatalog,
-  random = Math.random,
-} = {}) {
+export function createRoomManager(
+  soundCatalog: SoundCatalog,
+  {
+    generateCode = generateRoomCode,
+    connectTimeoutMs = CONNECT_TIMEOUT_MS,
+    loadingTimeoutMs = LOADING_TIMEOUT_MS,
+    startDelayMs = env.roundStartDelayMs,
+    mode = classicMode as GameMode,
+    newId = () => crypto.randomUUID(),
+    random = Math.random,
+  } = {},
+) {
   const rooms = new Map<string, Room>();
   const pendingSessions = new Map<string, Session>();
   const listeners = new Set<(room: Room) => void>();
@@ -282,4 +284,4 @@ export function createRoomManager({
   };
 }
 
-export const roomManager = createRoomManager();
+export const roomManager = createRoomManager(soundService);

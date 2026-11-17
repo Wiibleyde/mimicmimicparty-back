@@ -217,6 +217,21 @@ describe("traces et métriques WebSocket", () => {
     client.ws.close();
   });
 
+  test("marque le span en erreur quand le traitement asynchrone échoue", async () => {
+    const client = await connect();
+    const start = spyOn(roomManager, "start").mockImplementationOnce(() =>
+      Promise.reject(new Error("kaboom")),
+    );
+    client.ws.send(JSON.stringify({ type: "start_game" }));
+    await client.nextMessage();
+
+    const span = spanNamed("ws start_game");
+    expect(span.status.code).toBe(SpanStatusCode.ERROR);
+    expect(span.events.map((e) => e.name)).toContain("exception");
+    start.mockRestore();
+    client.ws.close();
+  });
+
   test("compte les joueurs connectés", async () => {
     const add = spyOn(instruments().connectedPlayers, "add");
     const client = await connect();

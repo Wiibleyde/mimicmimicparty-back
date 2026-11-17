@@ -210,28 +210,33 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       }
     }
 
-    function receive(data: unknown, ws: WSContext, span: Span): string {
+    function receive(
+      data: unknown,
+      ws: WSContext,
+      span: Span,
+    ): { type: string; settled?: Promise<void> } {
       const raw = typeof data === "string" ? data : Buffer.from(data as ArrayBuffer);
       const result = parseClientMessage(raw);
       if (!result.ok) {
         log.warn({ errorCode: result.code }, "Invalid WebSocket message");
         sendError(ws, result.code, result.message);
-        return "invalid";
+        return { type: "invalid" };
       }
 
       const { type } = result.message;
       const fail = (err: unknown) => {
         log.error({ err, type }, "WebSocket message failed");
         errorReporter.capture(err, { clientId: playerId, roomCode: code, messageType: type });
-      };
-      try {
-        dispatch(result.message, ws)?.catch(fail);
-      } catch (err) {
-        fail(err);
         span.recordException(err as Error);
         span.setStatus({ code: SpanStatusCode.ERROR });
+        sendError(ws, "INTERNAL_ERROR", "Erreur interne");
+      };
+      try {
+        return { type, settled: dispatch(result.message, ws)?.catch(fail) };
+      } catch (err) {
+        fail(err);
+        return { type };
       }
-      return type;
     }
 
     return {
@@ -257,13 +262,20 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           { kind: SpanKind.SERVER, attributes: spanAttributes },
           (span) => {
             const start = performance.now();
-            const type = receive(event.data, ws, span);
+            const { type, settled } = receive(event.data, ws, span);
             const attributes = { [telemetryAttributes.wsMessageType]: type };
             span.updateName(`ws ${type}`);
             span.setAttributes(attributes);
-            span.end();
-            instruments().wsMessages.add(1, attributes);
-            instruments().wsMessageDuration.record((performance.now() - start) / 1000, attributes);
+            const finish = () => {
+              span.end();
+              instruments().wsMessages.add(1, attributes);
+              instruments().wsMessageDuration.record(
+                (performance.now() - start) / 1000,
+                attributes,
+              );
+            };
+            if (settled) settled.finally(finish);
+            else finish();
           },
         );
       },

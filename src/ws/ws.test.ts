@@ -366,6 +366,10 @@ describe("serveur WebSocket", () => {
 
     oscar.ws.send(JSON.stringify({ type: "start_game" }));
     oscar.ws.send(JSON.stringify({ type: "ping", payload: { ts: 1 } }));
+    expect(await oscar.next()).toEqual({
+      type: "error",
+      payload: { code: "INTERNAL_ERROR", message: "Erreur interne" },
+    });
     expect(await oscar.next()).toMatchObject({ type: "pong", payload: { ts: 1 } });
     expect(capture).toHaveBeenCalledWith(expect.any(Error), {
       clientId: host.playerId,
@@ -401,7 +405,10 @@ describe("serveur WebSocket", () => {
     catalog.mockRejectedValueOnce(new Error("database down"));
 
     peggy.ws.send(JSON.stringify({ type: "start_game" }));
-    await Bun.sleep(20);
+    expect(await peggy.next()).toEqual({
+      type: "error",
+      payload: { code: "INTERNAL_ERROR", message: "Erreur interne" },
+    });
     expect(capture).toHaveBeenCalledWith(expect.any(Error), {
       clientId: host.playerId,
       roomCode: host.room.code,

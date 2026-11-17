@@ -46,7 +46,8 @@ export type ErrorCode =
   | "PLAYERS_NOT_READY"
   | "NOT_ENOUGH_SOUNDS"
   | "ROUND_NOT_FOUND"
-  | "INVALID_PHASE";
+  | "INVALID_PHASE"
+  | "INTERNAL_ERROR";
 
 export type ParseResult =
   | { ok: true; message: ClientMessage }

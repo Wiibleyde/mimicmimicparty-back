@@ -31,6 +31,6 @@ Les sons de tous les rounds sont tirés au lancement de la partie (`start_game`)
 
 L'ADR (§7) prévoit un tirage à la création de chaque round. Tirer toute la partie au lancement permet de refuser le lancement d'emblée quand le catalogue est trop petit, plutôt qu'au milieu de la partie, et évite une requête en base entre deux rounds.
 
-## Limites
+## Échec de la lecture du catalogue
 
-- Si la lecture du catalogue échoue (base indisponible), l'erreur est loguée (`WebSocket message failed`) et remontée à Sentry, la partie n'est pas lancée, mais l'hôte ne reçoit pas de message d'erreur.
+Si la lecture du catalogue échoue (base indisponible), la partie n'est pas lancée et la salle reste en `lobby`. L'hôte reçoit l'erreur `INTERNAL_ERROR` (« Erreur interne ») et peut relancer. L'erreur est loguée (`WebSocket message failed`), remontée à Sentry et le span `ws start_game` est marqué en erreur.
