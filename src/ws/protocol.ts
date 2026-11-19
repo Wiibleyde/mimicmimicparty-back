@@ -13,6 +13,7 @@ export type PhaseRound = {
   skippedIds: string[];
   revealOrder: string[];
   revealedPlayerId: string | null;
+  takeUrl: string | null;
   scores: Record<string, number>;
 };
 

@@ -41,4 +41,16 @@ describe("createTakeStore", () => {
     expect(store.save("12345", "round-1", "alice", mp3)).toBe(false);
     expect(store.get("67890", "round-9", "carol")).toBe(mp3);
   });
+
+  test("la conversion du round N finie après la réservation du round N+1 n'est pas gardée", () => {
+    const store = createTakeStore();
+    expect(store.claim("12345", "round-1", "alice")).toBe(true);
+    expect(store.claim("12345", "round-2", "alice")).toBe(true);
+    expect(store.save("12345", "round-1", "alice", mp3)).toBe(false);
+    expect(store.get("12345", "round-1", "alice")).toBeUndefined();
+    expect(store.get("12345", "round-2", "alice")).toBeUndefined();
+    expect(store.claim("12345", "round-2", "alice")).toBe(false);
+    store.release("12345", "round-1", "alice");
+    expect(store.claim("12345", "round-2", "alice")).toBe(false);
+  });
 });

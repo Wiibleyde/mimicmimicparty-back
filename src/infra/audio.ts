@@ -76,26 +76,44 @@ export const ffmpegAudio: AudioProcessor = {
   },
 
   transcodeForPlayback(path, maxDurationMs) {
-    return encodeMp3(path, maxDurationMs, "128k", ["-af", PLAYBACK_LOUDNESS]);
+    return encodeMp3(path, maxDurationMs, "128k", { output: ["-af", PLAYBACK_LOUDNESS] });
   },
 };
 
-// Sans loudnorm : une prise peut être un silence numérique (micro coupé), qui fait planter l'encodeur.
-export function transcodeTake(path: string, maxDurationMs: number): Promise<ArrayBuffer> {
-  return encodeMp3(path, maxDurationMs, "64k", []);
+export type TakeDemuxer = "matroska" | "ogg" | "mov";
+
+/**
+ * Démuxeur imposé (pas de détection sur un fichier envoyé par un joueur) et un seul thread.
+ * Sans loudnorm : une prise peut être un silence numérique (micro coupé), qui fait planter l'encodeur.
+ */
+export function transcodeTake(
+  path: string,
+  maxDurationMs: number,
+  demuxer: TakeDemuxer,
+): Promise<ArrayBuffer> {
+  return encodeMp3(path, maxDurationMs, "64k", {
+    input: ["-threads", "1", "-f", demuxer],
+    output: ["-threads", "1"],
+  });
 }
 
-function encodeMp3(path: string, maxDurationMs: number, bitrate: string, filters: string[]) {
+function encodeMp3(
+  path: string,
+  maxDurationMs: number,
+  bitrate: string,
+  { input = [], output = [] }: { input?: string[]; output?: string[] },
+) {
   return run([
     "ffmpeg",
     "-v",
     "error",
+    ...input,
     ...localInput(path),
     ...cutAt(maxDurationMs),
     "-vn",
     "-ac",
     "1",
-    ...filters,
+    ...output,
     "-ar",
     "44100",
     "-c:a",

@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { rateLimit } from "../../http/middlewares/rate-limit";
 import { sendRanged } from "../../http/range";
@@ -23,7 +24,7 @@ const uploadTakeRoute = createRoute({
     params: z.object({ code, roundId: z.uuid() }),
     body: {
       required: true,
-      description: "Enregistrement brut de la prise, 512 Kio maximum, coupé à 15 s",
+      description: "Enregistrement brut de la prise, 512 Kio maximum, coupé à 16 s",
       content: Object.fromEntries(TAKE_CONTENT_TYPES.map((type) => [type, binary])),
     },
   },
@@ -58,8 +59,12 @@ const uploadTakeRoute = createRoute({
       description: "`UNSUPPORTED_FORMAT` : ni audio/webm, ni audio/ogg, ni audio/mp4",
       content: errorContent,
     },
-    422: { description: "`INVALID_AUDIO` : illisible", content: errorContent },
+    422: { description: "`INVALID_AUDIO` : illisible ou vide", content: errorContent },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
+    503: {
+      description: "`SERVER_BUSY` : trop de conversions en cours, réessayer",
+      content: errorContent,
+    },
   },
 });
 
@@ -87,7 +92,8 @@ const takeRoute = createRoute({
     206: { description: "Plage demandée par `Range`", content: { "audio/mpeg": binary } },
     400: { description: "`INVALID_REQUEST`", content: errorContent },
     404: {
-      description: "`TAKE_NOT_FOUND` : pas de prise, ou round terminé",
+      description:
+        "`TAKE_NOT_FOUND` : pas de prise, hors phase `reveal` ou joueur pas encore révélé",
       content: errorContent,
     },
     416: { description: "Plage hors du fichier" },
@@ -105,7 +111,11 @@ const uploadErrors = {
     message: "Formats acceptés : audio/webm, audio/ogg, audio/mp4",
   },
   INVALID_AUDIO: { status: 422, message: "Le fichier audio est illisible" },
+  SERVER_BUSY: { status: 503, message: "Serveur occupé, réessaie dans un instant" },
 } as const satisfies Record<UploadTakeError, { status: number; message: string }>;
+
+const bearerToken = (c: Context) =>
+  /^bearer\s+(.+)$/i.exec(c.req.header("Authorization") ?? "")?.[1] ?? "";
 
 export function createTakeRoutes(service: TakeService) {
   const router = createRouter();
@@ -114,9 +124,21 @@ export function createTakeRoutes(service: TakeService) {
     scheme: "bearer",
     description: "`sessionToken` reçu à la création ou à la jonction de la salle",
   });
+  // Contrôles avant bodyLimit : un corps envoyé en chunked n'est pas lu sans session valide.
+  const precheck: MiddlewareHandler = async (c, next) => {
+    const checked = service.check({
+      code: c.req.param("code") ?? "",
+      roundId: c.req.param("roundId") ?? "",
+      sessionToken: bearerToken(c),
+    });
+    if (checked.ok) return next();
+    const { status, message } = uploadErrors[checked.code];
+    return c.json(errorBody(checked.code, message), status);
+  };
   router.post(
     "/rooms/:code/rounds/:roundId/take",
     rateLimit(limits.takeUploadRate),
+    precheck,
     bodyLimit({
       maxSize: limits.takeAudioMaxBytes,
       onError: (c) => c.json(errorBody("TAKE_TOO_LARGE", "La prise dépasse 512 Kio"), 413),
@@ -129,7 +151,7 @@ export function createTakeRoutes(service: TakeService) {
       const result = await service.upload({
         code,
         roundId,
-        sessionToken: /^bearer\s+(.+)$/i.exec(c.req.header("Authorization") ?? "")?.[1] ?? "",
+        sessionToken: bearerToken(c),
         contentType: c.req.header("Content-Type"),
         read: () => c.req.arrayBuffer(),
       });
@@ -142,7 +164,7 @@ export function createTakeRoutes(service: TakeService) {
     .openapi(takeRoute, async (c) => {
       const { code, roundId, file } = c.req.valid("param");
       const playerId = TAKE_FILE.exec(file)?.[1] ?? "";
-      const mp3 = service.get(code, roundId, playerId);
+      const mp3 = service.playable(code, roundId, playerId);
       if (!mp3) {
         return c.json(errorBody("TAKE_NOT_FOUND", "Aucune prise pour ce joueur et ce round"), 404);
       }

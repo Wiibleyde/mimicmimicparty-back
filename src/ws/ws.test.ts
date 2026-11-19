@@ -6,6 +6,7 @@ import { app } from "../http/app";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
 import { soundService } from "../modules/sounds/service";
+import { takeService } from "../modules/takes/service";
 import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
@@ -299,6 +300,7 @@ describe("serveur WebSocket", () => {
           skippedIds: [],
           revealOrder: [],
           revealedPlayerId: null,
+          takeUrl: null,
           scores: {},
         },
         deadline: expect.any(Number),
@@ -627,6 +629,8 @@ describe("serveur WebSocket", () => {
       host.room.game,
     );
     expect(host.room.game.phase).toBe("reveal");
+    const takeUrl = `/rooms/${host.room.code}/rounds/${host.room.game.round?.id}/takes/${guest.playerId}.mp3`;
+    const revealedTake = spyOn(takeService, "revealedTakeUrl").mockReturnValue(takeUrl);
 
     const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
     const messages: ServerMessage[] = [];
@@ -642,10 +646,16 @@ describe("serveur WebSocket", () => {
     expect(messages.find((m) => m.type === "phase_changed")).toMatchObject({
       payload: {
         phase: "reveal",
-        round: { revealOrder: [guest.playerId, host.playerId], revealedPlayerId: guest.playerId },
+        round: {
+          revealOrder: [guest.playerId, host.playerId],
+          revealedPlayerId: guest.playerId,
+          takeUrl,
+        },
         deadline: expect.any(Number),
       },
     });
+    expect(revealedTake).toHaveBeenCalledWith(host.room);
+    revealedTake.mockRestore();
     back.close();
     roomManager.leave(host.room.code, guest.playerId);
     roomManager.leave(host.room.code, host.playerId);

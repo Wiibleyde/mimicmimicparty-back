@@ -25,9 +25,11 @@ app.use(requestLogger);
 const apiSecureHeaders = secureHeaders();
 // Sons et prises sont lus par <audio> depuis l'origine du front, en requête no-cors : same-origin les bloquerait.
 const mediaSecureHeaders = secureHeaders({ crossOriginResourcePolicy: "cross-origin" });
-const MEDIA_PATH = /^\/(sounds\/|rooms\/[^/]+\/rounds\/[^/]+\/takes\/)/;
+const TAKE_PATH = /^\/rooms\/[^/]+\/rounds\/[^/]+\/takes\//;
+const isMedia = (method: string, path: string) =>
+  path.startsWith("/sounds/") || (method === "GET" && TAKE_PATH.test(path));
 app.use((c, next) =>
-  (MEDIA_PATH.test(c.req.path) ? mediaSecureHeaders : apiSecureHeaders)(c, next),
+  (isMedia(c.req.method, c.req.path) ? mediaSecureHeaders : apiSecureHeaders)(c, next),
 );
 app.use(cors({ origin: env.frontOrigin }));
 app.use(rateLimit(limits.globalRate));
