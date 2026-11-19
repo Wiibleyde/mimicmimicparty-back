@@ -116,6 +116,10 @@ de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/fe
 
 Catalogue de sons (table `Sound`, fichiers dans Garage), routes `/admin/sounds` protégées par `ADMIN_API_KEY` (vide par défaut : routes désactivées) et import en lot : [`docs/features/sounds.md`](docs/features/sounds.md). ffmpeg est requis pour lancer le back hors Docker.
 
+## Audio des prises
+
+Envoi de l'enregistrement d'une imitation (`POST /rooms/{code}/rounds/{roundId}/take`, avant `imitation_submitted`), converti en MP3 et servi pendant le round pour le reveal : [`docs/features/takes.md`](docs/features/takes.md).
+
 ## Scoring
 
 Features d'un son (contour de pitch, onsets) et scores de pitch et de rythme, en TypeScript pur dans `src/game/scoring/` :

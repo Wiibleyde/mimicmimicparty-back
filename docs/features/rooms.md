@@ -127,7 +127,7 @@ Pendant le délai de grâce, le joueur reste dans `room.players` avec `connected
 
 ### Token de session
 
-Les réponses HTTP de création et de jonction contiennent aussi un `sessionToken` aléatoire, réutilisable, que le client garde en `sessionStorage`. Il expire quand le joueur est retiré ou que la salle est fermée.
+Les réponses HTTP de création et de jonction contiennent aussi un `sessionToken` aléatoire, réutilisable, que le client garde en `sessionStorage`. Il expire quand le joueur est retiré ou que la salle est fermée. Il sert aussi à authentifier l'envoi de l'audio d'une prise (`Authorization: Bearer <sessionToken>`, voir [`takes.md`](takes.md)).
 
 ### Rejoin
 

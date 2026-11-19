@@ -18,6 +18,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 - `src/game/scoring/` : extraction des features d'un son et scores de pitch et de rythme, purs. `features.ts` est recopié dans le front (SCRUM-46) : même règle de synchronisation que `protocol.ts`. Voir `docs/features/scoring.md`.
 - `src/modules/sounds/` : catalogue de sons (repository Prisma, service d'ajout, routes `/admin/sounds` protégées par `ADMIN_API_KEY`, `/sounds/{id}/playback.mp3` publique qui sert le MP3 depuis Garage). `src/infra/audio.ts` : ffmpeg/ffprobe, seul endroit qui lance ffmpeg. Import en lot : `scripts/sounds-import.ts`. Voir `docs/features/sounds.md`.
 - `src/modules/rooms/routes.ts` : créer et rejoindre une salle en HTTP. Le WebSocket ne sert qu'au temps réel (ADR 0006).
+- `src/modules/takes/` : audio des prises (envoi authentifié par `sessionToken`, conversion MP3, stockage en mémoire jusqu'à la fin du round, lecture), voir `docs/features/takes.md`.
 - `src/ws/protocol.ts` : types et validation des messages. **Doit rester synchronisé** avec `src/lib/ws/protocol.ts` du repo front : toute modification du protocole se fait dans les deux repos, et le tableau du `README.md` est mis à jour.
 - Tests avec `bun test` (fichiers `*.test.ts` à côté du code testé).
 
