@@ -6,7 +6,7 @@ const freeMode: GameMode = {
   id: "test",
   rounds: 3,
   uniqueSounds: false,
-  durations: { listeningMs: 1, imitatingMs: 1, resultsMs: 1 },
+  durations: { listeningMs: 1, imitatingMs: 1, submitGraceMs: 1, revealPaddingMs: 1, resultsMs: 1 },
 };
 const uniqueMode: GameMode = { ...freeMode, uniqueSounds: true };
 

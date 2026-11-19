@@ -30,11 +30,16 @@ const admissionSchema = z
         nickname: z.string(),
         color: z.enum(PLAYER_COLORS),
         lobbyReady: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
+        connected: z.boolean().openapi({ description: "`false` pendant le délai de reconnexion" }),
       }),
     ),
     token: z
       .string()
       .openapi({ description: "À passer à `/ws?token=`, usage unique, expire en 30 s" }),
+    sessionToken: z.string().openapi({
+      description:
+        "Pour se reconnecter via le message `rejoin`, valable tant que le joueur est dans la salle",
+    }),
   })
   .openapi("RoomAdmission");
 
@@ -88,8 +93,15 @@ const joinErrors = {
   NICKNAME_TAKEN: { status: 409, message: "Ce pseudo est déjà pris dans la salle" },
 } as const;
 
-function toBody({ room, playerId, token }: Admission) {
-  return { code: room.code, playerId, hostId: room.hostId, players: room.players, token };
+function toBody({ room, playerId, token, sessionToken }: Admission) {
+  return {
+    code: room.code,
+    playerId,
+    hostId: room.hostId,
+    players: room.players,
+    token,
+    sessionToken,
+  };
 }
 
 const router = createRouter();

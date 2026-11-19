@@ -177,6 +177,31 @@ describe("GET /admin/sounds", () => {
   });
 });
 
+describe("GET /admin/sounds/{id}/features", () => {
+  test("renvoie les features de référence du son", async () => {
+    const { res, router } = await addSound();
+    const { id } = (await res.json()) as Sound;
+    const features = await router.request(`/admin/sounds/${id}/features`, { headers: auth });
+    expect(features.status).toBe(200);
+    const body = (await features.json()) as { features: { hopMs: number; onsets: number[] } };
+    expect(body.features).toMatchObject({ version: 1, sampleRate: 16_000, hopMs: 10 });
+    expect(body.features.onsets.length).toBeGreaterThan(0);
+  });
+
+  test("renvoie 404 SOUND_NOT_FOUND pour un id inconnu", async () => {
+    const res = await routes().request(`/admin/sounds/${crypto.randomUUID()}/features`, {
+      headers: auth,
+    });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "SOUND_NOT_FOUND" } });
+  });
+
+  test("exige la clé admin", async () => {
+    const res = await routes().request(`/admin/sounds/${crypto.randomUUID()}/features`);
+    expect(res.status).toBe(401);
+  });
+});
+
 describe("PATCH /admin/sounds/{id}", () => {
   test("modifie et désactive un son", async () => {
     const { res, router } = await addSound(routes(), { category: "animaux" });

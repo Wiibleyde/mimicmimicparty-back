@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { parseRange } from "../../http/range";
+import { sendRanged } from "../../http/range";
 import { createRouter } from "../../http/router";
 import { env } from "../../lib/env";
 import { errorBody, errorResponseSchema, notFoundHandler } from "../../lib/errors";
@@ -107,6 +107,40 @@ const listSoundsRoute = createRoute({
       content: { "application/json": { schema: z.object({ sounds: z.array(soundSchema) }) } },
     },
     ...authResponses,
+  },
+});
+
+const featuresSchema = z
+  .object({
+    version: z.number().int(),
+    sampleRate: z.number().int().openapi({ example: 16000 }),
+    hopMs: z.number().int().openapi({ example: 10 }),
+    durationMs: z.number(),
+    pitch: z.array(z.number().nullable()).openapi({
+      description: "Demi-ton MIDI par trame de `hopMs`, `null` si non voisée",
+      example: [null, 57.02, 57.1],
+    }),
+    onsets: z.array(z.number()).openapi({ description: "Attaques en ms", example: [120, 480] }),
+  })
+  .openapi("SoundFeatures");
+
+const featuresRoute = createRoute({
+  method: "get",
+  path: "/admin/sounds/{id}/features",
+  security,
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Features de référence du son, celles qu'utilise le scoring en partie",
+      content: { "application/json": { schema: z.object({ features: featuresSchema }) } },
+    },
+    400: { description: "`INVALID_REQUEST` : id invalide", content: errorContent },
+    401: authResponses[401],
+    404: {
+      description:
+        "`SOUND_NOT_FOUND` (id inconnu ou features invalides), ou `NOT_FOUND` si `ADMIN_API_KEY` n'est pas configurée",
+      content: errorContent,
+    },
   },
 });
 
@@ -260,6 +294,12 @@ export function createSoundRoutes({
       const sounds = await service.list();
       return c.json({ sounds: sounds.map(toBody) }, 200);
     })
+    .openapi(featuresRoute, async (c) => {
+      const { id } = c.req.valid("param");
+      const features = (await service.referenceFeatures([id])).get(id);
+      if (!features) return c.json(soundNotFound, 404);
+      return c.json({ features }, 200);
+    })
     .openapi(updateSoundRoute, async (c) => {
       const { category: newCategory, ...patch } = c.req.valid("json");
       const result = await service.update(c.req.valid("param").id, {
@@ -275,28 +315,10 @@ export function createSoundRoutes({
     .openapi(playbackRoute, async (c) => {
       const file = await service.playback(c.req.valid("param").id);
       if (!file) return c.json(soundNotFound, 404);
-      const headers = {
+      // Un MP3 de lecture fait au plus environ 250 Ko : il est lu en entier en mémoire.
+      return sendRanged(c, file, c.req.valid("header").range, {
         "Content-Type": "audio/mpeg",
         "Cache-Control": "public, max-age=31536000, immutable",
-        "Accept-Ranges": "bytes",
-      };
-      const range = parseRange(c.req.valid("header").range, file.size);
-      if (range.kind === "unsatisfiable") {
-        return c.body(null, 416, { ...headers, "Content-Range": `bytes */${file.size}` });
-      }
-      // Octets plutôt qu'un flux : Bun ignore Content-Length sur un flux et répond en chunked.
-      // Un MP3 de lecture fait au plus environ 250 Ko.
-      if (range.kind === "full") {
-        return c.body(await file.slice(0, file.size).arrayBuffer(), 200, {
-          ...headers,
-          "Content-Length": String(file.size),
-        });
-      }
-      const { start, end } = range;
-      return c.body(await file.slice(start, end + 1).arrayBuffer(), 206, {
-        ...headers,
-        "Content-Length": String(end - start + 1),
-        "Content-Range": `bytes ${start}-${end}/${file.size}`,
       });
     });
 }

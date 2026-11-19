@@ -35,7 +35,9 @@ Les deux routes répondent `201` avec :
   "code": "12345",
   "playerId": "...",
   "hostId": "...",
-  "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }],
+  "players": [
+    { "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false, "connected": true }
+  ],
   "token": "..."
 }
 ```
@@ -65,7 +67,15 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
   "type": "players_updated",
   "payload": {
     "hostId": "...",
-    "players": [{ "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false }]
+    "players": [
+      {
+        "id": "...",
+        "nickname": "Alice",
+        "color": "chart-2",
+        "lobbyReady": false,
+        "connected": true
+      }
+    ]
   }
 }
 ```
@@ -89,32 +99,51 @@ Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
 - `lobbyReady` ne bouge plus après le lancement : il ne reflète pas le chargement du round.
 - Le statut de l'hôte n'est pas pris en compte pour le lancement : il peut l'envoyer, rien ne l'y oblige.
 - Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
+- Quand l'hôte rejoue une partie terminée (`play_again`, voir [game-phases.md](game-phases.md#rejouer-scrum-128)), `lobbyReady` repasse à `false` pour tous les joueurs.
 
 Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
 
 ## Lancer la partie (SCRUM-36)
 
-L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
-| `error.code`           | Cas                                                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                     |
-| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                 |
-| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                        |
-| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le mode de jeu, voir [round-loading.md](round-loading.md) |
+| `error.code`           | Cas                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                          |
+| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                      |
+| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                             |
+| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le nombre de rounds, voir [round-loading.md](round-loading.md) |
 
 Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
-## Départ
+## Départ et reconnexion (SCRUM-88, SCRUM-89)
 
-Le joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
+Un joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
 
-- à la fermeture de sa connexion WebSocket, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s (connexion perdue sans fermeture propre) ;
+- `RECONNECT_GRACE_MS` (30 s) après la fermeture de sa connexion WebSocket sans qu'il se soit reconnecté, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s ;
 - s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP.
 
-Une salle vide est supprimée et son code redevient disponible. Si l'hôte quitte une salle non vide, `hostId` passe au plus ancien joueur restant.
+Pendant le délai de grâce, le joueur reste dans `room.players` avec `connected: false` : son état de salle et de round est conservé. Le serveur diffuse alors `players_updated` puis `{ "type": "player_disconnected", "payload": { "playerId": "..." } }` aux autres joueurs.
+
+### Token de session
+
+Les réponses HTTP de création et de jonction contiennent aussi un `sessionToken` aléatoire, réutilisable, que le client garde en `sessionStorage`. Il expire quand le joueur est retiré ou que la salle est fermée. Il sert aussi à authentifier l'envoi de l'audio d'une prise (`Authorization: Bearer <sessionToken>`, voir [`takes.md`](takes.md)).
+
+### Rejoin
+
+Le client ouvre `/ws?rejoin` (sans `token`) et envoie dans les 10 s :
+
+```json
+{ "type": "rejoin", "payload": { "code": "12345", "sessionToken": "..." } }
+```
+
+Le serveur répond comme à une première connexion : `welcome` avec le `clientId` d'origine, `players_updated`, et hors lobby l'état de la phase (`phase_changed`, `ready_progress`, `round_started`). Les autres joueurs reçoivent `players_updated` puis `{ "type": "player_reconnected", "payload": { "playerId": "..." } }`. Si le joueur avait encore une connexion ouverte, elle est fermée au profit de la nouvelle. Cette ancienne connexion reçoit la fermeture `1000` avec la raison `Replaced by a new connection` : le client ne doit pas relancer `rejoin` après celle-ci, sinon deux onglets du même joueur se remplaceraient en boucle. Un `rejoin` réussi annule aussi le `token` de connexion encore en attente du joueur, qui ne peut donc plus le faire expulser au timeout de 30 s.
+
+Session absente, invalide ou expirée, ou autre message avant `rejoin` : erreur `INVALID_SESSION` puis fermeture avec le code 1008. Sans `rejoin` après 10 s, la connexion est aussi fermée.
+
+Une salle vide est supprimée et son code redevient disponible. Si l'hôte est retiré d'une salle non vide, `hostId` passe au plus ancien joueur restant.
 
 ## Limites
 
-- Pas de reconnexion : le token est consommé à la première connexion.
+- Les sessions vivent en mémoire : un redémarrage du serveur les perd.
 - Pas de nombre minimum de joueurs pour lancer la partie.

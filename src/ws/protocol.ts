@@ -1,5 +1,10 @@
+import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { Phase } from "../game/core/machine";
 import type { PlaybackReport, Player } from "../game/runtime/room-manager";
+import type { SoundFeatures } from "../game/scoring/features";
+import type { RoundResults, TakeScore } from "../game/scoring/take";
+import { describeFeaturesError, featuresSchema } from "../lib/features-schema";
+import { limits } from "../lib/limits";
 
 export type PhaseRound = {
   id: string;
@@ -9,16 +14,23 @@ export type PhaseRound = {
   soundUrl: string | null;
   startAt: number | null;
   skippedIds: string[];
+  revealOrder: string[];
+  revealedPlayerId: string | null;
+  takeUrl: string | null;
+  revealedScore: TakeScore | null;
   scores: Record<string, number>;
 };
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
-  | { type: "start_game" }
+  | { type: "rejoin"; payload: { code: string; sessionToken: string } }
+  | { type: "start_game"; payload?: { rounds?: number } }
+  | { type: "next" }
   | { type: "lobby_ready"; payload: { ready: boolean } }
+  | { type: "play_again" }
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
-  | { type: "imitation_submitted"; payload: { roundId: string } }
+  | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -27,6 +39,8 @@ export type ServerMessage =
       type: "players_updated";
       payload: { hostId: string; players: Player[] };
     }
+  | { type: "player_disconnected"; payload: { playerId: string } }
+  | { type: "player_reconnected"; payload: { playerId: string } }
   | { type: "game_started" }
   | {
       type: "phase_changed";
@@ -34,6 +48,8 @@ export type ServerMessage =
     }
   | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
   | { type: "round_started"; payload: { roundId: string; startAt: number } }
+  | { type: "round_results"; payload: RoundResults }
+  | { type: "leaderboard"; payload: { entries: LeaderboardEntry[] } }
   | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
@@ -49,6 +65,7 @@ export type ErrorCode =
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
   | "PLAYER_SKIPPED"
+  | "INVALID_SESSION"
   | "INTERNAL_ERROR";
 
 export type ParseResult =
@@ -58,6 +75,9 @@ export type ParseResult =
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+const isRoundCount = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= limits.maxRounds;
 
 export function parseClientMessage(raw: string | Buffer): ParseResult {
   let data: unknown;
@@ -83,8 +103,38 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         code: "INVALID_MESSAGE",
         message: "`ping` requires a numeric `payload.ts`",
       };
-    case "start_game":
-      return { ok: true, message: { type: "start_game" } };
+    case "rejoin":
+      if (
+        isRecord(payload) &&
+        typeof payload.code === "string" &&
+        typeof payload.sessionToken === "string"
+      ) {
+        const { code, sessionToken } = payload;
+        return { ok: true, message: { type: "rejoin", payload: { code, sessionToken } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`rejoin` requires string `payload.code` and `payload.sessionToken`",
+      };
+    case "start_game": {
+      const rounds = isRecord(payload) ? payload.rounds : undefined;
+      if (rounds === undefined && (payload === undefined || isRecord(payload))) {
+        return { ok: true, message: { type: "start_game" } };
+      }
+      if (isRoundCount(rounds)) {
+        return { ok: true, message: { type: "start_game", payload: { rounds } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+      };
+    }
+    case "play_again":
+      return { ok: true, message: { type: "play_again" } };
+    case "next":
+      return { ok: true, message: { type: "next" } };
     case "lobby_ready":
       if (isRecord(payload) && typeof payload.ready === "boolean") {
         return { ok: true, message: { type: "lobby_ready", payload: { ready: payload.ready } } };
@@ -118,18 +168,28 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message:
           "`playback_started` requires a string `payload.roundId` and a numeric `payload.playedAt`",
       };
-    case "imitation_submitted":
-      if (isRecord(payload) && typeof payload.roundId === "string") {
+    case "imitation_submitted": {
+      if (!isRecord(payload) || typeof payload.roundId !== "string") {
         return {
-          ok: true,
-          message: { type: "imitation_submitted", payload: { roundId: payload.roundId } },
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: "`imitation_submitted` requires a string `payload.roundId`",
         };
       }
+      const features = featuresSchema.safeParse(payload.features);
+      if (!features.success) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: `\`imitation_submitted\` has invalid ${describeFeaturesError(features.error)}`,
+        };
+      }
+      const { roundId } = payload;
       return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: "`imitation_submitted` requires a string `payload.roundId`",
+        ok: true,
+        message: { type: "imitation_submitted", payload: { roundId, features: features.data } },
       };
+    }
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };

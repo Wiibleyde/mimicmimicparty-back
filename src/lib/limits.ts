@@ -11,4 +11,9 @@ export const limits = {
   wsMessages: { max: 20, windowMs: 1_000 },
   soundMaxBytes: 5 * 1024 * 1024,
   soundMaxDurationMs: 15_000,
+  takeMaxDurationMs: 16_000,
+  takeAudioMaxBytes: 512 * 1024,
+  takeUploadRate: { max: 30, windowMs: MINUTE_MS },
+  takeTranscodesMax: 4,
+  maxRounds: 10,
 } satisfies Record<string, number | RateWindow>;

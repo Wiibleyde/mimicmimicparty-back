@@ -1,13 +1,39 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { type GameEvent, type GameState, transition } from "../game/core/machine";
 import { type Player, roomManager } from "../game/runtime/room-manager";
+import type { SoundFeatures } from "../game/scoring/features";
+import { scoreTake } from "../game/scoring/take";
 import { app } from "../http/app";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
 import { soundService } from "../modules/sounds/service";
+import { takeService } from "../modules/takes/service";
 import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
+const features: SoundFeatures = {
+  version: 1,
+  sampleRate: 16_000,
+  hopMs: 20,
+  durationMs: 1000,
+  pitch: [60, null],
+  onsets: [0],
+};
+
 describe("parseClientMessage", () => {
+  test("parse un rejoin et refuse un rejoin incomplet", () => {
+    expect(
+      parseClientMessage('{"type":"rejoin","payload":{"code":"12345","sessionToken":"abc"}}'),
+    ).toEqual({
+      ok: true,
+      message: { type: "rejoin", payload: { code: "12345", sessionToken: "abc" } },
+    });
+    expect(parseClientMessage('{"type":"rejoin","payload":{"code":"12345"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("accepte un ping valide", () => {
     expect(parseClientMessage('{"type":"ping","payload":{"ts":1}}')).toEqual({
       ok: true,
@@ -20,6 +46,31 @@ describe("parseClientMessage", () => {
       ok: true,
       message: { type: "start_game" },
     });
+  });
+
+  test("accepte un play_again sans payload", () => {
+    expect(parseClientMessage('{"type":"play_again"}')).toEqual({
+      ok: true,
+      message: { type: "play_again" },
+    });
+  });
+
+  test("parse le nombre de rounds de start_game et refuse hors bornes", () => {
+    expect(parseClientMessage('{"type":"start_game","payload":{}}')).toEqual({
+      ok: true,
+      message: { type: "start_game" },
+    });
+    for (const rounds of [1, limits.maxRounds]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { rounds } })),
+      ).toEqual({ ok: true, message: { type: "start_game", payload: { rounds } } });
+    }
+    for (const payload of [{ rounds: 0 }, { rounds: limits.maxRounds + 1 }, { rounds: 2.5 }, 3]) {
+      expect(parseClientMessage(JSON.stringify({ type: "start_game", payload }))).toMatchObject({
+        ok: false,
+        code: "INVALID_MESSAGE",
+      });
+    }
   });
 
   test("rejette un JSON invalide", () => {
@@ -53,6 +104,17 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("parse un imitation_submitted avec ses features", () => {
+    expect(
+      parseClientMessage(
+        JSON.stringify({ type: "imitation_submitted", payload: { roundId: "r", features } }),
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: "imitation_submitted", payload: { roundId: "r", features } },
+    });
+  });
+
   test("rejette un payload invalide", () => {
     expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
       ok: false,
@@ -68,6 +130,7 @@ describe("serveur WebSocket", () => {
   let playerId: string;
   let token: string;
   let catalog: ReturnType<typeof spyOn<typeof soundService, "activeSoundIds">>;
+  let references: ReturnType<typeof spyOn<typeof soundService, "referenceFeatures">>;
 
   async function openClient(token: string) {
     const client = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
@@ -98,6 +161,8 @@ describe("serveur WebSocket", () => {
   beforeAll(async () => {
     catalog = spyOn(soundService, "activeSoundIds");
     catalog.mockResolvedValue(["sound-a", "sound-b", "sound-c"]);
+    references = spyOn(soundService, "referenceFeatures");
+    references.mockImplementation(async (ids) => new Map(ids.map((id) => [id, features])));
     server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ({ playerId, token } = roomManager.create("Alice"));
     ({ ws, next } = await openClient(token));
@@ -105,6 +170,7 @@ describe("serveur WebSocket", () => {
 
   afterAll(() => {
     catalog.mockRestore();
+    references.mockRestore();
     ws.close();
     server.stop(true);
   });
@@ -115,7 +181,9 @@ describe("serveur WebSocket", () => {
       type: "players_updated",
       payload: {
         hostId: playerId,
-        players: [{ id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false }],
+        players: [
+          { id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false, connected: true },
+        ],
       },
     });
   });
@@ -175,12 +243,14 @@ describe("serveur WebSocket", () => {
       nickname: "Frank",
       color: "chart-2",
       lobbyReady: false,
+      connected: true,
     };
     const gracePlayer: Player = {
       id: guest.playerId,
       nickname: "Grace",
       color: "chart-2",
       lobbyReady: false,
+      connected: true,
     };
     expect(await frank.next()).toEqual({
       type: "players_updated",
@@ -189,6 +259,18 @@ describe("serveur WebSocket", () => {
 
     const grace = await openClientInRoom(guest.token);
     frank.ws.close();
+    expect(await grace.next()).toEqual({
+      type: "players_updated",
+      payload: {
+        hostId: host.playerId,
+        players: [{ ...frankPlayer, connected: false }, gracePlayer],
+      },
+    });
+    expect(await grace.next()).toEqual({
+      type: "player_disconnected",
+      payload: { playerId: host.playerId },
+    });
+    roomManager.leave(host.room.code, host.playerId);
     expect(await grace.next()).toEqual({
       type: "players_updated",
       payload: { hostId: guest.playerId, players: [gracePlayer] },
@@ -239,6 +321,10 @@ describe("serveur WebSocket", () => {
           soundUrl: `/sounds/${soundId}/playback.mp3`,
           startAt: null,
           skippedIds: [],
+          revealOrder: [],
+          revealedPlayerId: null,
+          takeUrl: null,
+          revealedScore: null,
           scores: {},
         },
         deadline: expect.any(Number),
@@ -281,7 +367,21 @@ describe("serveur WebSocket", () => {
     if (progress.type !== "ready_progress") throw new Error(progress.type);
     const { roundId } = progress.payload;
 
-    karl.ws.send(JSON.stringify({ type: "imitation_submitted", payload: { roundId } }));
+    karl.ws.send(
+      JSON.stringify({
+        type: "imitation_submitted",
+        payload: { roundId, features: { ...features, onsets: [500, 100] } },
+      }),
+    );
+    expect(await karl.next()).toEqual({
+      type: "error",
+      payload: {
+        code: "INVALID_MESSAGE",
+        message: "`imitation_submitted` has invalid features.onsets.1: must be strictly increasing",
+      },
+    });
+
+    karl.ws.send(JSON.stringify({ type: "imitation_submitted", payload: { roundId, features } }));
     expect(await karl.next()).toMatchObject({
       type: "error",
       payload: { code: "INVALID_PHASE" },
@@ -330,6 +430,63 @@ describe("serveur WebSocket", () => {
     expect(await karl.next()).toEqual(report);
     judy.ws.close();
     karl.ws.close();
+  });
+
+  test("relance une partie terminée dans la même salle quand l'hôte rejoue", async () => {
+    const host = roomManager.create("Nina");
+    const nina = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Oscar");
+    if (!guest.ok) throw new Error(guest.code);
+    await nina.next();
+    const oscar = await openClientInRoom(guest.token);
+    oscar.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    await nina.next();
+    await oscar.next();
+
+    nina.ws.send(JSON.stringify({ type: "play_again" }));
+    expect(await nina.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
+
+    nina.ws.send(JSON.stringify({ type: "start_game" }));
+    for (const client of [nina, oscar]) for (let i = 0; i < 3; i++) await client.next();
+    const room = roomManager.get(host.room.code);
+    if (!room) throw new Error("room not found");
+    clearTimeout(room.phaseTimer);
+    room.game = { ...room.game, phase: "finished" };
+
+    oscar.ws.send(JSON.stringify({ type: "play_again" }));
+    expect(await oscar.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
+
+    nina.ws.send(JSON.stringify({ type: "play_again" }));
+    const lobby = {
+      type: "phase_changed",
+      payload: { phase: "lobby", round: null, deadline: null },
+    };
+    const players = {
+      type: "players_updated",
+      payload: {
+        hostId: host.playerId,
+        players: [
+          { id: host.playerId, lobbyReady: false },
+          { id: guest.playerId, lobbyReady: false },
+        ],
+      },
+    };
+    for (const client of [nina, oscar]) {
+      expect(await client.next()).toEqual(lobby as ServerMessage);
+      expect(await client.next()).toMatchObject(players);
+    }
+
+    oscar.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    await nina.next();
+    await oscar.next();
+    nina.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await nina.next()).toEqual({ type: "game_started" });
+    expect(await nina.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "loading", round: { index: 0 } },
+    });
+    nina.ws.close();
+    oscar.ws.close();
   });
 
   async function closeCodeAfter(send: (client: WebSocket) => void) {
@@ -421,13 +578,314 @@ describe("serveur WebSocket", () => {
     peggy.ws.close();
   });
 
-  test("retire le joueur de sa salle à la déconnexion", async () => {
-    const { room, token } = roomManager.create("Dave");
+  test("marque le joueur déconnecté sans le retirer de sa salle", async () => {
+    const { room, token, playerId: daveId } = roomManager.create("Dave");
     const host = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
     await new Promise((resolve) => host.addEventListener("open", resolve, { once: true }));
     host.close();
     await new Promise((resolve) => host.addEventListener("close", resolve, { once: true }));
     await Bun.sleep(10);
-    expect(roomManager.join(room.code, "Eve")).toMatchObject({ ok: false, code: "ROOM_NOT_FOUND" });
+    expect(room.players).toMatchObject([{ id: daveId, connected: false }]);
+    roomManager.leave(room.code, daveId);
+  });
+
+  test("restaure l'état et prévient les autres joueurs quand un joueur se reconnecte", async () => {
+    const host = roomManager.create("Trent");
+    const guest = roomManager.join(host.room.code, "Uma");
+    if (!guest.ok) throw new Error(guest.code);
+    const trent = await openClientInRoom(host.token);
+    const uma = await openClientInRoom(guest.token);
+    uma.ws.close();
+    expect(await trent.next()).toMatchObject({ type: "players_updated" });
+    expect(await trent.next()).toEqual({
+      type: "player_disconnected",
+      payload: { playerId: guest.playerId },
+    });
+
+    const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
+    const messages: ServerMessage[] = [];
+    back.addEventListener("message", (e) => messages.push(JSON.parse(String(e.data))));
+    await new Promise((resolve) => back.addEventListener("open", resolve, { once: true }));
+    back.send(
+      JSON.stringify({
+        type: "rejoin",
+        payload: { code: host.room.code, sessionToken: guest.sessionToken },
+      }),
+    );
+    expect(await trent.next()).toMatchObject({ type: "players_updated" });
+    expect(await trent.next()).toEqual({
+      type: "player_reconnected",
+      payload: { playerId: guest.playerId },
+    });
+    await Bun.sleep(10);
+    expect(messages[0]).toEqual({ type: "welcome", payload: { clientId: guest.playerId } });
+    expect(messages.map((m) => m.type)).toContain("players_updated");
+    expect(host.room.players.every((p) => p.connected)).toBe(true);
+    back.close();
+    trent.ws.close();
+  });
+
+  const score = (total: number) => ({ total, pitch: total, rhythm: null });
+
+  function play(game: GameState, steps: (GameEvent | "tick")[]): GameState {
+    const ctx = {
+      now: Date.now(),
+      newId: () => crypto.randomUUID(),
+      loadingTimeoutMs: 60_000,
+      startDelayMs: 0,
+      random: () => 0,
+    };
+    const tick = (state: GameState): GameEvent => ({
+      type: "timeout",
+      phase: state.phase,
+      stepId: state.round?.stepId ?? "",
+    });
+    return steps.reduce(
+      (state, step) => transition(state, step === "tick" ? tick(state) : step, ctx).state,
+      game,
+    );
+  }
+
+  const imitatingSteps = (ids: string[]): (GameEvent | "tick")[] => [
+    { type: "start", playerIds: ids, soundIds: ["sound-a"] },
+    ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
+    "tick",
+  ];
+
+  function revealingGame(game: GameState, ids: string[], totals: number[]): GameState {
+    return play(game, [
+      ...imitatingSteps(ids),
+      ...ids.map(
+        (playerId, i): GameEvent => ({
+          type: "submit",
+          playerId,
+          durationMs: 1_000,
+          score: score(totals[i] ?? 0),
+        }),
+      ),
+    ]);
+  }
+
+  async function rejoinMessages(code: string, sessionToken: string) {
+    const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
+    const messages: ServerMessage[] = [];
+    back.addEventListener("message", (e) => messages.push(JSON.parse(String(e.data))));
+    await new Promise((resolve) => back.addEventListener("open", resolve, { once: true }));
+    back.send(JSON.stringify({ type: "rejoin", payload: { code, sessionToken } }));
+    await Bun.sleep(20);
+    back.close();
+    return messages;
+  }
+
+  test("renvoie l'ordre de reveal et les seuls scores révélés à un joueur qui se reconnecte", async () => {
+    const host = roomManager.create("Wendy");
+    const guest = roomManager.join(host.room.code, "Xavier");
+    if (!guest.ok) throw new Error(guest.code);
+    host.room.game = revealingGame(host.room.game, [host.playerId, guest.playerId], [70, 40]);
+    expect(host.room.game.phase).toBe("reveal");
+    const takeUrl = `/rooms/${host.room.code}/rounds/${host.room.game.round?.id}/takes/${guest.playerId}.mp3`;
+    const revealedTake = spyOn(takeService, "revealedTakeUrl").mockReturnValue(takeUrl);
+
+    const messages = await rejoinMessages(host.room.code, guest.sessionToken);
+    expect(messages.find((m) => m.type === "phase_changed")).toMatchObject({
+      payload: {
+        phase: "reveal",
+        round: {
+          revealOrder: [guest.playerId, host.playerId],
+          revealedPlayerId: guest.playerId,
+          takeUrl,
+          revealedScore: score(40),
+          scores: { [guest.playerId]: 40 },
+        },
+        deadline: expect.any(Number),
+      },
+    });
+    expect(revealedTake).toHaveBeenCalledWith(host.room);
+    revealedTake.mockRestore();
+    expect(messages.map((m) => m.type)).not.toContain("round_results");
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("lance la partie avec le nombre de rounds choisi par l'hôte", async () => {
+    const host = roomManager.create("Yann");
+    const yann = await openClientInRoom(host.token);
+    yann.ws.send(JSON.stringify({ type: "start_game", payload: { rounds: 11 } }));
+    expect(await yann.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_MESSAGE" },
+    });
+    expect(host.room.game.phase).toBe("lobby");
+
+    yann.ws.send(JSON.stringify({ type: "start_game", payload: { rounds: 2 } }));
+    expect(await yann.next()).toEqual({ type: "game_started" });
+    expect(await yann.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "loading", round: { index: 0, total: 2 } },
+    });
+    expect(host.room.game.mode.rounds).toBe(3);
+    await yann.next();
+
+    yann.ws.send(JSON.stringify({ type: "next" }));
+    expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
+    yann.ws.close();
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("next de l'hôte passe au reveal suivant puis au round suivant", async () => {
+    const host = roomManager.create("Zoe");
+    const zoe = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Abel");
+    if (!guest.ok) throw new Error(guest.code);
+    await zoe.next();
+    const abel = await openClientInRoom(guest.token);
+    const ids = [host.playerId, guest.playerId];
+    const ctx = {
+      now: Date.now(),
+      newId: () => crypto.randomUUID(),
+      loadingTimeoutMs: 60_000,
+      startDelayMs: 0,
+      random: () => 0,
+    };
+    const tick = (state: GameState): GameEvent => ({
+      type: "timeout",
+      phase: state.phase,
+      stepId: state.round?.stepId ?? "",
+    });
+    const steps: (GameEvent | "tick")[] = [
+      { type: "start", playerIds: ids, soundIds: ["sound-a", "sound-b"], rounds: 2 },
+      ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
+      "tick",
+      ...ids.map(
+        (playerId): GameEvent => ({
+          type: "submit",
+          playerId,
+          durationMs: 1_000,
+          score: score(50),
+        }),
+      ),
+    ];
+    host.room.game = steps.reduce(
+      (state, step) => transition(state, step === "tick" ? tick(state) : step, ctx).state,
+      host.room.game,
+    );
+    expect(host.room.game.round?.revealIndex).toBe(0);
+
+    abel.ws.send(JSON.stringify({ type: "next" }));
+    expect(await abel.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
+
+    zoe.ws.send(JSON.stringify({ type: "next" }));
+    expect(await zoe.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "reveal", round: { revealedPlayerId: host.playerId } },
+    });
+    zoe.ws.send(JSON.stringify({ type: "next" }));
+    expect(await zoe.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "results" },
+    });
+    expect(await zoe.next()).toMatchObject({ type: "round_results" });
+    expect(await zoe.next()).toMatchObject({
+      type: "leaderboard",
+      payload: { entries: [{ total: 50 }, { total: 50 }] },
+    });
+    zoe.ws.send(JSON.stringify({ type: "next" }));
+    expect(await zoe.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "loading", round: { index: 1, total: 2 } },
+    });
+    zoe.ws.close();
+    abel.ws.close();
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("renvoie résultats du round et classement en results, classement final en finished", async () => {
+    const host = roomManager.create("Yvonne");
+    const guest = roomManager.join(host.room.code, "Zack");
+    if (!guest.ok) throw new Error(guest.code);
+    const ids = [host.playerId, guest.playerId];
+    const results = play(revealingGame(host.room.game, ids, [70, 40]), ["tick", "tick"]);
+    expect(results.phase).toBe("results");
+    host.room.game = results;
+
+    const roundId = results.round?.id;
+    const leaderboard: ServerMessage = {
+      type: "leaderboard",
+      payload: {
+        entries: [
+          { playerId: host.playerId, total: 70, bestRound: 70, rank: 1 },
+          { playerId: guest.playerId, total: 40, bestRound: 40, rank: 2 },
+        ],
+      },
+    };
+    const atResults = await rejoinMessages(host.room.code, guest.sessionToken);
+    expect(atResults.slice(-3)).toEqual([
+      expect.objectContaining({
+        type: "phase_changed",
+        payload: expect.objectContaining({
+          round: expect.objectContaining({
+            revealedScore: null,
+            scores: { [host.playerId]: 70, [guest.playerId]: 40 },
+          }),
+        }),
+      }),
+      {
+        type: "round_results",
+        payload: {
+          roundId,
+          scores: { [host.playerId]: score(70), [guest.playerId]: score(40) },
+        },
+      },
+      leaderboard,
+    ]);
+
+    host.room.game = { ...results, phase: "finished" };
+    const atFinished = await rejoinMessages(host.room.code, guest.sessionToken);
+    expect(atFinished.slice(-2).map((m) => m.type)).toEqual(["phase_changed", "leaderboard"]);
+    expect(atFinished.at(-1)).toEqual(leaderboard);
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("score la prise soumise et fixe la deadline du reveal sur features.durationMs", async () => {
+    const host = roomManager.create("Agathe");
+    const agathe = await openClientInRoom(host.token);
+    host.room.game = play(host.room.game, imitatingSteps([host.playerId]));
+    host.room.references = new Map([["sound-a", features]]);
+    const roundId = host.room.game.round?.id ?? "";
+    const take = { ...features, durationMs: 1_234 };
+
+    const before = Date.now();
+    agathe.ws.send(
+      JSON.stringify({ type: "imitation_submitted", payload: { roundId, features: take } }),
+    );
+    const reveal = await agathe.next();
+    const after = Date.now();
+    if (reveal.type !== "phase_changed") throw new Error(reveal.type);
+    expect(reveal.payload.phase).toBe("reveal");
+    expect(reveal.payload.round?.scores).toEqual({
+      [host.playerId]: scoreTake(features, take).total,
+    });
+    expect(reveal.payload.round?.revealedScore).toEqual(scoreTake(features, take));
+    const revealMs = take.durationMs + host.room.game.mode.durations.revealPaddingMs;
+    expect(reveal.payload.deadline).toBeGreaterThanOrEqual(before + revealMs);
+    expect(reveal.payload.deadline).toBeLessThanOrEqual(after + revealMs);
+    agathe.ws.close();
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("refuse un rejoin avec une session invalide", async () => {
+    const host = roomManager.create("Victor");
+    const bad = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
+    const received: ServerMessage[] = [];
+    bad.addEventListener("message", (e) => received.push(JSON.parse(String(e.data))));
+    await new Promise((resolve) => bad.addEventListener("open", resolve, { once: true }));
+    bad.send(
+      JSON.stringify({ type: "rejoin", payload: { code: host.room.code, sessionToken: "nope" } }),
+    );
+    await new Promise((resolve) => bad.addEventListener("close", resolve, { once: true }));
+    expect(received).toMatchObject([{ type: "error", payload: { code: "INVALID_SESSION" } }]);
+    roomManager.leave(host.room.code, host.playerId);
   });
 });

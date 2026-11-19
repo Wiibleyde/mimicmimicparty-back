@@ -69,6 +69,40 @@ describe("sound service", () => {
     expect(Math.abs((onsets[0] ?? 0) - 100)).toBeLessThanOrEqual(15);
   });
 
+  test("donne les features de référence des sons demandés qui existent", async () => {
+    const repository = createMemorySoundRepository();
+    const { service } = setup(fakeAudio(), repository);
+    await service.add(input);
+    const references = await service.referenceFeatures(["sound-1", "missing"]);
+    expect([...references.keys()]).toEqual(["sound-1"]);
+    expect(references.get("sound-1")).toEqual(repository.features("sound-1"));
+  });
+
+  test("ignore les features de référence corrompues ou d'une autre version", async () => {
+    const repository = createMemorySoundRepository();
+    const { service } = setup(fakeAudio(), repository);
+    await service.add(input);
+    const features = repository.features("sound-1");
+    if (!features) throw new Error("missing features");
+    const stored = { name: "x", aliases: [], category: null, originalKey: "o", playbackKey: "p" };
+    await repository.create({
+      ...stored,
+      id: "corrupted",
+      durationMs: 1000,
+      features: { ...features, onsets: [500, 100] },
+      featuresVersion: 1,
+    });
+    await repository.create({
+      ...stored,
+      id: "outdated",
+      durationMs: 1000,
+      features,
+      featuresVersion: 0,
+    });
+    const references = await service.referenceFeatures(["sound-1", "corrupted", "outdated"]);
+    expect([...references.keys()]).toEqual(["sound-1"]);
+  });
+
   test("garde l'extension du format réel du fichier", async () => {
     const { service, storage } = setup(
       fakeAudio({ probe: async () => ({ format: "flac", durationMs: 1000 }) }),

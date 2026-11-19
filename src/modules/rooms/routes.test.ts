@@ -15,7 +15,13 @@ type Admission = {
   code: string;
   playerId: string;
   hostId: string;
-  players: { id: string; nickname: string; color: string; lobbyReady: boolean }[];
+  players: {
+    id: string;
+    nickname: string;
+    color: string;
+    lobbyReady: boolean;
+    connected: boolean;
+  }[];
   token: string;
 };
 
@@ -32,7 +38,13 @@ describe("POST /rooms/create", () => {
     expect(body.code).toMatch(/^\d{5}$/);
     expect(body.hostId).toBe(body.playerId);
     expect(body.players).toEqual([
-      { id: body.playerId, nickname: "Alice", color: "chart-1", lobbyReady: false },
+      {
+        id: body.playerId,
+        nickname: "Alice",
+        color: "chart-1",
+        lobbyReady: false,
+        connected: true,
+      },
     ]);
     expect(body.token).toBeString();
   });
@@ -97,8 +109,10 @@ describe("POST /rooms/{code}/join", () => {
       "sound-b",
       "sound-c",
     ]);
+    const references = spyOn(soundService, "referenceFeatures").mockResolvedValue(new Map());
     await roomManager.start(code, playerId);
     catalog.mockRestore();
+    references.mockRestore();
     const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "GAME_STARTED" } });
