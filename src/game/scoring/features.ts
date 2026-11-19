@@ -5,7 +5,7 @@ export const HOP_MS = 10;
 export type SoundFeatures = {
   version: typeof FEATURES_VERSION;
   sampleRate: typeof FEATURES_SAMPLE_RATE;
-  hopMs: typeof HOP_MS;
+  hopMs: number;
   durationMs: number;
   pitch: (number | null)[];
   onsets: number[];

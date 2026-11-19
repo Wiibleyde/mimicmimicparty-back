@@ -33,7 +33,9 @@ export function scorePitch(
   const differences = sung.map((value, i) => value - (expected[i] ?? 0));
   const shift = transposition(differences);
   const meanError = foldedError(differences, shift);
-  const coverage = Math.min(1, imitationVoiced.length / referenceVoiced.length / MIN_VOICED_RATIO);
+  const voicedRatio =
+    (imitationVoiced.length * imitation.hopMs) / (referenceVoiced.length * reference.hopMs);
+  const coverage = Math.min(1, voicedRatio / MIN_VOICED_RATIO);
   const accuracy = Math.max(0, 1 - meanError / maxErrorSemitones);
   return {
     score: Math.round(100 * accuracy * coverage),

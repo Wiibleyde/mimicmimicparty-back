@@ -1,12 +1,13 @@
-# Scoring (SCRUM-45, SCRUM-47, SCRUM-48)
+# Scoring (SCRUM-45, SCRUM-47, SCRUM-48, SCRUM-123)
 
 Le scoring compare l'imitation d'un joueur au son de référence sur deux critères : la hauteur des notes (pitch) et le rythme. Les décisions d'ensemble (catalogue, stockage, ffmpeg, insertion dans la partie) sont dans l'[ADR 0008](../adr/0008-catalogue-de-sons-et-scoring.md).
 
-| Fichier                        | Rôle                                                                              | Ticket   |
-| ------------------------------ | --------------------------------------------------------------------------------- | -------- |
-| `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets               | SCRUM-45 |
-| `src/game/scoring/pitch.ts`    | `scorePitch(reference, imitation, options)` : score de pitch, 0 à 100 ou `null`   | SCRUM-47 |
-| `src/game/scoring/rhythm.ts`   | `scoreRhythm(reference, imitation, options)` : score de rythme, 0 à 100 ou `null` | SCRUM-48 |
+| Fichier                        | Rôle                                                                                | Ticket    |
+| ------------------------------ | ----------------------------------------------------------------------------------- | --------- |
+| `src/game/scoring/features.ts` | `extractFeatures(samples, sampleRate)` : contour de pitch et onsets                 | SCRUM-45  |
+| `src/game/scoring/pitch.ts`    | `scorePitch(reference, imitation, options)` : score de pitch, 0 à 100 ou `null`     | SCRUM-47  |
+| `src/game/scoring/rhythm.ts`   | `scoreRhythm(reference, imitation, options)` : score de rythme, 0 à 100 ou `null`   | SCRUM-48  |
+| `src/game/scoring/take.ts`     | `scoreTake(reference, imitation)` et `roundResults(...)` : score global d'une prise | SCRUM-123 |
 
 Ces fichiers sont purs (aucune I/O, aucune dépendance). Deux règles Biome le garantissent pour `src/game/core/`, `src/game/modes/` et `src/game/scoring/` (ADR 0001) :
 
@@ -30,14 +31,14 @@ Ils se testent avec des signaux générés, sans fichier audio.
 }
 ```
 
-| Champ        | Contenu                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------- |
-| `version`    | Version de l'algorithme, reprise dans `Sound.featuresVersion`                           |
-| `sampleRate` | Fréquence d'analyse : l'entrée est rééchantillonnée à 16 kHz                            |
-| `hopMs`      | Pas entre deux trames de `pitch`                                                        |
-| `durationMs` | Durée du son                                                                            |
-| `pitch`      | Une valeur par trame : demi-ton MIDI au centième (69 = la 440 Hz), `null` si non voisée |
-| `onsets`     | Début de chaque note, en ms depuis le début du son, dans l'ordre croissant              |
+| Champ        | Contenu                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `version`    | Version de l'algorithme, reprise dans `Sound.featuresVersion`                                      |
+| `sampleRate` | Fréquence d'analyse : l'entrée est rééchantillonnée à 16 kHz                                       |
+| `hopMs`      | Pas entre deux trames de `pitch` : 10 ms pour la référence, peut différer (20 ms) pour l'imitation |
+| `durationMs` | Durée du son                                                                                       |
+| `pitch`      | Une valeur par trame : demi-ton MIDI au centième (69 = la 440 Hz), `null` si non voisée            |
+| `onsets`     | Début de chaque note, en ms depuis le début du son, dans l'ordre croissant                         |
 
 Le même format sert pour la référence (calculée par le back à l'ajout du son) et pour l'imitation (calculée dans le navigateur, SCRUM-46). **`features.ts` est la référence à recopier dans le front**, comme `protocol.ts` : un algorithme différent des deux côtés fausserait la comparaison. Toute modification de l'algorithme incrémente `version`.
 
@@ -78,7 +79,7 @@ Le flux en dB ne dépend pas du volume : une note 20 dB plus faible que la préc
 2. chaque écart point à point est ramené à l'octave la plus proche (entre -6 et +6 demi-tons) : chanter une partie de la mélodie à l'octave n'est pas pénalisé ;
 3. la transposition du joueur (`shiftSemitones`) est l'écart, choisi parmi les écarts observés, qui minimise cette erreur ramenée à l'octave : chanter plus grave ou plus aigu n'est pas pénalisé ;
 4. `meanErrorSemitones` est l'écart absolu moyen restant, et `accuracy = max(0, 1 - erreur / maxErrorSemitones)` (3 demi-tons par défaut) ;
-5. `score = 100 * accuracy * min(1, ratio / 0,3)`, où `ratio` est le nombre de trames voisées de l'imitation divisé par celui de la référence : sous 30 %, le score baisse en proportion (15 % le divise par deux).
+5. `score = 100 * accuracy * min(1, ratio / 0,3)`, où `ratio` est la durée voisée de l'imitation divisée par celle de la référence (trames voisées multipliées par `hopMs`, pour qu'une imitation à 20 ms se compare à une référence à 10 ms) : sous 30 %, le score baisse en proportion (15 % le divise par deux).
 
 Cas limites :
 
@@ -113,6 +114,19 @@ Cas limites :
 Limite : taper en rafale rapporte des points. Avec 4 onsets réguliers en référence, taper 2 fois plus vite donne 67, puisque chaque note de la référence trouve un onset proche. Les onsets en trop pèsent dans le dénominateur, mais pas assez pour l'empêcher : à revoir avec les seuils (SCRUM-49).
 
 Coût : 15 alignements de `n × m` cases, environ 25 ms pour 300 onsets de chaque côté.
+
+## Score d'une prise
+
+`scoreTake(reference, imitation)` renvoie `{ total, pitch, rhythm }`, entiers de 0 à 100 :
+
+- `pitch` et `rhythm` sont les `score` de `scorePitch` et `scoreRhythm`, ou `null` si le critère ne compte pas pour ce son ;
+- `total = 0,7 * pitch + 0,3 * rythme` (`PITCH_WEIGHT`, `RHYTHM_WEIGHT`), arrondi à l'entier ;
+- si un critère est `null`, l'autre compte à 100 % ; si les deux sont `null`, `total` vaut 0 ;
+- sans imitation soumise (`imitation` à `null`), `total` vaut 0 et `pitch` et `rhythm` sont `null` (`NOT_SUBMITTED`).
+
+Pas de l'imitation : le front peut envoyer des features à 20 ms alors que la référence est à 10 ms. Aucun ré-échantillonnage n'est nécessaire : les onsets sont en ms, et les contours de pitch sont étirés sur 100 points. Seul le taux de trames voisées dépendait du pas : il est calculé en durée (trames multipliées par `hopMs`). Un contour à 20 ms est un peu plus grossier aux changements de note (environ 1 point d'écart sur le score de pitch).
+
+`roundResults(roundId, playerIds, takes)` renvoie le contenu de `round_results` : `{ roundId, scores }`, avec le score de chaque joueur de `playerIds`, `NOT_SUBMITTED` pour ceux absents de `takes`. Le branchement dans la partie (calcul à la soumission, diffusion à l'entrée en `results`) est fait par SCRUM-122.
 
 ## Features venant du client
 
