@@ -66,6 +66,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
       "skippedIds": [],
       "revealOrder": [],
       "revealedPlayerId": null,
+      "takeUrl": null,
       "scores": {}
     },
     "deadline": 1761728410000
@@ -78,7 +79,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 - `startAt` : heure de lecture du son, `null` avant `listening`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
 - `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
-- `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases.
+- `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul).
 - `scores` reste vide tant que le scoring n'est pas branché dans la partie.
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
@@ -113,7 +114,7 @@ Pas encore diffusé : le branchement dans la partie et le protocole (en `results
 - Personne n'a soumis : `results` directement.
 - L'événement `submit` du cœur porte la durée de la prise (`durationMs`), bornée à `[0, imitatingMs]` et conservée dans `round.takeDurationsMs`. Le runtime la prend dans `features.durationMs` de `imitation_submitted` (SCRUM-107).
 - Un joueur qui part pendant `reveal` : s'il n'a pas encore été révélé, il est retiré de `revealOrder` et `phase_changed` est rediffusé (même phase, même `deadline`) ; si sa prise est en cours de reveal, on passe directement à la suivante (ou à `results`) ; s'il a déjà été révélé, rien ne change.
-- Le son de la prise révélée n'est pas encore servi (SCRUM-420) : le client l'identifie par `revealedPlayerId`.
+- Le son de la prise révélée est servi à `round.takeUrl` (SCRUM-420), voir [takes.md](takes.md).
 
 ## Règles
 

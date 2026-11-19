@@ -16,6 +16,7 @@ import { errorBody } from "../lib/errors";
 import { limits, type RateWindow } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { playbackPath } from "../modules/sounds/service";
+import { takeService } from "../modules/takes/service";
 import {
   type ClientMessage,
   type ErrorCode,
@@ -36,8 +37,8 @@ function playersUpdated({ hostId, players }: Room): ServerMessage {
   return { type: "players_updated", payload: { hostId, players } };
 }
 
-function phaseChanged({ game }: Room): ServerMessage {
-  const { phase, round, mode } = game;
+function phaseChanged(room: Room): ServerMessage {
+  const { phase, round, mode } = room.game;
   return {
     type: "phase_changed",
     payload: {
@@ -53,6 +54,7 @@ function phaseChanged({ game }: Room): ServerMessage {
             skippedIds: [...round.skippedIds],
             revealOrder: [...round.revealOrder],
             revealedPlayerId: revealedPlayerId(round),
+            takeUrl: takeService.revealedTakeUrl(room),
             scores: round.scores,
           }
         : null,

@@ -12,4 +12,7 @@ export const limits = {
   soundMaxBytes: 5 * 1024 * 1024,
   soundMaxDurationMs: 15_000,
   takeMaxDurationMs: 16_000,
+  takeAudioMaxBytes: 512 * 1024,
+  takeUploadRate: { max: 30, windowMs: MINUTE_MS },
+  takeTranscodesMax: 4,
 } satisfies Record<string, number | RateWindow>;

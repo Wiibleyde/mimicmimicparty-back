@@ -101,6 +101,7 @@ export function createRoomManager(
   const phaseListeners = new Set<(room: Room) => void>();
   const progressListeners = new Set<(room: Room) => void>();
   const connectionListeners = new Set<(room: Room, playerId: string, connected: boolean) => void>();
+  const closeListeners = new Set<(code: string) => void>();
 
   function notify(room: Room) {
     for (const listener of listeners) listener(room);
@@ -158,6 +159,7 @@ export function createRoomManager(
       clearTimeout(room.phaseTimer);
       rooms.delete(code);
       forgetSession(code);
+      for (const listener of closeListeners) listener(code);
       return;
     }
     if (room.hostId === playerId) room.hostId = oldestPlayer.id;
@@ -262,6 +264,11 @@ export function createRoomManager(
       return session;
     },
 
+    authenticate(code: string, sessionToken: string): Session | undefined {
+      const session = sessionTokens.get(sessionToken);
+      return session?.code === code ? session : undefined;
+    },
+
     async start(code: string, playerId: string): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
@@ -362,6 +369,10 @@ export function createRoomManager(
 
     onPhaseChange(listener: (room: Room) => void) {
       phaseListeners.add(listener);
+    },
+
+    onRoomClosed(listener: (code: string) => void) {
+      closeListeners.add(listener);
     },
 
     onReadyProgress(listener: (room: Room) => void) {
