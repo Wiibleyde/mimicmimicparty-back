@@ -79,7 +79,7 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`.
 
-Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "..." } }` une fois son imitation envoyée. Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
+Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "...", "features": { ... } } }` une fois son imitation enregistrée (format et validation des `features` : [scoring.md](scoring.md#features-venant-du-client)). Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
 
 | `error.code`      | Cas                                                     |
 | ----------------- | ------------------------------------------------------- |
@@ -110,7 +110,7 @@ Pas encore diffusé : le branchement dans la partie et le protocole (en `results
 ## Limites
 
 - Pas de reconnexion (token à usage unique) : l'envoi de l'état à la connexion servira quand elle existera.
-- `imitation_submitted` ne transporte pas encore l'enregistrement, et aucun score n'est calculé.
+- `imitation_submitted` transporte les features de l'imitation, mais aucun score n'est encore calculé (SCRUM-122).
 - Une partie terminée reste en mémoire en `finished` tant qu'un joueur est connecté : pas de retour au lobby ni de nouvelle partie dans la même salle.
 
 ## Écarts avec l'ADR 0001

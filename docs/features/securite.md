@@ -30,7 +30,7 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 | Ajout d'un son (`POST /admin/sounds`) | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                   |
 | Message WebSocket                     | 16 Kio (`maxPayloadLength`)          | Connexion coupée par Bun (le client voit le code 1006) |
 
-16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal, elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
+16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal (le plus gros, `imitation_submitted` avec ses features, fait au plus 7,5 Kio à 20 ms, voir [`scoring.md`](scoring.md#features-venant-du-client)), elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
 
 L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)).
 
