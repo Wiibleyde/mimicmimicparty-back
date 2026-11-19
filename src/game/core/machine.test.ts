@@ -1,72 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { initialState, transition } from "./machine";
+import type { Step } from "./machine-fixtures";
 import {
-  type GameEvent,
-  type GameMode,
-  type GameState,
-  initialState,
-  revealedPlayerId,
-  revealedScore,
-  type TransitionContext,
-  transition,
-  visibleScores,
-} from "./machine";
-
-const mode: GameMode = {
-  id: "test",
-  rounds: 2,
-  uniqueSounds: false,
-  durations: {
-    listeningMs: 100,
-    imitatingMs: 200,
-    submitGraceMs: 20,
-    revealPaddingMs: 30,
-    resultsMs: 300,
-  },
-};
-
-const keepOrder = () => 0.999;
-
-function context(now = 1_000, random = keepOrder): TransitionContext {
-  let id = 0;
-  return { now, newId: () => `id-${id++}`, loadingTimeoutMs: 50, startDelayMs: 10, random };
-}
-
-type Step = GameEvent | "tick";
-
-const tick = (state: GameState): GameEvent => ({
-  type: "timeout",
-  phase: state.phase,
-  stepId: state.round?.stepId ?? "",
-});
-
-function run(steps: Step[], ctx = context(), from = initialState(mode)) {
-  return steps.reduce<{ state: GameState; effects: unknown[] }>(
-    ({ state }, step) => transition(state, step === "tick" ? tick(state) : step, ctx),
-    { state: from, effects: [] },
-  );
-}
-
-const start: GameEvent = {
-  type: "start",
-  playerIds: ["a", "b"],
-  soundIds: ["sound-0", "sound-1"],
-};
-const ready = (playerId: string): GameEvent => ({ type: "ready", playerId });
-const submit = (playerId: string, durationMs = 100, total = 50): GameEvent => ({
-  type: "submit",
-  playerId,
-  durationMs,
-  score: { total, pitch: total, rhythm: null },
-});
-const leave = (playerId: string): GameEvent => ({ type: "player_left", playerId });
-const loaded: Step[] = [start, ready("a"), ready("b")];
-const imitating: Step[] = [...loaded, "tick"];
-const revealing: Step[] = [...imitating, submit("a", 120), submit("b", 80)];
-const schedule = (state: GameState, delayMs: number) => ({
-  type: "schedule",
-  delayMs,
-  event: tick(state),
-});
+  context,
+  imitating,
+  leave,
+  loaded,
+  mode,
+  ready,
+  revealing,
+  run,
+  schedule,
+  start,
+  submit,
+  tick,
+} from "./machine-fixtures";
+import { revealedPlayerId } from "./selectors";
+import type { GameEvent } from "./types";
 
 describe("transition", () => {
   test("passe du lobby au chargement du premier round avec un timer de chargement", () => {
@@ -256,32 +206,6 @@ describe("transition", () => {
     expect(replay).toMatchObject({ phase: "lobby", rounds: 2 });
   });
 
-  test("le départ du dernier joueur pas prêt démarre l'écoute", () => {
-    const { state } = run([start, ready("a"), leave("b")]);
-    expect(state.phase).toBe("listening");
-    expect(state.playerIds).toEqual(["a"]);
-  });
-
-  test("le départ du dernier joueur sans soumission lance les reveals", () => {
-    const { state } = run([...imitating, submit("a"), leave("b")]);
-    expect(state).toMatchObject({ phase: "reveal", round: { revealOrder: ["a"] } });
-  });
-
-  test("un joueur parti pendant l'imitation n'est pas révélé", () => {
-    const { state } = run([...imitating, submit("a"), leave("a"), submit("b")]);
-    expect(state).toMatchObject({ phase: "reveal", round: { revealOrder: ["b"] } });
-  });
-
-  test("un départ en lobby, en résultats ou en fin de partie ne change pas de phase", () => {
-    const lobby = run([leave("b")]);
-    expect(lobby.state.phase).toBe("lobby");
-
-    const results = run([...imitating, "tick"]);
-    const afterResults = run([leave("b")], context(), results.state);
-    expect(afterResults.state).toMatchObject({ phase: "results", playerIds: ["a"] });
-    expect(afterResults.effects).toEqual([]);
-  });
-
   test("ignore tout événement une fois la partie terminée", () => {
     const ctx = context();
     const { state } = run([start, "tick", "tick", "tick", "tick"], ctx);
@@ -315,106 +239,11 @@ describe("transition", () => {
     expect(effects).toContainEqual(schedule(state, 300));
   });
 
-  test("un joueur exclu qui part est retiré de skippedIds", () => {
-    const { state } = run([start, ready("a"), "tick", leave("b")]);
-    expect(state.round?.skippedIds.size).toBe(0);
-  });
-
   test("le round suivant repart sans joueur exclu", () => {
     const results = run([start, ready("a"), "tick", "tick", "tick"]);
     expect(results.state.phase).toBe("results");
     expect(results.state.round?.skippedIds.size).toBe(1);
     const next = run(["tick"], context(), results.state);
     expect(next.state.round?.skippedIds.size).toBe(0);
-  });
-
-  test("un départ pendant l'écoute ne change pas de phase", () => {
-    const { state, effects } = run([...loaded, leave("b")]);
-    expect(state).toMatchObject({ phase: "listening", playerIds: ["a"] });
-    expect(effects).toEqual([]);
-  });
-
-  test("un joueur pas encore révélé qui part est retiré de l'ordre, sans changer de phase", () => {
-    const first = run(revealing);
-    const { state, effects } = run([leave("b")], context(), first.state);
-    expect(state).toMatchObject({
-      phase: "reveal",
-      round: { revealOrder: ["a"], revealIndex: 0, stepId: first.state.round?.stepId },
-    });
-    expect(effects).toEqual([{ type: "phase_changed" }]);
-    expect(run(["tick"], context(), state).state.phase).toBe("results");
-  });
-
-  test("le départ du joueur en cours de reveal passe au suivant", () => {
-    const first = run(revealing);
-    const { state, effects } = run([leave("a")], context(2_000), first.state);
-    expect(state).toMatchObject({
-      phase: "reveal",
-      round: { revealOrder: ["b"], revealIndex: 0, deadline: 2_110 },
-    });
-    expect(effects).toContainEqual(schedule(state, 110));
-  });
-
-  test("le départ du dernier joueur en cours de reveal passe aux résultats", () => {
-    const { state } = run([...revealing, "tick", leave("b")]);
-    expect(state.phase).toBe("results");
-  });
-
-  test("garde le score de chaque prise et ne le montre qu'à partir de son reveal", () => {
-    const visible: Step[] = [...imitating, submit("a", 120, 70), submit("b", 80, 40)];
-    const imitatingState = run([...imitating, submit("a", 120, 70)]).state;
-    expect(imitatingState.round?.scores).toEqual({ a: { total: 70, pitch: 70, rhythm: null } });
-    expect(visibleScores(imitatingState)).toEqual({});
-
-    expect(revealedScore(imitatingState)).toBeNull();
-    const first = run(visible).state;
-    expect(visibleScores(first)).toEqual({ a: 70 });
-    expect(revealedScore(first)).toEqual({ total: 70, pitch: 70, rhythm: null });
-    const second = run(["tick"], context(), first).state;
-    expect(visibleScores(second)).toEqual({ a: 70, b: 40 });
-    expect(revealedScore(second)).toEqual({ total: 40, pitch: 40, rhythm: null });
-    const results = run(["tick"], context(), second).state;
-    expect(visibleScores(results)).toEqual({ a: 70, b: 40 });
-    expect(revealedScore(results)).toBeNull();
-    expect(visibleScores(initialState(mode))).toEqual({});
-  });
-
-  test("montre 0 en résultats pour un joueur sans prise", () => {
-    const { state } = run([...imitating, submit("a", 100, 70), "tick", "tick"]);
-    expect(state.phase).toBe("results");
-    expect(visibleScores(state)).toEqual({ a: 70, b: 0 });
-  });
-
-  test("ajoute les totaux du round à l'entrée en résultats, jusqu'à la fin de partie", () => {
-    const first = run([...revealing, "tick", "tick"]).state;
-    expect(first.phase).toBe("results");
-    expect(first.roundTotals).toEqual([{ a: 50, b: 50 }]);
-
-    const skipped = run(["tick", "tick"], context(), first).state;
-    expect(skipped.phase).toBe("results");
-    expect(skipped.roundTotals).toEqual([{ a: 50, b: 50 }, {}]);
-    const finished = run(["tick"], context(), skipped).state;
-    expect(finished).toMatchObject({ phase: "finished", roundTotals: [{ a: 50, b: 50 }, {}] });
-  });
-
-  test("alimente aussi les totaux quand l'hôte passe les reveals avec next", () => {
-    const next: GameEvent = { type: "next" };
-    const { state } = run([...revealing, next, next]);
-    expect(state).toMatchObject({ phase: "results", roundTotals: [{ a: 50, b: 50 }] });
-  });
-
-  test("repart sans totaux au lancement d'une partie", () => {
-    const from = { ...initialState(mode), roundTotals: [{ a: 10 }] };
-    expect(run([start], context(), from).state.roundTotals).toEqual([]);
-  });
-
-  test("un joueur déjà révélé qui part reste dans l'ordre de reveal", () => {
-    const second = run([...revealing, "tick"]);
-    const { state, effects } = run([leave("a")], context(), second.state);
-    expect(state).toMatchObject({
-      phase: "reveal",
-      round: { revealOrder: ["a", "b"], revealIndex: 1 },
-    });
-    expect(effects).toEqual([]);
   });
 });

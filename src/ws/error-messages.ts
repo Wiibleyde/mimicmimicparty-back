@@ -1,0 +1,36 @@
+import type { StartRefusal } from "../game/runtime/room-results";
+
+const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
+
+export const startErrors = {
+  NOT_HOST: "Seul l'hôte peut lancer la partie",
+  GAME_ALREADY_STARTED: "La partie est déjà lancée",
+  PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
+} as const;
+
+export const playAgainErrors = {
+  NOT_HOST: "Seul l'hôte peut relancer une partie",
+  INVALID_PHASE: "La partie n'est pas terminée",
+} as const;
+
+export const nextErrors = {
+  NOT_HOST: "Seul l'hôte peut passer à la suite",
+  INVALID_PHASE: "Rien à passer en dehors du reveal et des résultats",
+} as const;
+
+export const submitErrors = {
+  ROUND_NOT_FOUND: "Aucun round avec cet id",
+  INVALID_PHASE: "Le round n'est pas en phase d'imitation",
+  PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
+} as const;
+
+export const playbackErrors = {
+  ROUND_NOT_FOUND: "Aucun round démarré avec cet id",
+  PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
+} as const;
+
+export function startErrorMessage(refusal: StartRefusal): string {
+  if (refusal.code !== "NOT_ENOUGH_SOUNDS") return startErrors[refusal.code];
+  const { available, required } = refusal;
+  return `Pas assez de sons actifs dans le catalogue : ${available} pour ${required} nécessaires`;
+}

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createRoute, z } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
-import { app } from "../http/app";
-import { createRouter } from "../http/router";
 import { errorReporter } from "../infra/sentry";
+import { logger } from "../lib/logger";
+import { app } from "./app";
 import { errorHandler } from "./errors";
-import { logger } from "./logger";
+import { createRouter } from "./router";
 
 const echoRoute = createRoute({
   method: "get",

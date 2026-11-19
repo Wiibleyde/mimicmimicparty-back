@@ -1,9 +1,9 @@
 import { getConnInfo } from "@hono/bun";
 import type { Context, MiddlewareHandler } from "hono";
 import { env } from "../../lib/env";
-import { errorBody } from "../../lib/errors";
 import type { RateWindow } from "../../lib/limits";
 import { createClientIpResolver } from "../client-ip";
+import { errorBody } from "../errors";
 
 type Window = { count: number; resetAt: number };
 
@@ -20,7 +20,7 @@ function remoteAddress(c: Context) {
   }
 }
 
-export function clientIp(c: Context): string | undefined {
+function clientIp(c: Context): string | undefined {
   const headerValue = env.clientIpHeader ? c.req.header(env.clientIpHeader) : undefined;
   return resolveClientIp(remoteAddress(c), headerValue);
 }

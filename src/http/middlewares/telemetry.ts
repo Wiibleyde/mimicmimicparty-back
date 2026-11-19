@@ -7,8 +7,8 @@ import {
   ATTR_URL_PATH,
 } from "@opentelemetry/semantic-conventions";
 import type { MiddlewareHandler } from "hono";
-import { instruments } from "../infra/metrics";
-import { tracer } from "../infra/telemetry";
+import { instruments } from "../../infra/metrics";
+import { tracer } from "../../infra/telemetry";
 
 const knownMethods = new Set([
   "GET",

@@ -1,6 +1,6 @@
 # Salles
 
-Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle). Rien n'est persisté : un redémarrage du serveur vide les salles.
+Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle ; adhésion et reconnexion dans `room-membership.ts`, commandes de partie dans `game-commands.ts`, jetons de session dans `session-registry.ts`, instance partagée `roomManager` dans `src/modules/rooms/manager.ts`). Rien n'est persisté : un redémarrage du serveur vide les salles.
 
 Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps réel (voir [ADR 0006](../adr/0006-salles-en-http.md)). Routes dans `src/modules/rooms/routes.ts`, détail des schémas sur `/docs`.
 
@@ -85,7 +85,7 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
 - Envoyé à chaque départ (voir ci-dessous), avec le nouvel `hostId` si l'hôte est parti.
 - Envoyé à chaque changement de statut prêt (voir ci-dessous).
 
-`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/room-broadcast.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
 
 ## Statut prêt en lobby (SCRUM-406)
 

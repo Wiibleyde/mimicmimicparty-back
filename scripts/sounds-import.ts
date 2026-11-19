@@ -1,12 +1,9 @@
 import { readdir } from "node:fs/promises";
 import { extname, join, parse } from "node:path";
 import { prisma } from "../src/infra/prisma";
+import { limits } from "../src/lib/limits";
 import { logger } from "../src/lib/logger";
-import {
-  SOUND_NAME_MAX_LENGTH,
-  type SoundService,
-  soundService,
-} from "../src/modules/sounds/service";
+import { type SoundService, soundService } from "../src/modules/sounds/service";
 
 const EXTENSIONS = new Set([".mp3", ".wav", ".ogg", ".flac"]);
 
@@ -18,9 +15,12 @@ export async function importSounds(directory: string, service: SoundService): Pr
   let failed = 0;
   for (const file of files) {
     const name = parse(file).name.trim();
-    if (!name || name.length > SOUND_NAME_MAX_LENGTH) {
+    if (!name || name.length > limits.soundNameMaxLength) {
       failed++;
-      logger.warn({ file, maxLength: SOUND_NAME_MAX_LENGTH }, "Sound name invalid, file skipped");
+      logger.warn(
+        { file, maxLength: limits.soundNameMaxLength },
+        "Sound name invalid, file skipped",
+      );
       continue;
     }
     if (names.has(name.toLowerCase())) {

@@ -37,11 +37,10 @@
                       "!../core/**",
                       "!../modes/**",
                       "!../scoring/**",
-                      "!../../lib/errors",
                       "!../../lib/limits",
                       "!bun:test"
                     ],
-                    "message": "game/core, game/modes et game/scoring restent purs : imports limités à game/core, game/modes, game/scoring, lib/errors et lib/limits (ADR 0001)."
+                    "message": "game/core, game/modes et game/scoring restent purs : imports limités à game/core, game/modes, game/scoring et lib/limits (ADR 0001)."
                   }
                 ]
               }

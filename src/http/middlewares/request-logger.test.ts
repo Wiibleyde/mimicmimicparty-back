@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
-import { logger } from "../lib/logger";
-import { app } from "./app";
+import { logger } from "../../lib/logger";
+import { app } from "../app";
 
 describe("logs des requêtes HTTP", () => {
   const info = spyOn(logger, "info");

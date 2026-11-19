@@ -1,0 +1,85 @@
+import { waitFor } from "../../testing/wait-for";
+import { MIN_ONSET_GAP_MS, type SoundFeatures } from "../scoring/features";
+import type { SoundCatalog } from "./room";
+import { createRoomManager } from "./room-manager";
+
+export const reference: SoundFeatures = {
+  version: 1,
+  sampleRate: 16_000,
+  hopMs: 10,
+  durationMs: 1_000,
+  pitch: Array.from({ length: 100 }, (_, i) => 60 + Math.floor(i / 20)),
+  onsets: [0, 200, 400, 600, 800],
+};
+export const take: SoundFeatures = { ...reference, onsets: [0, 300] };
+
+export const catalog: SoundCatalog = {
+  activeSoundIds: async () => ["sound-a", "sound-b", "sound-c"],
+  referenceFeatures: async (ids) => new Map(ids.map((id) => [id, reference])),
+};
+
+export type TestOptions = Parameters<typeof createRoomManager>[1] & { soundCatalog?: SoundCatalog };
+
+export function testRoomManager({ soundCatalog = catalog, ...options }: TestOptions = {}) {
+  return createRoomManager(soundCatalog, { random: () => 0, ...options });
+}
+
+export function worstCase(durationMs: number, hopMs: number, shift: number): SoundFeatures {
+  return {
+    version: 1,
+    sampleRate: 16_000,
+    hopMs,
+    durationMs,
+    pitch: Array.from({ length: durationMs / hopMs + 1 }, (_, i) => 50 + ((i * 7 + shift) % 40)),
+    onsets: Array.from({ length: durationMs / MIN_ONSET_GAP_MS }, (_, i) => i * 50 + shift),
+  };
+}
+
+export const quickMode = {
+  id: "test",
+  rounds: 1,
+  uniqueSounds: false,
+  durations: {
+    listeningMs: 5,
+    imitatingMs: 5,
+    submitGraceMs: 0,
+    revealPaddingMs: 5,
+    resultsMs: 5,
+  },
+};
+
+export async function playingRoom(mode = quickMode, autoReady = true) {
+  const rooms = testRoomManager({ mode, loadingTimeoutMs: 5, startDelayMs: 0 });
+  const phases: string[] = [];
+  const { room, playerId } = rooms.create("Alice");
+  rooms.onPhaseChange(({ game }) => {
+    phases.push(game.phase);
+    const roundId = game.round?.id ?? "";
+    if (autoReady && game.phase === "loading")
+      queueMicrotask(() => rooms.ready(room.code, playerId, roundId));
+  });
+  await rooms.start(room.code, playerId);
+  return { rooms, room, phases, aliceId: playerId };
+}
+
+export async function revealingRoom(random: () => number) {
+  const rooms = testRoomManager({
+    mode: {
+      ...quickMode,
+      durations: { ...quickMode.durations, imitatingMs: 60_000, revealPaddingMs: 60_000 },
+    },
+    loadingTimeoutMs: 5,
+    startDelayMs: 0,
+    random,
+  });
+  const { room, playerId: aliceId } = rooms.create("Alice");
+  const bob = rooms.join(room.code, "Bob");
+  if (!bob.ok) throw new Error(bob.code);
+  rooms.setLobbyReady(room.code, bob.playerId, true);
+  await rooms.start(room.code, aliceId);
+  const roundId = room.game.round?.id ?? "";
+  for (const id of [aliceId, bob.playerId]) rooms.ready(room.code, id, roundId);
+  await waitFor(() => room.game.phase === "imitating");
+  for (const id of [aliceId, bob.playerId]) rooms.submit(room.code, id, roundId, take);
+  return { rooms, room, aliceId, bobId: bob.playerId };
+}

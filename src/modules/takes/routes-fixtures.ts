@@ -1,0 +1,112 @@
+import type { GameMode } from "../../game/core/types";
+import { createRoomManager } from "../../game/runtime/room-manager";
+import type { SoundFeatures } from "../../game/scoring/features";
+import { waitFor } from "../../testing/wait-for";
+import { createTakeRoutes } from "./routes";
+import { createTakeService } from "./service";
+import type { Transcode } from "./types";
+
+export const hasFfmpeg = Bun.which("ffmpeg") !== null && Bun.which("ffprobe") !== null;
+
+const slowReveal: GameMode = {
+  id: "test",
+  rounds: 1,
+  uniqueSounds: false,
+  durations: {
+    listeningMs: 5,
+    imitatingMs: 60_000,
+    submitGraceMs: 0,
+    revealPaddingMs: 60_000,
+    resultsMs: 60_000,
+  },
+};
+export const quickReveal: GameMode = {
+  ...slowReveal,
+  durations: { ...slowReveal.durations, revealPaddingMs: 5 },
+};
+
+const takeFeatures: SoundFeatures = {
+  version: 1,
+  sampleRate: 16_000,
+  hopMs: 20,
+  durationMs: 1,
+  pitch: [],
+  onsets: [],
+};
+
+const fakeMp3: Transcode = async () => new Uint8Array([1, 2, 3, 4]).buffer;
+
+export type Options = { transcode?: Transcode; mode?: GameMode; maxTranscodes?: number };
+
+export async function imitating({
+  transcode = fakeMp3,
+  mode = slowReveal,
+  maxTranscodes,
+}: Options = {}) {
+  const rooms = createRoomManager(
+    { activeSoundIds: async () => ["sound-a"], referenceFeatures: async () => new Map() },
+    { mode, loadingTimeoutMs: 5, startDelayMs: 0, random: () => 0 },
+  );
+  const service = createTakeService({ rooms, transcode, maxTranscodes });
+  const router = createTakeRoutes(service);
+  const host = rooms.create("Alice");
+  const guest = rooms.join(host.room.code, "Bob");
+  if (!guest.ok) throw new Error(guest.code);
+  const { room } = host;
+  rooms.setLobbyReady(room.code, guest.playerId, true);
+  await rooms.start(room.code, host.playerId);
+  const roundId = room.game.round?.id ?? "";
+  rooms.ready(room.code, host.playerId, roundId);
+  rooms.ready(room.code, guest.playerId, roundId);
+  await waitFor(() => room.game.phase === "imitating");
+  return { rooms, service, router, room, host, guest, roundId };
+}
+
+export type Ctx = Awaited<ReturnType<typeof imitating>>;
+
+export type UploadOptions = {
+  body?: Uint8Array | ArrayBuffer | ReadableStream;
+  type?: string;
+  token?: string;
+  code?: string;
+  round?: string;
+};
+
+export function upload(
+  { router, room, roundId, host }: Ctx,
+  {
+    body = new Uint8Array([1, 2, 3]),
+    type = "audio/webm;codecs=opus",
+    token = host.sessionToken,
+    code = room.code,
+    round = roundId,
+  }: UploadOptions = {},
+  target: { request: typeof router.request } = router,
+) {
+  return target.request(`/rooms/${code}/rounds/${round}/take`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": type },
+    body,
+  });
+}
+
+export function submitAll({ rooms, room, roundId, host, guest }: Ctx) {
+  for (const { playerId } of [host, guest])
+    rooms.submit(room.code, playerId, roundId, takeFeatures);
+}
+
+export const takePath = ({ room, roundId }: Ctx, playerId: string) =>
+  `/rooms/${room.code}/rounds/${roundId}/takes/${playerId}.mp3`;
+
+export async function errorCode(res: Response) {
+  return ((await res.json()) as { error: { code: string } }).error.code;
+}
+
+export function chunked(bytes: number) {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(bytes));
+      controller.close();
+    },
+  });
+}

@@ -25,7 +25,7 @@ Le quality gate est assemblé à partir d'outils open source lancés dans le job
 | Couverture           | `bun test --coverage` (lcov)                               |
 | Code mort            | knip (informatif, ne bloque pas)                           |
 
-`scripts/quality-report.ts` agrège les rapports, applique les seuils (seule source des seuils du gate) et produit un commentaire de PR, le résumé du job, des badges SVG et un `quality.json`. Sur `develop`, badges et métriques sont publiés sur la branche orpheline `quality-badges`, qui sert aussi de référence aux PR pour la colonne « develop ».
+`scripts/quality-report.ts` (parseurs, gate et rendu dans `scripts/quality/`) agrège les rapports, applique les seuils (seule source des seuils du gate) et produit un commentaire de PR, le résumé du job, des badges SVG et un `quality.json`. Sur `develop`, badges et métriques sont publiés sur la branche orpheline `quality-badges`, qui sert aussi de référence aux PR pour la colonne « develop ».
 
 ## Alternatives écartées
 

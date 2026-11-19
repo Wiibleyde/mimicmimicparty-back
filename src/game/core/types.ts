@@ -1,0 +1,73 @@
+import type { TakeScore } from "../scoring/take";
+import type { RoundTotals } from "./leaderboard";
+
+export type Phase =
+  | "lobby"
+  | "loading"
+  | "listening"
+  | "imitating"
+  | "reveal"
+  | "results"
+  | "finished";
+
+export type GameMode = {
+  id: string;
+  rounds: number;
+  uniqueSounds: boolean;
+  durations: {
+    listeningMs: number;
+    imitatingMs: number;
+    submitGraceMs: number;
+    revealPaddingMs: number;
+    resultsMs: number;
+  };
+};
+
+export type GameRound = {
+  id: string;
+  index: number;
+  soundId: string | null;
+  readyIds: ReadonlySet<string>;
+  takeDurationsMs: ReadonlyMap<string, number>;
+  skippedIds: ReadonlySet<string>;
+  revealOrder: readonly string[];
+  revealIndex: number;
+  stepId?: string;
+  startAt?: number;
+  deadline?: number;
+  scores: Readonly<Record<string, TakeScore>>;
+};
+
+export type GameState = {
+  phase: Phase;
+  mode: GameMode;
+  rounds: number;
+  playerIds: readonly string[];
+  soundIds: readonly string[];
+  roundTotals: readonly RoundTotals[];
+  round?: GameRound;
+};
+
+export type GameEvent =
+  | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
+  | { type: "ready"; playerId: string }
+  | { type: "submit"; playerId: string; durationMs: number; score: TakeScore }
+  | { type: "player_left"; playerId: string }
+  | { type: "play_again" }
+  | { type: "next" }
+  | { type: "timeout"; phase: Phase; stepId: string };
+
+type Effect =
+  | { type: "phase_changed" }
+  | { type: "ready_progress" }
+  | { type: "schedule"; delayMs: number; event: GameEvent };
+
+export type TransitionContext = {
+  now: number;
+  newId: () => string;
+  loadingTimeoutMs: number;
+  startDelayMs: number;
+  random: () => number;
+};
+
+export type Transition = { state: GameState; effects: Effect[] };
