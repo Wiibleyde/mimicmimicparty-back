@@ -37,17 +37,19 @@ export type GameRound = {
 export type GameState = {
   phase: Phase;
   mode: GameMode;
+  rounds: number;
   playerIds: readonly string[];
   soundIds: readonly string[];
   round?: GameRound;
 };
 
 export type GameEvent =
-  | { type: "start"; playerIds: string[]; soundIds: string[] }
+  | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
   | { type: "ready"; playerId: string }
   | { type: "submit"; playerId: string; durationMs: number }
   | { type: "player_left"; playerId: string }
   | { type: "play_again" }
+  | { type: "next" }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 export type Effect =
@@ -66,7 +68,7 @@ export type TransitionContext = {
 export type Transition = { state: GameState; effects: Effect[] };
 
 export function initialState(mode: GameMode): GameState {
-  return { phase: "lobby", mode, playerIds: [], soundIds: [] };
+  return { phase: "lobby", mode, rounds: mode.rounds, playerIds: [], soundIds: [] };
 }
 
 function unchanged(state: GameState): Transition {
@@ -169,7 +171,7 @@ function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): 
     case "reveal":
       return reveal(state, round, round.revealIndex + 1, ctx);
     case "results":
-      if (round.index + 1 < state.mode.rounds) return load(state, round.index + 1, ctx);
+      if (round.index + 1 < state.rounds) return load(state, round.index + 1, ctx);
       return enter(state, "finished", { ...round, deadline: undefined }, ctx);
     default:
       return unchanged(state);
@@ -205,8 +207,8 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
   switch (event.type) {
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
-      const { playerIds, soundIds } = event;
-      return load({ ...state, playerIds, soundIds }, 0, ctx);
+      const { playerIds, soundIds, rounds = state.mode.rounds } = event;
+      return load({ ...state, playerIds, soundIds, rounds }, 0, ctx);
     }
 
     case "ready": {
@@ -241,6 +243,12 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     case "play_again":
       if (state.phase !== "finished") return unchanged(state);
       return { state: initialState(state.mode), effects: [{ type: "phase_changed" }] };
+
+    case "next":
+      if (!round || (state.phase !== "reveal" && state.phase !== "results")) {
+        return unchanged(state);
+      }
+      return onTimeout(state, round, ctx);
 
     case "timeout":
       if (!round || event.phase !== state.phase || event.stepId !== round.stepId) {

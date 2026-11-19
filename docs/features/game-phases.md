@@ -1,4 +1,4 @@
-# Phases de la partie (SCRUM-50, SCRUM-376)
+# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125)
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
@@ -18,15 +18,15 @@ lobby -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> r
 
 Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
 
-| Phase       | Entrée                                                                                                             | Sortie                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `lobby`     | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                           |
-| `loading`   | Lancement de la partie, ou fin des résultats                                                                       | Tous les joueurs prêts, ou délai de chargement (15 s)                                                        |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                      |
-| `imitating` | Fin de l'écoute                                                                                                    | `deadline`, ou dès que tous les joueurs non exclus ont soumis                                                |
-| `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé : reveal suivant ou `results` |
-| `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`                                                                                                   |
-| `finished`  | Fin des résultats du dernier round                                                                                 | `play_again` de l'hôte : retour en `lobby`                                                                   |
+| Phase       | Entrée                                                                                                             | Sortie                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `lobby`     | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                |
+| `loading`   | Lancement de la partie, ou fin des résultats                                                                       | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                           |
+| `imitating` | Fin de l'écoute                                                                                                    | `deadline`, ou dès que tous les joueurs non exclus ont soumis                                                                     |
+| `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
+| `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
+| `finished`  | Fin des résultats du dernier round                                                                                 | `play_again` de l'hôte : retour en `lobby`                                                                                        |
 
 `loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
@@ -44,6 +44,8 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 | `resultsMs`       | 8 s    |
 
 `imitatingMs` est aussi la durée maximum d'une prise. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
+
+Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 
 `uniqueSounds` : ne pas rejouer un son dans la même partie, voir [round-loading.md](round-loading.md). Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
 
@@ -74,7 +76,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 }
 ```
 
-- `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds du mode.
+- `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
@@ -95,6 +97,18 @@ Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "pay
 | ----------------- | ------------------------------------------------------- |
 | `ROUND_NOT_FOUND` | `roundId` différent du round en cours                   |
 | `INVALID_PHASE`   | `imitation_submitted` en dehors de la phase `imitating` |
+
+## Passer à la suite (SCRUM-125)
+
+En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "type": "next" }` : le serveur fait immédiatement la transition que ferait le timer (reveal suivant, `results`, round suivant ou `finished`), sans attendre la `deadline`. Sinon, l'étape se termine seule à sa `deadline`.
+
+- Chaque `next` avance d'une seule étape : deux `next` rapprochés passent deux étapes.
+- La nouvelle étape tire un nouveau `stepId` : le timer de l'étape abrégée est remplacé (ou périmé s'il n'y a plus de timer, en `finished`) et ne déclenche pas de seconde transition.
+
+| `error.code`    | Cas                                       |
+| --------------- | ----------------------------------------- |
+| `NOT_HOST`      | L'expéditeur n'est pas l'hôte             |
+| `INVALID_PHASE` | `next` en dehors de `reveal` et `results` |
 
 ## Classement (SCRUM-126)
 

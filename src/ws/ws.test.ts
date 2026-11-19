@@ -54,6 +54,24 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("parse le nombre de rounds de start_game et refuse hors bornes", () => {
+    expect(parseClientMessage('{"type":"start_game","payload":{}}')).toEqual({
+      ok: true,
+      message: { type: "start_game" },
+    });
+    for (const rounds of [1, limits.maxRounds]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { rounds } })),
+      ).toEqual({ ok: true, message: { type: "start_game", payload: { rounds } } });
+    }
+    for (const payload of [{ rounds: 0 }, { rounds: limits.maxRounds + 1 }, { rounds: 2.5 }, 3]) {
+      expect(parseClientMessage(JSON.stringify({ type: "start_game", payload }))).toMatchObject({
+        ok: false,
+        code: "INVALID_MESSAGE",
+      });
+    }
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });
@@ -657,6 +675,87 @@ describe("serveur WebSocket", () => {
     expect(revealedTake).toHaveBeenCalledWith(host.room);
     revealedTake.mockRestore();
     back.close();
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("lance la partie avec le nombre de rounds choisi par l'hôte", async () => {
+    const host = roomManager.create("Yann");
+    const yann = await openClientInRoom(host.token);
+    yann.ws.send(JSON.stringify({ type: "start_game", payload: { rounds: 11 } }));
+    expect(await yann.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_MESSAGE" },
+    });
+    expect(host.room.game.phase).toBe("lobby");
+
+    yann.ws.send(JSON.stringify({ type: "start_game", payload: { rounds: 2 } }));
+    expect(await yann.next()).toEqual({ type: "game_started" });
+    expect(await yann.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "loading", round: { index: 0, total: 2 } },
+    });
+    expect(host.room.game.mode.rounds).toBe(3);
+    await yann.next();
+
+    yann.ws.send(JSON.stringify({ type: "next" }));
+    expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
+    yann.ws.close();
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("next de l'hôte passe au reveal suivant puis au round suivant", async () => {
+    const host = roomManager.create("Zoe");
+    const zoe = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Abel");
+    if (!guest.ok) throw new Error(guest.code);
+    await zoe.next();
+    const abel = await openClientInRoom(guest.token);
+    const ids = [host.playerId, guest.playerId];
+    const ctx = {
+      now: Date.now(),
+      newId: () => crypto.randomUUID(),
+      loadingTimeoutMs: 60_000,
+      startDelayMs: 0,
+      random: () => 0,
+    };
+    const tick = (state: GameState): GameEvent => ({
+      type: "timeout",
+      phase: state.phase,
+      stepId: state.round?.stepId ?? "",
+    });
+    const steps: (GameEvent | "tick")[] = [
+      { type: "start", playerIds: ids, soundIds: ["sound-a", "sound-b"], rounds: 2 },
+      ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
+      "tick",
+      ...ids.map((playerId): GameEvent => ({ type: "submit", playerId, durationMs: 1_000 })),
+    ];
+    host.room.game = steps.reduce(
+      (state, step) => transition(state, step === "tick" ? tick(state) : step, ctx).state,
+      host.room.game,
+    );
+    expect(host.room.game.round?.revealIndex).toBe(0);
+
+    abel.ws.send(JSON.stringify({ type: "next" }));
+    expect(await abel.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
+
+    zoe.ws.send(JSON.stringify({ type: "next" }));
+    expect(await zoe.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "reveal", round: { revealedPlayerId: host.playerId } },
+    });
+    zoe.ws.send(JSON.stringify({ type: "next" }));
+    expect(await zoe.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "results" },
+    });
+    zoe.ws.send(JSON.stringify({ type: "next" }));
+    expect(await zoe.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "loading", round: { index: 1, total: 2 } },
+    });
+    zoe.ws.close();
+    abel.ws.close();
     roomManager.leave(host.room.code, guest.playerId);
     roomManager.leave(host.room.code, host.playerId);
   });

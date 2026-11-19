@@ -105,14 +105,14 @@ Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md
 
 ## Lancer la partie (SCRUM-36)
 
-L'hôte envoie `{ "type": "start_game" }` sur le WebSocket. Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
-| `error.code`           | Cas                                                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                     |
-| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                 |
-| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                        |
-| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le mode de jeu, voir [round-loading.md](round-loading.md) |
+| `error.code`           | Cas                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                          |
+| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                      |
+| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                             |
+| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le nombre de rounds, voir [round-loading.md](round-loading.md) |
 
 Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
