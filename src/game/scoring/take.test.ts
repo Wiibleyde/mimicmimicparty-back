@@ -71,6 +71,15 @@ describe("scoreTake", () => {
     expect(Math.abs((coarse.pitch ?? 0) - (fine.pitch ?? 0))).toBeLessThanOrEqual(1);
     expect(coarse.pitch).toBeGreaterThan(95);
   });
+
+  test("transmet les réglages de pitch et de rythme", () => {
+    const offKey = features([60, 62, 65, 65, 67], onsets);
+    const strictPitch = scoreTake(reference, offKey, { pitch: { maxErrorSemitones: 0.5 } });
+    expect(strictPitch.pitch).toBeLessThan(scoreTake(reference, offKey).pitch ?? 0);
+    const offbeat = features(scale, [0, 260, 400, 660, 800]);
+    const strictRhythm = scoreTake(reference, offbeat, { rhythm: { toleranceMs: 30 } });
+    expect(strictRhythm.rhythm).toBeLessThan(scoreTake(reference, offbeat).rhythm ?? 0);
+  });
 });
 
 describe("roundResults", () => {

@@ -40,7 +40,7 @@ Ils se testent avec des signaux générés, sans fichier audio.
 | `pitch`      | Une valeur par trame : demi-ton MIDI au centième (69 = la 440 Hz), `null` si non voisée  |
 | `onsets`     | Début de chaque note, en ms depuis le début du son, dans l'ordre croissant               |
 
-Le même format sert pour la référence (calculée par le back à l'ajout du son) et pour l'imitation (calculée dans le navigateur, SCRUM-46). **`features.ts` est la référence à recopier dans le front**, comme `protocol.ts` : un algorithme différent des deux côtés fausserait la comparaison. Toute modification de l'algorithme incrémente `version`.
+Le même format sert pour la référence (calculée par le back à l'ajout du son) et pour l'imitation (calculée dans le navigateur, SCRUM-46). **`features.ts` est la référence à recopier dans le front**, comme `protocol.ts` : un algorithme différent des deux côtés fausserait la comparaison. Toute modification de l'algorithme incrémente `version`. `pitch.ts`, `rhythm.ts` et `take.ts` sont aussi recopiés dans le front, pour noter une prise localement sur la page de test `/lab` (SCRUM-49) : toute modification se fait dans les deux repos.
 
 Pour 15 s de son, l'extraction prend environ 200 ms et le JSON pèse environ 9 Ko.
 
@@ -56,7 +56,7 @@ Pour chaque trame, le signal est lu sur 25 ms plus le décalage maximal (668 éc
 
 1. trame à `null` si elle est silencieuse ;
 2. fonction de différence de YIN sur les 25 premières ms, normalisée par sa moyenne cumulée, pour des fréquences de 60 à 2 000 Hz ;
-3. première période sous le seuil 0,1, puis minimum local suivant : `null` si aucune ne passe le seuil (bruit, souffle) ;
+3. première période sous le seuil de clarté (`yinThreshold`, 0,1 par défaut), puis minimum local suivant : `null` si aucune ne passe le seuil (bruit, souffle). Un seuil plus haut voise des trames plus bruitées ; `extractFeatures(samples, sampleRate, { yinThreshold })` le rend réglable (strictement entre 0 et 1, sinon `RangeError`) pour la page de test du front (SCRUM-49). Le back et l'imitation envoyée en partie gardent 0,1 : le changer en partie demanderait de recalculer les références et d'incrémenter `version` ;
 4. interpolation parabolique de la période, conversion en demi-tons MIDI.
 
 Précision mesurée : 0,04 demi-ton de 60 à 1 000 Hz, sinus purs exacts jusqu'à 2 000 Hz. Limite : au-dessus d'environ 1 kHz, un son riche en harmoniques peut être mesuré une octave (parfois une octave et une quinte) trop bas.
@@ -117,7 +117,7 @@ Coût : 15 alignements de `n × m` cases, environ 25 ms pour 300 onsets de chaqu
 
 ## Score d'une prise
 
-`scoreTake(reference, imitation)` renvoie `{ total, pitch, rhythm }`, entiers de 0 à 100 :
+`scoreTake(reference, imitation, options)` renvoie `{ total, pitch, rhythm }`, entiers de 0 à 100. `options.pitch` et `options.rhythm` sont passés à `scorePitch` (`maxErrorSemitones`) et `scoreRhythm` (`toleranceMs`) ; la partie utilise les valeurs par défaut, la page de test du front (SCRUM-49) les fait varier :
 
 - `pitch` et `rhythm` sont les `score` de `scorePitch` et `scoreRhythm`, ou `null` si le critère ne compte pas pour ce son ;
 - `total = 0,7 * pitch + 0,3 * rythme` (`PITCH_WEIGHT`, `RHYTHM_WEIGHT`), arrondi à l'entier ;

@@ -110,6 +110,40 @@ const listSoundsRoute = createRoute({
   },
 });
 
+const featuresSchema = z
+  .object({
+    version: z.number().int(),
+    sampleRate: z.number().int().openapi({ example: 16000 }),
+    hopMs: z.number().int().openapi({ example: 10 }),
+    durationMs: z.number(),
+    pitch: z.array(z.number().nullable()).openapi({
+      description: "Demi-ton MIDI par trame de `hopMs`, `null` si non voisée",
+      example: [null, 57.02, 57.1],
+    }),
+    onsets: z.array(z.number()).openapi({ description: "Attaques en ms", example: [120, 480] }),
+  })
+  .openapi("SoundFeatures");
+
+const featuresRoute = createRoute({
+  method: "get",
+  path: "/admin/sounds/{id}/features",
+  security,
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Features de référence du son, celles qu'utilise le scoring en partie",
+      content: { "application/json": { schema: z.object({ features: featuresSchema }) } },
+    },
+    400: { description: "`INVALID_REQUEST` : id invalide", content: errorContent },
+    401: authResponses[401],
+    404: {
+      description:
+        "`SOUND_NOT_FOUND` (id inconnu ou features invalides), ou `NOT_FOUND` si `ADMIN_API_KEY` n'est pas configurée",
+      content: errorContent,
+    },
+  },
+});
+
 const updateSoundRoute = createRoute({
   method: "patch",
   path: "/admin/sounds/{id}",
@@ -259,6 +293,12 @@ export function createSoundRoutes({
     .openapi(listSoundsRoute, async (c) => {
       const sounds = await service.list();
       return c.json({ sounds: sounds.map(toBody) }, 200);
+    })
+    .openapi(featuresRoute, async (c) => {
+      const { id } = c.req.valid("param");
+      const features = (await service.referenceFeatures([id])).get(id);
+      if (!features) return c.json(soundNotFound, 404);
+      return c.json({ features }, 200);
     })
     .openapi(updateSoundRoute, async (c) => {
       const { category: newCategory, ...patch } = c.req.valid("json");
