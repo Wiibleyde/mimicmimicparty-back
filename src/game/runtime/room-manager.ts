@@ -98,6 +98,7 @@ export function createRoomManager(
   const listeners = new Set<(room: Room) => void>();
   const phaseListeners = new Set<(room: Room) => void>();
   const progressListeners = new Set<(room: Room) => void>();
+  const connectionListeners = new Set<(room: Room, playerId: string, connected: boolean) => void>();
 
   function notify(room: Room) {
     for (const listener of listeners) listener(room);
@@ -238,6 +239,7 @@ export function createRoomManager(
       timer.unref();
       graceTimers.set(playerId, timer);
       notify(room);
+      for (const listener of connectionListeners) listener(room, playerId, false);
     },
 
     rejoin(code: string, sessionToken: string): Session | undefined {
@@ -253,6 +255,7 @@ export function createRoomManager(
       if (!player.connected) {
         player.connected = true;
         notify(room);
+        for (const listener of connectionListeners) listener(room, player.id, true);
       }
       return session;
     },
@@ -337,6 +340,10 @@ export function createRoomManager(
 
     onPlayersChange(listener: (room: Room) => void) {
       listeners.add(listener);
+    },
+
+    onConnectionChange(listener: (room: Room, playerId: string, connected: boolean) => void) {
+      connectionListeners.add(listener);
     },
 
     onPhaseChange(listener: (room: Room) => void) {

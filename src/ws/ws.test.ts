@@ -213,6 +213,10 @@ describe("serveur WebSocket", () => {
         players: [{ ...frankPlayer, connected: false }, gracePlayer],
       },
     });
+    expect(await grace.next()).toEqual({
+      type: "player_disconnected",
+      payload: { playerId: host.playerId },
+    });
     roomManager.leave(host.room.code, host.playerId);
     expect(await grace.next()).toEqual({
       type: "players_updated",
@@ -457,7 +461,7 @@ describe("serveur WebSocket", () => {
     roomManager.leave(room.code, daveId);
   });
 
-  test("restaure l'état d'un joueur qui se reconnecte avec son token de session", async () => {
+  test("restaure l'état et prévient les autres joueurs quand un joueur se reconnecte", async () => {
     const host = roomManager.create("Trent");
     const guest = roomManager.join(host.room.code, "Uma");
     if (!guest.ok) throw new Error(guest.code);
@@ -465,6 +469,10 @@ describe("serveur WebSocket", () => {
     const uma = await openClientInRoom(guest.token);
     uma.ws.close();
     expect(await trent.next()).toMatchObject({ type: "players_updated" });
+    expect(await trent.next()).toEqual({
+      type: "player_disconnected",
+      payload: { playerId: guest.playerId },
+    });
 
     const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
     const messages: ServerMessage[] = [];
@@ -477,6 +485,10 @@ describe("serveur WebSocket", () => {
       }),
     );
     expect(await trent.next()).toMatchObject({ type: "players_updated" });
+    expect(await trent.next()).toEqual({
+      type: "player_reconnected",
+      payload: { playerId: guest.playerId },
+    });
     await Bun.sleep(10);
     expect(messages[0]).toEqual({ type: "welcome", payload: { clientId: guest.playerId } });
     expect(messages.map((m) => m.type)).toContain("players_updated");

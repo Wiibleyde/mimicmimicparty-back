@@ -28,6 +28,8 @@ export type ServerMessage =
       type: "players_updated";
       payload: { hostId: string; players: Player[] };
     }
+  | { type: "player_disconnected"; payload: { playerId: string } }
+  | { type: "player_reconnected"; payload: { playerId: string } }
   | { type: "game_started" }
   | {
       type: "phase_changed";
