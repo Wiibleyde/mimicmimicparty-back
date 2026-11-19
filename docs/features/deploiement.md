@@ -18,7 +18,7 @@ Nommer la stack `mimicmimicparty-back-prod` : Portainer prend le nom de la stack
 
 | Variable                                                                         | À définir                                                                                                                                                                                                                                           |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BACK_IMAGE`                                                                     | Image déployée, par exemple `ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3` (obligatoire)                                                                                                                                                      |
+| `BACK_IMAGE`                                                                     | Image déployée, par exemple `ghcr.io/wiibleyde/mimicmimicparty-back:1.2.3` (obligatoire)                                                                                                                                                      |
 | `POSTGRES_PASSWORD`                                                              | Mot de passe fort (obligatoire)                                                                                                                                                                                                                     |
 | `GARAGE_RPC_SECRET`                                                              | 32 octets en hexadécimal, format imposé par Garage (obligatoire) : `head -c 32 /dev/urandom \| od -An -tx1 \| tr -d ' \n'`                                                                                                                          |
 | `GARAGE_ADMIN_TOKEN`                                                             | Jeton de l'API d'administration de Garage, chaîne libre (obligatoire). Une valeur générée comme `GARAGE_RPC_SECRET`, mais distincte, convient                                                                                                       |
@@ -51,7 +51,7 @@ L'image Garage ne contient pas de shell : un script ne peut pas tourner dans son
 Changer `BACK_IMAGE` (variable de la stack Portainer, puis _Update the stack_ avec _Re-pull image_), ou avec `docker compose` :
 
 ```bash
-export BACK_IMAGE=ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.4
+export BACK_IMAGE=ghcr.io/wiibleyde/mimicmimicparty-back:1.2.4
 docker compose up -d
 docker compose ps
 ```
