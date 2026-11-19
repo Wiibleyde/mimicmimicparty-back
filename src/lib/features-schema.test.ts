@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { SoundFeatures } from "../game/scoring/features";
-import { limits } from "../lib/limits";
+import {
+  extractFeatures,
+  FEATURES_SAMPLE_RATE,
+  type SoundFeatures,
+} from "../game/scoring/features";
 import { describeFeaturesError, featuresSchema } from "./features-schema";
+import { limits } from "./limits";
 
 const valid: SoundFeatures = {
   version: 1,
@@ -29,6 +33,16 @@ describe("featuresSchema", () => {
     expect(featuresSchema.safeParse(features).success).toBe(true);
   });
 
+  test("accepte les features extraites d'une référence de durée maximale", () => {
+    const samples = Float32Array.from(
+      { length: ((limits.soundMaxDurationMs + 250) * FEATURES_SAMPLE_RATE) / 1000 },
+      (_, i) => (i % 8_000 < 2_000 ? 0.5 * Math.sin((2 * Math.PI * 440 * i) / 16_000) : 0),
+    );
+    const reference = extractFeatures(samples, FEATURES_SAMPLE_RATE);
+    expect(reference.onsets.length).toBeGreaterThan(20);
+    expect(featuresSchema.safeParse(reference).success).toBe(true);
+  });
+
   test.each([
     ["version", { ...valid, version: 2 }, "features.version"],
     ["sampleRate", { ...valid, sampleRate: 44_100 }, "features.sampleRate"],
@@ -46,6 +60,11 @@ describe("featuresSchema", () => {
     ["onset après la fin", { ...valid, onsets: [1001] }, "features.onsets.0"],
     ["onsets non triés", { ...valid, onsets: [100, 50] }, "features.onsets.1"],
     ["onsets en double", { ...valid, onsets: [100, 100] }, "features.onsets.1"],
+    [
+      "onsets à moins de 50 ms",
+      { ...valid, onsets: [100, 149] },
+      "features.onsets.1: must be at least 50 ms after the previous onset",
+    ],
     ["features absentes", undefined, "features:"],
   ])("rejette %s", (_, features, message) => {
     expect(error(features)).toStartWith(message);

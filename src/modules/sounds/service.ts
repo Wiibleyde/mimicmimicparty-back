@@ -1,4 +1,8 @@
-import { extractFeatures, FEATURES_SAMPLE_RATE } from "../../game/scoring/features";
+import {
+  extractFeatures,
+  FEATURES_SAMPLE_RATE,
+  type SoundFeatures,
+} from "../../game/scoring/features";
 import { AudioError, type AudioProcessor, ffmpegAudio, withTempFile } from "../../infra/audio";
 import { prisma } from "../../infra/prisma";
 import { type Storage, type StoredFile, storage } from "../../infra/storage";
@@ -156,6 +160,10 @@ export function createSoundService({
 
     activeSoundIds(): Promise<string[]> {
       return repository.listActiveIds();
+    },
+
+    referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>> {
+      return repository.findFeatures(ids);
     },
 
     playback(id: string): Promise<StoredFile | null> {

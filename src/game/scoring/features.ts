@@ -23,7 +23,7 @@ const ENERGY_WINDOW_MS = 20;
 const ONSET_LAG_FRAMES = 3;
 const ONSET_DELTA_DB = 6;
 const ONSET_MEDIAN_FRAMES = 10;
-const MIN_ONSET_GAP_MS = 50;
+export const MIN_ONSET_GAP_MS = 50;
 
 const samplesPerMs = FEATURES_SAMPLE_RATE / 1000;
 const hopSamples = HOP_MS * samplesPerMs;

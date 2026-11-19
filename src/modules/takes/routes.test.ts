@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { GameMode } from "../../game/core/machine";
 import { createRoomManager } from "../../game/runtime/room-manager";
+import type { SoundFeatures } from "../../game/scoring/features";
 import { app } from "../../http/app";
 import { AudioError, ffmpegAudio, transcodeTake, withTempFile } from "../../infra/audio";
 import { limits } from "../../lib/limits";
@@ -28,13 +29,22 @@ async function waitFor(condition: () => boolean, timeoutMs = 2_000) {
   }
 }
 
+const takeFeatures: SoundFeatures = {
+  version: 1,
+  sampleRate: 16_000,
+  hopMs: 20,
+  durationMs: 1,
+  pitch: [],
+  onsets: [],
+};
+
 const fakeMp3: Transcode = async () => new Uint8Array([1, 2, 3, 4]).buffer;
 
 type Options = { transcode?: Transcode; mode?: GameMode; maxTranscodes?: number };
 
 async function imitating({ transcode = fakeMp3, mode = slowReveal, maxTranscodes }: Options = {}) {
   const rooms = createRoomManager(
-    { activeSoundIds: async () => ["sound-a"] },
+    { activeSoundIds: async () => ["sound-a"], referenceFeatures: async () => new Map() },
     { mode, loadingTimeoutMs: 5, startDelayMs: 0, random: () => 0 },
   );
   const service = createTakeService({ rooms, transcode, maxTranscodes });
@@ -81,7 +91,8 @@ function upload(
 }
 
 function submitAll({ rooms, room, roundId, host, guest }: Ctx) {
-  for (const { playerId } of [host, guest]) rooms.submit(room.code, playerId, roundId, 1);
+  for (const { playerId } of [host, guest])
+    rooms.submit(room.code, playerId, roundId, takeFeatures);
 }
 
 const takePath = ({ room, roundId }: Ctx, playerId: string) =>

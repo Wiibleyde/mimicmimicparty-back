@@ -126,24 +126,35 @@ Coût : 15 alignements de `n × m` cases, environ 25 ms pour 300 onsets de chaqu
 
 Pas de l'imitation : le front peut envoyer des features à 20 ms alors que la référence est à 10 ms. Aucun ré-échantillonnage n'est nécessaire : les onsets sont en ms, et les contours de pitch sont étirés sur 100 points. Seul le taux de trames voisées dépendait du pas : il est calculé en durée (trames multipliées par `hopMs`). Un contour à 20 ms est un peu plus grossier aux changements de note (environ 1 point d'écart sur le score de pitch).
 
-`roundResults(roundId, playerIds, takes)` renvoie le contenu de `round_results` : `{ roundId, scores }`, avec le score de chaque joueur de `playerIds`, `NOT_SUBMITTED` pour ceux absents de `takes`. Le branchement dans la partie (calcul à la soumission, diffusion à l'entrée en `results`) est fait par SCRUM-122.
+`roundResults(roundId, playerIds, takes)` renvoie le contenu de `round_results` : `{ roundId, scores }`, avec le score de chaque joueur de `playerIds`, `NOT_SUBMITTED` pour ceux absents de `takes`.
+
+### Dans la partie (SCRUM-122)
+
+- Au lancement de la partie, après le tirage des sons, le runtime charge en une requête les features de référence des sons tirés (`soundService.referenceFeatures(ids)`, `findFeatures` du repository) et les garde en mémoire dans la salle (`room.references`). Elles sont remplacées au lancement suivant.
+- À `imitation_submitted`, `room-manager` calcule `scoreTake(référence du son du round, features)` puis envoie le résultat au cœur dans l'événement `submit` (`score`), qui le range dans `round.scores`. Le cœur ne fait que stocker un résultat déjà calculé : il reste déterministe sans dépendre du catalogue, et le calcul n'est fait qu'une fois par prise, une soumission répétée étant ignorée avant le calcul.
+- Coût mesuré dans le pire cas (référence de 15 s à 10 ms avec un onset toutes les 50 ms, soit 300 onsets ; prise de 16 s à 20 ms avec 320 onsets) : environ 8 ms à chaud, 35 ms au premier appel (JIT). Le calcul est synchrone dans la boucle d'événements ; le test `room-manager.test.ts` vérifie qu'il reste sous 500 ms (marge large pour une CI lente).
+- Les features de référence lues en base sont revalidées par `featuresSchema` (le même que pour les imitations : `durationMs` jusqu'à `limits.takeMaxDurationMs` = 16 s couvre les sons du catalogue, limités à `limits.soundMaxDurationMs` = 15 s plus 250 ms de tolérance) et doivent avoir `featuresVersion === FEATURES_VERSION`. Une ligne invalide est ignorée avec un log `Invalid reference features ignored`.
+- Son sans référence valide (corrompue, d'une autre version, ou supprimée entre le tirage et la lecture) : la prise vaut `NOT_SUBMITTED`, avec un log `Reference missing`. Elle reste révélée.
+- Visibilité et diffusion (`round_results`, `leaderboard`) : voir [game-phases.md](game-phases.md#scores-et-classement).
 
 ## Features venant du client
 
-Les features de l'imitation arrivent du navigateur dans `imitation_submitted { roundId, features }` (champ obligatoire). Elles sont validées par le schéma zod de `src/ws/features-schema.ts` dès le parsing du message ; tout écart renvoie `INVALID_MESSAGE` avec le champ fautif (ex. `` `imitation_submitted` has invalid features.onsets.1: must be strictly increasing ``) :
+Les features de l'imitation arrivent du navigateur dans `imitation_submitted { roundId, features }` (champ obligatoire). Elles sont validées par le schéma zod de `src/lib/features-schema.ts` dès le parsing du message ; tout écart renvoie `INVALID_MESSAGE` avec le champ fautif (ex. `` `imitation_submitted` has invalid features.onsets.1: must be strictly increasing ``) :
 
-| Champ        | Règle                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------ |
-| `version`    | égal à `FEATURES_VERSION`                                                                              |
-| `sampleRate` | égal à `FEATURES_SAMPLE_RATE`                                                                          |
-| `hopMs`      | 10 ou 20. Le front envoie 20 pour tenir sous `limits.wsPayloadMaxBytes` (16 Kio)                       |
-| `durationMs` | `0 < durationMs <= limits.takeMaxDurationMs` (16 000 ms : prise de 15 s plus une marge)                |
-| `pitch`      | au plus `floor(durationMs / hopMs) + 1` valeurs, chacune `null` ou un nombre MIDI dans [0, 127]        |
-| `onsets`     | au plus `floor(durationMs / hopMs) + 1` valeurs, finies, dans [0, durationMs], strictement croissantes |
+| Champ        | Règle                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `version`    | égal à `FEATURES_VERSION`                                                                                                                              |
+| `sampleRate` | égal à `FEATURES_SAMPLE_RATE`                                                                                                                          |
+| `hopMs`      | 10 ou 20. Le front envoie 20 pour tenir sous `limits.wsPayloadMaxBytes` (16 Kio)                                                                       |
+| `durationMs` | `0 < durationMs <= limits.takeMaxDurationMs` (16 000 ms : prise de 15 s plus une marge)                                                                |
+| `pitch`      | au plus `floor(durationMs / hopMs) + 1` valeurs, chacune `null` ou un nombre MIDI dans [0, 127]                                                        |
+| `onsets`     | au plus `floor(durationMs / hopMs) + 1` valeurs, finies, dans [0, durationMs], strictement croissantes, espacées d'au moins `MIN_ONSET_GAP_MS` (50 ms) |
 
-Taille mesurée d'un message maximal réaliste (16 s à 20 ms, toutes les trames voisées avec 2 décimales, un onset toutes les 50 ms) : 7,5 Kio. À 10 ms, le même message fait 13,1 Kio : il passe encore, mais sans marge si les hauteurs ne sont pas arrondies. Le test `src/ws/features-schema.test.ts` vérifie que ce message reste sous la limite.
+Taille mesurée d'un message maximal réaliste (16 s à 20 ms, toutes les trames voisées avec 2 décimales, un onset toutes les 50 ms) : 7,5 Kio. À 10 ms, le même message fait 13,1 Kio : il passe encore, mais sans marge si les hauteurs ne sont pas arrondies. Le test `src/lib/features-schema.test.ts` vérifie que ce message reste sous la limite.
 
-Pas de limite de débit propre à ce message : la machine n'accepte qu'une soumission par joueur et par prise, et le quota global de messages WebSocket (`limits.wsMessages`) s'applique. Les features ne sont pas encore utilisées pour le score (SCRUM-122).
+L'écart minimum entre onsets est celui de `detectOnsets` (`MIN_ONSET_GAP_MS`, exporté par `features.ts`) : des features extraites par `extractFeatures` le respectent toujours, et il borne le nombre d'onsets à environ 320 pour 16 s, donc le coût du score de rythme (voir [Dans la partie](#dans-la-partie-scrum-122)).
+
+Pas de limite de débit propre à ce message : la machine n'accepte qu'une soumission par joueur et par prise, et le quota global de messages WebSocket (`limits.wsMessages`) s'applique.
 
 `extractFeatures` est synchrone et prend environ 200 ms pour 15 s de son : appelée dans le processus du serveur, elle bloque la boucle d'événements (heartbeat, pings WebSocket de toutes les salles) pendant ce temps. Les features des imitations sont donc calculées dans le navigateur (SCRUM-46), jamais par le serveur pendant une partie.
 

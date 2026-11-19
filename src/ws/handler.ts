@@ -2,13 +2,15 @@ import { upgradeWebSocket, websocket } from "@hono/bun";
 import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { revealedPlayerId } from "../game/core/machine";
+import { computeLeaderboard } from "../game/core/leaderboard";
+import { revealedPlayerId, revealedScore, visibleScores } from "../game/core/machine";
 import {
   type Room,
   roomManager,
   type Session,
   type StartRefusal,
 } from "../game/runtime/room-manager";
+import { roundResults } from "../game/scoring/take";
 import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes, tracer } from "../infra/telemetry";
@@ -55,7 +57,8 @@ function phaseChanged(room: Room): ServerMessage {
             revealOrder: [...round.revealOrder],
             revealedPlayerId: revealedPlayerId(round),
             takeUrl: takeService.revealedTakeUrl(room),
-            scores: round.scores,
+            revealedScore: revealedScore(room.game),
+            scores: visibleScores(room.game),
           }
         : null,
       deadline: round?.deadline ?? null,
@@ -73,7 +76,7 @@ function readyProgress({ game }: Room): ServerMessage | undefined {
 }
 
 function phaseMessages(room: Room): ServerMessage[] {
-  const { phase, round } = room.game;
+  const { phase, round, playerIds } = room.game;
   const messages: ServerMessage[] = [];
   if (phase === "loading" && round?.index === 0) messages.push({ type: "game_started" });
   messages.push(phaseChanged(room));
@@ -84,6 +87,16 @@ function phaseMessages(room: Room): ServerMessage[] {
       type: "round_started",
       payload: { roundId: round.id, startAt: round.startAt },
     });
+  }
+  if (phase === "results" && round) {
+    messages.push({
+      type: "round_results",
+      payload: roundResults(round.id, playerIds, round.scores),
+    });
+  }
+  if (phase === "results" || phase === "finished") {
+    const entries = computeLeaderboard(room.game.roundTotals, playerIds);
+    messages.push({ type: "leaderboard", payload: { entries } });
   }
   return messages;
 }
@@ -270,7 +283,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         }
         case "imitation_submitted": {
           const { roundId, features } = message.payload;
-          const submitted = roomManager.submit(code, playerId, roundId, features.durationMs);
+          const submitted = roomManager.submit(code, playerId, roundId, features);
           if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
           break;
         }

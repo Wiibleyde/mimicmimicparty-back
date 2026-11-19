@@ -1,3 +1,6 @@
+import type { TakeScore } from "../scoring/take";
+import type { RoundTotals } from "./leaderboard";
+
 export type Phase =
   | "lobby"
   | "loading"
@@ -31,7 +34,7 @@ export type GameRound = {
   stepId?: string;
   startAt?: number;
   deadline?: number;
-  scores: Readonly<Record<string, number>>;
+  scores: Readonly<Record<string, TakeScore>>;
 };
 
 export type GameState = {
@@ -40,13 +43,14 @@ export type GameState = {
   rounds: number;
   playerIds: readonly string[];
   soundIds: readonly string[];
+  roundTotals: readonly RoundTotals[];
   round?: GameRound;
 };
 
 export type GameEvent =
   | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
   | { type: "ready"; playerId: string }
-  | { type: "submit"; playerId: string; durationMs: number }
+  | { type: "submit"; playerId: string; durationMs: number; score: TakeScore }
   | { type: "player_left"; playerId: string }
   | { type: "play_again" }
   | { type: "next" }
@@ -68,7 +72,14 @@ export type TransitionContext = {
 export type Transition = { state: GameState; effects: Effect[] };
 
 export function initialState(mode: GameMode): GameState {
-  return { phase: "lobby", mode, rounds: mode.rounds, playerIds: [], soundIds: [] };
+  return {
+    phase: "lobby",
+    mode,
+    rounds: mode.rounds,
+    playerIds: [],
+    soundIds: [],
+    roundTotals: [],
+  };
 }
 
 function unchanged(state: GameState): Transition {
@@ -124,6 +135,11 @@ function timed(state: GameState, phase: Phase, round: GameRound, ctx: Transition
   return enter(state, phase, { ...round, deadline: ctx.now + durationMs }, ctx, durationMs);
 }
 
+function results(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
+  return timed({ ...state, roundTotals: [...state.roundTotals, totals] }, "results", round, ctx);
+}
+
 function shuffle<T>(items: readonly T[], random: () => number): T[] {
   const shuffled = [...items];
   for (let i = shuffled.length - 1; i > 0; i--) {
@@ -136,10 +152,26 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 export const revealedPlayerId = (round: GameRound): string | null =>
   round.revealOrder[round.revealIndex] ?? null;
 
+export function revealedScore({ phase, round }: GameState): TakeScore | null {
+  const playerId = phase === "reveal" && round ? revealedPlayerId(round) : null;
+  return (playerId && round?.scores[playerId]) || null;
+}
+
+export function visibleScores({ phase, round, playerIds }: GameState): Record<string, number> {
+  if (!round) return {};
+  const visibleIds =
+    phase === "reveal"
+      ? round.revealOrder.slice(0, round.revealIndex + 1)
+      : phase === "results" || phase === "finished"
+        ? playerIds
+        : [];
+  return Object.fromEntries(visibleIds.map((id) => [id, round.scores[id]?.total ?? 0]));
+}
+
 function reveal(state: GameState, round: GameRound, revealIndex: number, ctx: TransitionContext) {
   const next = { ...round, revealIndex };
   const playerId = revealedPlayerId(next);
-  if (playerId === null) return timed(state, "results", next, ctx);
+  if (playerId === null) return results(state, next, ctx);
   const durationMs =
     (round.takeDurationsMs.get(playerId) ?? 0) + state.mode.durations.revealPaddingMs;
   return enter(state, "reveal", { ...next, deadline: ctx.now + durationMs }, ctx, durationMs);
@@ -161,7 +193,7 @@ function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): 
     case "loading": {
       const skippedIds = new Set(state.playerIds.filter((id) => !round.readyIds.has(id)));
       const next = { ...round, skippedIds };
-      if (skippedIds.size === state.playerIds.length) return timed(state, "results", next, ctx);
+      if (skippedIds.size === state.playerIds.length) return results(state, next, ctx);
       return listen(state, next, ctx);
     }
     case "listening":
@@ -208,7 +240,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
       const { playerIds, soundIds, rounds = state.mode.rounds } = event;
-      return load({ ...state, playerIds, soundIds, rounds }, 0, ctx);
+      return load({ ...state, playerIds, soundIds, rounds, roundTotals: [] }, 0, ctx);
     }
 
     case "ready": {
@@ -232,7 +264,8 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       const { imitatingMs } = state.mode.durations;
       const durationMs = Math.min(Math.max(0, event.durationMs), imitatingMs);
       const takeDurationsMs = new Map(round.takeDurationsMs).set(event.playerId, durationMs);
-      const next = { ...round, takeDurationsMs };
+      const scores = { ...round.scores, [event.playerId]: event.score };
+      const next = { ...round, takeDurationsMs, scores };
       if (allSubmitted(next, state.playerIds)) return startReveals(state, next, ctx);
       return unchanged({ ...state, round: next });
     }

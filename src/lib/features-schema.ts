@@ -2,9 +2,10 @@ import { z } from "zod";
 import {
   FEATURES_SAMPLE_RATE,
   FEATURES_VERSION,
+  MIN_ONSET_GAP_MS,
   type SoundFeatures,
 } from "../game/scoring/features";
-import { limits } from "../lib/limits";
+import { limits } from "./limits";
 
 const MIN_MIDI = 0;
 const MAX_MIDI = 127;
@@ -43,6 +44,12 @@ export const featuresSchema: z.ZodType<SoundFeatures> = z
           code: "custom",
           path: ["onsets", i],
           message: "must be strictly increasing",
+        });
+      } else if (i > 0 && onset - (features.onsets[i - 1] ?? 0) < MIN_ONSET_GAP_MS) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["onsets", i],
+          message: `must be at least ${MIN_ONSET_GAP_MS} ms after the previous onset`,
         });
       }
     });

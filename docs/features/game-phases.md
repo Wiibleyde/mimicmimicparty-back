@@ -1,4 +1,4 @@
-# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125)
+# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125, SCRUM-122)
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
@@ -69,6 +69,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
       "revealOrder": [],
       "revealedPlayerId": null,
       "takeUrl": null,
+      "revealedScore": null,
       "scores": {}
     },
     "deadline": 1761728410000
@@ -81,15 +82,17 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 - `startAt` : heure de lecture du son, `null` avant `listening`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
 - `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
-- `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul).
-- `scores` reste vide tant que le scoring n'est pas branché dans la partie.
+- `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul). `revealedScore` : score détaillé `{ total, pitch, rhythm }` de ce joueur en `reveal`, `null` dans les autres phases.
+- `scores` : score total (`{ playerId: total }`) des prises visibles, voir [Scores et classement](#scores-et-classement).
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 - entrée en `loading` : `game_started` avant `phase_changed` pour le premier round, puis `ready_progress` ;
-- entrée en `listening` : `round_started { roundId, startAt }` (voir [playback-sync.md](playback-sync.md)).
+- entrée en `listening` : `round_started { roundId, startAt }` (voir [playback-sync.md](playback-sync.md)) ;
+- entrée en `results` : `round_results` puis `leaderboard` ;
+- entrée en `finished` : `leaderboard` (classement final).
 
-Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`.
+Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results` et `leaderboard` en `results`, `leaderboard` en `finished`).
 
 Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "...", "features": { ... } } }` une fois son imitation enregistrée (format et validation des `features` : [scoring.md](scoring.md#features-venant-du-client)). Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
 
@@ -120,7 +123,32 @@ En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "ty
 - Égalité parfaite (même `total` et même `bestRound`) : même rang, le rang suivant est sauté (classement "1, 1, 3") ; l'ordre de `playerIds` est conservé entre ex aequo.
 - Aucun round joué : tous les joueurs à 0, tous premiers.
 
-Pas encore diffusé : le branchement dans la partie et le protocole (en `results` et `finished`) viendra après la refonte de la machine (SCRUM-376) et le score par prise (SCRUM-122/123).
+Diffusé dans le message `leaderboard` (SCRUM-122), voir ci-dessous.
+
+## Scores et classement
+
+Le score de chaque prise est calculé à la soumission (voir [scoring.md](scoring.md#dans-la-partie-scrum-122)) et gardé dans `round.scores` (`TakeScore` complet).
+
+Pas de fuite avant le reveal : `visibleScores(state)` (cœur, pur) choisit les scores mis dans `phase_changed.round.scores` :
+
+| Phase                               | Scores visibles                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `loading`, `listening`, `imitating` | aucun                                                                      |
+| `reveal`                            | joueurs déjà révélés ou en cours de reveal (`revealOrder[0..revealIndex]`) |
+| `results`, `finished`               | tous les joueurs de la partie, 0 pour un joueur sans prise                 |
+
+En `reveal`, `phase_changed.round.revealedScore` donne en plus le détail (`TakeScore`) du joueur révélé (`revealedScore(state)`, cœur, pur), `null` dans toutes les autres phases.
+
+À l'entrée en `results`, le cœur ajoute les totaux du round (`{ playerId: total }`, sans les joueurs sans prise) à `state.roundTotals` (remis à vide au lancement d'une partie et par `initialState`, donc par `play_again`). Un `next` de l'hôte passe par la même transition que le timer : une entrée en `results` par `next` alimente aussi `roundTotals`. Le serveur diffuse alors, après `phase_changed` :
+
+```json
+{ "type": "round_results", "payload": { "roundId": "...", "scores": { "<playerId>": { "total": 82, "pitch": 88, "rhythm": 67 }, "<absent>": { "total": 0, "pitch": null, "rhythm": null } } } }
+{ "type": "leaderboard", "payload": { "entries": [{ "playerId": "...", "total": 154, "bestRound": 82, "rank": 1 }] } }
+```
+
+- `round_results` : `roundResults(round.id, playerIds, round.scores)`, score détaillé de chaque joueur encore dans la partie.
+- `leaderboard` : `computeLeaderboard(roundTotals, playerIds)`, classement cumulé de tous les rounds joués. Message séparé de `round_results` : il est aussi envoyé seul en `finished` (classement final), et le front peut l'afficher sans dépendre du round.
+- Un joueur parti n'apparaît plus dans `round_results` ni dans `leaderboard`.
 
 ## Reveal des prises
 
@@ -143,7 +171,7 @@ Pas encore diffusé : le branchement dans la partie et le protocole (en `results
 
 En `finished`, l'hôte envoie `{ "type": "play_again" }` pour relancer une partie dans la même salle :
 
-- la machine repart de son état initial (`lobby`, sans round, scores et sons de la partie oubliés) ;
+- la machine repart de son état initial (`lobby`, sans round, scores, totaux du classement et sons de la partie oubliés), et les features de référence de la salle sont oubliées ;
 - la salle, les joueurs (y compris ceux en délai de reconnexion) et l'hôte sont conservés ;
 - `lobbyReady` de chaque joueur repasse à `false`, comme à l'arrivée dans la salle, et le timer de phase est annulé ;
 - le serveur diffuse `phase_changed` (`phase: "lobby"`, `round: null`, `deadline: null`) puis `players_updated`.
@@ -158,7 +186,6 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 ## Limites
 
 - Pas de reconnexion (token à usage unique) : l'envoi de l'état à la connexion servira quand elle existera.
-- `imitation_submitted` transporte les features de l'imitation, mais aucun score n'est encore calculé (SCRUM-122).
 - Une partie terminée reste en mémoire en `finished` tant qu'un joueur est connecté et que l'hôte ne rejoue pas.
 
 ## Écarts avec l'ADR 0001
