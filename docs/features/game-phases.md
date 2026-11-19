@@ -23,7 +23,7 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 | `lobby`     | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                |
 | `loading`   | Lancement de la partie, ou fin des résultats                                                                       | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
 | `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                           |
-| `imitating` | Fin de l'écoute                                                                                                    | `deadline`, ou dès que tous les joueurs non exclus ont soumis                                                                     |
+| `imitating` | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                   |
 | `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
 | `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
 | `finished`  | Fin des résultats du dernier round                                                                                 | `play_again` de l'hôte : retour en `lobby`                                                                                        |
@@ -40,10 +40,13 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 | `uniqueSounds`    | oui    |
 | `listeningMs`     | 10 s   |
 | `imitatingMs`     | 15 s   |
+| `submitGraceMs`   | 2 s    |
 | `revealPaddingMs` | 3 s    |
 | `resultsMs`       | 8 s    |
 
 `imitatingMs` est aussi la durée maximum d'une prise. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
+
+`submitGraceMs` est un délai de grâce après la `deadline` de `imitating` : la phase reste `imitating` et accepte encore `imitation_submitted` (et l'envoi de l'audio de la prise) pendant ce délai. La `deadline` diffusée reste la fin de la prise, le timer de la phase est posé à `imitatingMs + submitGraceMs`. Le front arrête la prise à la `deadline` puis doit encore arrêter la capture, analyser l'audio et envoyer les features : sans ce délai, une prise de toute la durée (son de 15 s) arriverait après la fin de la phase et serait refusée (`INVALID_PHASE`).
 
 Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 

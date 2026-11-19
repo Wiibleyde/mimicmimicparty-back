@@ -17,6 +17,7 @@ export type GameMode = {
   durations: {
     listeningMs: number;
     imitatingMs: number;
+    submitGraceMs: number;
     revealPaddingMs: number;
     resultsMs: number;
   };
@@ -129,15 +130,17 @@ function listen(state: GameState, round: GameRound, ctx: TransitionContext): Tra
   return enter(state, "listening", { ...round, startAt, deadline }, ctx, deadline - ctx.now);
 }
 
-function timed(state: GameState, phase: Phase, round: GameRound, ctx: TransitionContext) {
-  const durationMs =
-    phase === "imitating" ? state.mode.durations.imitatingMs : state.mode.durations.resultsMs;
-  return enter(state, phase, { ...round, deadline: ctx.now + durationMs }, ctx, durationMs);
+function imitate(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+  const { imitatingMs, submitGraceMs } = state.mode.durations;
+  const deadline = ctx.now + imitatingMs;
+  return enter(state, "imitating", { ...round, deadline }, ctx, imitatingMs + submitGraceMs);
 }
 
 function results(state: GameState, round: GameRound, ctx: TransitionContext) {
   const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
-  return timed({ ...state, roundTotals: [...state.roundTotals, totals] }, "results", round, ctx);
+  const { resultsMs } = state.mode.durations;
+  const next = { ...state, roundTotals: [...state.roundTotals, totals] };
+  return enter(next, "results", { ...round, deadline: ctx.now + resultsMs }, ctx, resultsMs);
 }
 
 function shuffle<T>(items: readonly T[], random: () => number): T[] {
@@ -197,7 +200,7 @@ function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): 
       return listen(state, next, ctx);
     }
     case "listening":
-      return timed(state, "imitating", round, ctx);
+      return imitate(state, round, ctx);
     case "imitating":
       return startReveals(state, round, ctx);
     case "reveal":
