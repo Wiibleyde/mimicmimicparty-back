@@ -1,4 +1,4 @@
-import { afterEach } from "bun:test";
+import { beforeEach } from "bun:test";
 import { InMemoryLogRecordExporter, SimpleLogRecordProcessor } from "@opentelemetry/sdk-logs";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
@@ -14,7 +14,7 @@ new NodeSDK({
 }).start();
 
 export function useTelemetryExporters() {
-  afterEach(() => {
+  beforeEach(() => {
     exporter.reset();
     logExporter.reset();
   });
