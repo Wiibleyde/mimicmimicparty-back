@@ -8,6 +8,19 @@ import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
 
 describe("parseClientMessage", () => {
+  test("parse un rejoin et refuse un rejoin incomplet", () => {
+    expect(
+      parseClientMessage('{"type":"rejoin","payload":{"code":"12345","sessionToken":"abc"}}'),
+    ).toEqual({
+      ok: true,
+      message: { type: "rejoin", payload: { code: "12345", sessionToken: "abc" } },
+    });
+    expect(parseClientMessage('{"type":"rejoin","payload":{"code":"12345"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("accepte un ping valide", () => {
     expect(parseClientMessage('{"type":"ping","payload":{"ts":1}}')).toEqual({
       ok: true,
@@ -115,7 +128,9 @@ describe("serveur WebSocket", () => {
       type: "players_updated",
       payload: {
         hostId: playerId,
-        players: [{ id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false }],
+        players: [
+          { id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false, connected: true },
+        ],
       },
     });
   });
@@ -175,12 +190,14 @@ describe("serveur WebSocket", () => {
       nickname: "Frank",
       color: "chart-2",
       lobbyReady: false,
+      connected: true,
     };
     const gracePlayer: Player = {
       id: guest.playerId,
       nickname: "Grace",
       color: "chart-2",
       lobbyReady: false,
+      connected: true,
     };
     expect(await frank.next()).toEqual({
       type: "players_updated",
@@ -189,6 +206,14 @@ describe("serveur WebSocket", () => {
 
     const grace = await openClientInRoom(guest.token);
     frank.ws.close();
+    expect(await grace.next()).toEqual({
+      type: "players_updated",
+      payload: {
+        hostId: host.playerId,
+        players: [{ ...frankPlayer, connected: false }, gracePlayer],
+      },
+    });
+    roomManager.leave(host.room.code, host.playerId);
     expect(await grace.next()).toEqual({
       type: "players_updated",
       payload: { hostId: guest.playerId, players: [gracePlayer] },
@@ -421,13 +446,56 @@ describe("serveur WebSocket", () => {
     peggy.ws.close();
   });
 
-  test("retire le joueur de sa salle à la déconnexion", async () => {
-    const { room, token } = roomManager.create("Dave");
+  test("marque le joueur déconnecté sans le retirer de sa salle", async () => {
+    const { room, token, playerId: daveId } = roomManager.create("Dave");
     const host = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
     await new Promise((resolve) => host.addEventListener("open", resolve, { once: true }));
     host.close();
     await new Promise((resolve) => host.addEventListener("close", resolve, { once: true }));
     await Bun.sleep(10);
-    expect(roomManager.join(room.code, "Eve")).toMatchObject({ ok: false, code: "ROOM_NOT_FOUND" });
+    expect(room.players).toMatchObject([{ id: daveId, connected: false }]);
+    roomManager.leave(room.code, daveId);
+  });
+
+  test("restaure l'état d'un joueur qui se reconnecte avec son token de session", async () => {
+    const host = roomManager.create("Trent");
+    const guest = roomManager.join(host.room.code, "Uma");
+    if (!guest.ok) throw new Error(guest.code);
+    const trent = await openClientInRoom(host.token);
+    const uma = await openClientInRoom(guest.token);
+    uma.ws.close();
+    expect(await trent.next()).toMatchObject({ type: "players_updated" });
+
+    const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
+    const messages: ServerMessage[] = [];
+    back.addEventListener("message", (e) => messages.push(JSON.parse(String(e.data))));
+    await new Promise((resolve) => back.addEventListener("open", resolve, { once: true }));
+    back.send(
+      JSON.stringify({
+        type: "rejoin",
+        payload: { code: host.room.code, sessionToken: guest.sessionToken },
+      }),
+    );
+    expect(await trent.next()).toMatchObject({ type: "players_updated" });
+    await Bun.sleep(10);
+    expect(messages[0]).toEqual({ type: "welcome", payload: { clientId: guest.playerId } });
+    expect(messages.map((m) => m.type)).toContain("players_updated");
+    expect(host.room.players.every((p) => p.connected)).toBe(true);
+    back.close();
+    trent.ws.close();
+  });
+
+  test("refuse un rejoin avec une session invalide", async () => {
+    const host = roomManager.create("Victor");
+    const bad = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
+    const received: ServerMessage[] = [];
+    bad.addEventListener("message", (e) => received.push(JSON.parse(String(e.data))));
+    await new Promise((resolve) => bad.addEventListener("open", resolve, { once: true }));
+    bad.send(
+      JSON.stringify({ type: "rejoin", payload: { code: host.room.code, sessionToken: "nope" } }),
+    );
+    await new Promise((resolve) => bad.addEventListener("close", resolve, { once: true }));
+    expect(received).toMatchObject([{ type: "error", payload: { code: "INVALID_SESSION" } }]);
+    roomManager.leave(host.room.code, host.playerId);
   });
 });

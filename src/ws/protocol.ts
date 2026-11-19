@@ -14,6 +14,7 @@ export type PhaseRound = {
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
+  | { type: "rejoin"; payload: { code: string; sessionToken: string } }
   | { type: "start_game" }
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "ready"; payload: { roundId: string } }
@@ -49,6 +50,7 @@ export type ErrorCode =
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
   | "PLAYER_SKIPPED"
+  | "INVALID_SESSION"
   | "INTERNAL_ERROR";
 
 export type ParseResult =
@@ -82,6 +84,20 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         ok: false,
         code: "INVALID_MESSAGE",
         message: "`ping` requires a numeric `payload.ts`",
+      };
+    case "rejoin":
+      if (
+        isRecord(payload) &&
+        typeof payload.code === "string" &&
+        typeof payload.sessionToken === "string"
+      ) {
+        const { code, sessionToken } = payload;
+        return { ok: true, message: { type: "rejoin", payload: { code, sessionToken } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`rejoin` requires string `payload.code` and `payload.sessionToken`",
       };
     case "start_game":
       return { ok: true, message: { type: "start_game" } };
