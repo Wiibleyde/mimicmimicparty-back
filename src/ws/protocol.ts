@@ -1,8 +1,10 @@
+import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { Phase } from "../game/core/machine";
 import type { PlaybackReport, Player } from "../game/runtime/room-manager";
 import type { SoundFeatures } from "../game/scoring/features";
+import type { RoundResults, TakeScore } from "../game/scoring/take";
+import { describeFeaturesError, featuresSchema } from "../lib/features-schema";
 import { limits } from "../lib/limits";
-import { describeFeaturesError, featuresSchema } from "./features-schema";
 
 export type PhaseRound = {
   id: string;
@@ -15,6 +17,7 @@ export type PhaseRound = {
   revealOrder: string[];
   revealedPlayerId: string | null;
   takeUrl: string | null;
+  revealedScore: TakeScore | null;
   scores: Record<string, number>;
 };
 
@@ -45,6 +48,8 @@ export type ServerMessage =
     }
   | { type: "ready_progress"; payload: { roundId: string; ready: number; total: number } }
   | { type: "round_started"; payload: { roundId: string; startAt: number } }
+  | { type: "round_results"; payload: RoundResults }
+  | { type: "leaderboard"; payload: { entries: LeaderboardEntry[] } }
   | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }

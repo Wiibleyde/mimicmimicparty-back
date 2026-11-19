@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { type GameEvent, type GameState, transition } from "../game/core/machine";
 import { type Player, roomManager } from "../game/runtime/room-manager";
 import type { SoundFeatures } from "../game/scoring/features";
+import { scoreTake } from "../game/scoring/take";
 import { app } from "../http/app";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
@@ -129,6 +130,7 @@ describe("serveur WebSocket", () => {
   let playerId: string;
   let token: string;
   let catalog: ReturnType<typeof spyOn<typeof soundService, "activeSoundIds">>;
+  let references: ReturnType<typeof spyOn<typeof soundService, "referenceFeatures">>;
 
   async function openClient(token: string) {
     const client = new WebSocket(`ws://localhost:${server.port}/ws?token=${token}`);
@@ -159,6 +161,8 @@ describe("serveur WebSocket", () => {
   beforeAll(async () => {
     catalog = spyOn(soundService, "activeSoundIds");
     catalog.mockResolvedValue(["sound-a", "sound-b", "sound-c"]);
+    references = spyOn(soundService, "referenceFeatures");
+    references.mockImplementation(async (ids) => new Map(ids.map((id) => [id, features])));
     server = Bun.serve({ port: 0, fetch: app.fetch, websocket: websocketHandler });
     ({ playerId, token } = roomManager.create("Alice"));
     ({ ws, next } = await openClient(token));
@@ -166,6 +170,7 @@ describe("serveur WebSocket", () => {
 
   afterAll(() => {
     catalog.mockRestore();
+    references.mockRestore();
     ws.close();
     server.stop(true);
   });
@@ -319,6 +324,7 @@ describe("serveur WebSocket", () => {
           revealOrder: [],
           revealedPlayerId: null,
           takeUrl: null,
+          revealedScore: null,
           scores: {},
         },
         deadline: expect.any(Number),
@@ -619,11 +625,9 @@ describe("serveur WebSocket", () => {
     trent.ws.close();
   });
 
-  test("renvoie l'ordre de reveal à un joueur qui se reconnecte pendant un reveal", async () => {
-    const host = roomManager.create("Wendy");
-    const guest = roomManager.join(host.room.code, "Xavier");
-    if (!guest.ok) throw new Error(guest.code);
-    const ids = [host.playerId, guest.playerId];
+  const score = (total: number) => ({ total, pitch: total, rhythm: null });
+
+  function play(game: GameState, steps: (GameEvent | "tick")[]): GameState {
     const ctx = {
       now: Date.now(),
       newId: () => crypto.randomUUID(),
@@ -636,31 +640,53 @@ describe("serveur WebSocket", () => {
       phase: state.phase,
       stepId: state.round?.stepId ?? "",
     });
-    const steps: (GameEvent | "tick")[] = [
-      { type: "start", playerIds: ids, soundIds: ["sound-a"] },
-      ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
-      "tick",
-      ...ids.map((playerId): GameEvent => ({ type: "submit", playerId, durationMs: 1_000 })),
-    ];
-    host.room.game = steps.reduce(
+    return steps.reduce(
       (state, step) => transition(state, step === "tick" ? tick(state) : step, ctx).state,
-      host.room.game,
+      game,
     );
-    expect(host.room.game.phase).toBe("reveal");
-    const takeUrl = `/rooms/${host.room.code}/rounds/${host.room.game.round?.id}/takes/${guest.playerId}.mp3`;
-    const revealedTake = spyOn(takeService, "revealedTakeUrl").mockReturnValue(takeUrl);
+  }
 
+  const imitatingSteps = (ids: string[]): (GameEvent | "tick")[] => [
+    { type: "start", playerIds: ids, soundIds: ["sound-a"] },
+    ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
+    "tick",
+  ];
+
+  function revealingGame(game: GameState, ids: string[], totals: number[]): GameState {
+    return play(game, [
+      ...imitatingSteps(ids),
+      ...ids.map(
+        (playerId, i): GameEvent => ({
+          type: "submit",
+          playerId,
+          durationMs: 1_000,
+          score: score(totals[i] ?? 0),
+        }),
+      ),
+    ]);
+  }
+
+  async function rejoinMessages(code: string, sessionToken: string) {
     const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
     const messages: ServerMessage[] = [];
     back.addEventListener("message", (e) => messages.push(JSON.parse(String(e.data))));
     await new Promise((resolve) => back.addEventListener("open", resolve, { once: true }));
-    back.send(
-      JSON.stringify({
-        type: "rejoin",
-        payload: { code: host.room.code, sessionToken: guest.sessionToken },
-      }),
-    );
+    back.send(JSON.stringify({ type: "rejoin", payload: { code, sessionToken } }));
     await Bun.sleep(20);
+    back.close();
+    return messages;
+  }
+
+  test("renvoie l'ordre de reveal et les seuls scores révélés à un joueur qui se reconnecte", async () => {
+    const host = roomManager.create("Wendy");
+    const guest = roomManager.join(host.room.code, "Xavier");
+    if (!guest.ok) throw new Error(guest.code);
+    host.room.game = revealingGame(host.room.game, [host.playerId, guest.playerId], [70, 40]);
+    expect(host.room.game.phase).toBe("reveal");
+    const takeUrl = `/rooms/${host.room.code}/rounds/${host.room.game.round?.id}/takes/${guest.playerId}.mp3`;
+    const revealedTake = spyOn(takeService, "revealedTakeUrl").mockReturnValue(takeUrl);
+
+    const messages = await rejoinMessages(host.room.code, guest.sessionToken);
     expect(messages.find((m) => m.type === "phase_changed")).toMatchObject({
       payload: {
         phase: "reveal",
@@ -668,13 +694,15 @@ describe("serveur WebSocket", () => {
           revealOrder: [guest.playerId, host.playerId],
           revealedPlayerId: guest.playerId,
           takeUrl,
+          revealedScore: score(40),
+          scores: { [guest.playerId]: 40 },
         },
         deadline: expect.any(Number),
       },
     });
     expect(revealedTake).toHaveBeenCalledWith(host.room);
     revealedTake.mockRestore();
-    back.close();
+    expect(messages.map((m) => m.type)).not.toContain("round_results");
     roomManager.leave(host.room.code, guest.playerId);
     roomManager.leave(host.room.code, host.playerId);
   });
@@ -728,7 +756,14 @@ describe("serveur WebSocket", () => {
       { type: "start", playerIds: ids, soundIds: ["sound-a", "sound-b"], rounds: 2 },
       ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
       "tick",
-      ...ids.map((playerId): GameEvent => ({ type: "submit", playerId, durationMs: 1_000 })),
+      ...ids.map(
+        (playerId): GameEvent => ({
+          type: "submit",
+          playerId,
+          durationMs: 1_000,
+          score: score(50),
+        }),
+      ),
     ];
     host.room.game = steps.reduce(
       (state, step) => transition(state, step === "tick" ? tick(state) : step, ctx).state,
@@ -749,6 +784,11 @@ describe("serveur WebSocket", () => {
       type: "phase_changed",
       payload: { phase: "results" },
     });
+    expect(await zoe.next()).toMatchObject({ type: "round_results" });
+    expect(await zoe.next()).toMatchObject({
+      type: "leaderboard",
+      payload: { entries: [{ total: 50 }, { total: 50 }] },
+    });
     zoe.ws.send(JSON.stringify({ type: "next" }));
     expect(await zoe.next()).toMatchObject({
       type: "phase_changed",
@@ -757,6 +797,81 @@ describe("serveur WebSocket", () => {
     zoe.ws.close();
     abel.ws.close();
     roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("renvoie résultats du round et classement en results, classement final en finished", async () => {
+    const host = roomManager.create("Yvonne");
+    const guest = roomManager.join(host.room.code, "Zack");
+    if (!guest.ok) throw new Error(guest.code);
+    const ids = [host.playerId, guest.playerId];
+    const results = play(revealingGame(host.room.game, ids, [70, 40]), ["tick", "tick"]);
+    expect(results.phase).toBe("results");
+    host.room.game = results;
+
+    const roundId = results.round?.id;
+    const leaderboard: ServerMessage = {
+      type: "leaderboard",
+      payload: {
+        entries: [
+          { playerId: host.playerId, total: 70, bestRound: 70, rank: 1 },
+          { playerId: guest.playerId, total: 40, bestRound: 40, rank: 2 },
+        ],
+      },
+    };
+    const atResults = await rejoinMessages(host.room.code, guest.sessionToken);
+    expect(atResults.slice(-3)).toEqual([
+      expect.objectContaining({
+        type: "phase_changed",
+        payload: expect.objectContaining({
+          round: expect.objectContaining({
+            revealedScore: null,
+            scores: { [host.playerId]: 70, [guest.playerId]: 40 },
+          }),
+        }),
+      }),
+      {
+        type: "round_results",
+        payload: {
+          roundId,
+          scores: { [host.playerId]: score(70), [guest.playerId]: score(40) },
+        },
+      },
+      leaderboard,
+    ]);
+
+    host.room.game = { ...results, phase: "finished" };
+    const atFinished = await rejoinMessages(host.room.code, guest.sessionToken);
+    expect(atFinished.slice(-2).map((m) => m.type)).toEqual(["phase_changed", "leaderboard"]);
+    expect(atFinished.at(-1)).toEqual(leaderboard);
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("score la prise soumise et fixe la deadline du reveal sur features.durationMs", async () => {
+    const host = roomManager.create("Agathe");
+    const agathe = await openClientInRoom(host.token);
+    host.room.game = play(host.room.game, imitatingSteps([host.playerId]));
+    host.room.references = new Map([["sound-a", features]]);
+    const roundId = host.room.game.round?.id ?? "";
+    const take = { ...features, durationMs: 1_234 };
+
+    const before = Date.now();
+    agathe.ws.send(
+      JSON.stringify({ type: "imitation_submitted", payload: { roundId, features: take } }),
+    );
+    const reveal = await agathe.next();
+    const after = Date.now();
+    if (reveal.type !== "phase_changed") throw new Error(reveal.type);
+    expect(reveal.payload.phase).toBe("reveal");
+    expect(reveal.payload.round?.scores).toEqual({
+      [host.playerId]: scoreTake(features, take).total,
+    });
+    expect(reveal.payload.round?.revealedScore).toEqual(scoreTake(features, take));
+    const revealMs = take.durationMs + host.room.game.mode.durations.revealPaddingMs;
+    expect(reveal.payload.deadline).toBeGreaterThanOrEqual(before + revealMs);
+    expect(reveal.payload.deadline).toBeLessThanOrEqual(after + revealMs);
+    agathe.ws.close();
     roomManager.leave(host.room.code, host.playerId);
   });
 

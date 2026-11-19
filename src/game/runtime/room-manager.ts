@@ -11,6 +11,8 @@ import {
 } from "../core/machine";
 import { drawSounds, requiredSounds } from "../core/sounds";
 import { classicMode } from "../modes/classic";
+import type { SoundFeatures } from "../scoring/features";
+import { NOT_SUBMITTED, scoreTake } from "../scoring/take";
 
 export const MAX_PLAYERS = 8;
 export const CONNECT_TIMEOUT_MS = 30_000;
@@ -37,6 +39,7 @@ export type Room = {
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;
   playback?: { roundId: string; playedAt: Map<string, number> };
+  references: ReadonlyMap<string, SoundFeatures>;
 };
 
 export type Session = { code: string; playerId: string };
@@ -47,7 +50,10 @@ export type JoinResult =
   | ({ ok: true } & Admission)
   | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" | "NICKNAME_TAKEN" };
 
-export type SoundCatalog = { activeSoundIds(): Promise<string[]> };
+export type SoundCatalog = {
+  activeSoundIds(): Promise<string[]>;
+  referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
+};
 
 export type StartRefusal =
   | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }
@@ -203,6 +209,7 @@ export function createRoomManager(
         capacity,
         players: [],
         game: initialState(mode),
+        references: new Map(),
       };
       rooms.set(code, room);
       return admit(room, host);
@@ -275,16 +282,23 @@ export function createRoomManager(
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
       const pool = await soundCatalog.activeSoundIds();
-      // La salle a pu changer pendant la lecture du catalogue (départ, second start_game).
-      const current = startable(code, playerId);
-      if (!current.ok) return current;
-      const { room } = current;
-      const mode = { ...room.game.mode, rounds: rounds ?? room.game.mode.rounds };
+      // La salle a pu changer pendant chaque lecture du catalogue (départ, second start_game).
+      const afterPool = startable(code, playerId);
+      if (!afterPool.ok) return afterPool;
+      const mode = {
+        ...afterPool.room.game.mode,
+        rounds: rounds ?? afterPool.room.game.mode.rounds,
+      };
       const soundIds = drawSounds(pool, mode, random);
       if (!soundIds) {
         const required = requiredSounds(mode);
         return { ok: false, code: "NOT_ENOUGH_SOUNDS", available: pool.length, required };
       }
+      const references = await soundCatalog.referenceFeatures(soundIds);
+      const current = startable(code, playerId);
+      if (!current.ok) return current;
+      const { room } = current;
+      room.references = references;
       const playerIds = room.players.map((p) => p.id);
       dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds });
       return { ok: true, room };
@@ -308,6 +322,7 @@ export function createRoomManager(
       if (room.game.phase !== "finished") return { ok: false, code: "INVALID_PHASE" };
       clearTimeout(room.phaseTimer);
       room.playback = undefined;
+      room.references = new Map();
       for (const player of room.players) player.lobbyReady = false;
       dispatch(room, { type: "play_again" });
       notify(room);
@@ -330,12 +345,17 @@ export function createRoomManager(
       return { ok: true };
     },
 
-    submit(code: string, playerId: string, roundId: string, durationMs: number): SubmitResult {
+    submit(code: string, playerId: string, roundId: string, features: SoundFeatures): SubmitResult {
       const room = rooms.get(code);
-      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      const round = room?.game.round;
+      if (!room || round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
       if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
-      if (room.game.round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
-      dispatch(room, { type: "submit", playerId, durationMs });
+      if (round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
+      if (round.scores[playerId]) return { ok: true };
+      const reference = round.soundId ? room.references.get(round.soundId) : undefined;
+      if (!reference) logger.warn({ roomCode: code, soundId: round.soundId }, "Reference missing");
+      const score = reference ? scoreTake(reference, features) : NOT_SUBMITTED;
+      dispatch(room, { type: "submit", playerId, durationMs: features.durationMs, score });
       return { ok: true };
     },
 

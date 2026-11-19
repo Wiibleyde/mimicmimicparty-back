@@ -109,8 +109,10 @@ describe("POST /rooms/{code}/join", () => {
       "sound-b",
       "sound-c",
     ]);
+    const references = spyOn(soundService, "referenceFeatures").mockResolvedValue(new Map());
     await roomManager.start(code, playerId);
     catalog.mockRestore();
+    references.mockRestore();
     const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "GAME_STARTED" } });

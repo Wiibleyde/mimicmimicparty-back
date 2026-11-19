@@ -26,8 +26,8 @@ function weighted(pitch: number | null, rhythm: number | null): number {
 
 export function roundResults(
   roundId: string,
-  playerIds: string[],
-  takes: Record<string, TakeScore>,
+  playerIds: readonly string[],
+  takes: Readonly<Record<string, TakeScore>>,
 ): RoundResults {
   return {
     roundId,
