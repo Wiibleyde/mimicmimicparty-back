@@ -14,7 +14,13 @@ const slowReveal: GameMode = {
   id: "test",
   rounds: 1,
   uniqueSounds: false,
-  durations: { listeningMs: 5, imitatingMs: 60_000, revealPaddingMs: 60_000, resultsMs: 60_000 },
+  durations: {
+    listeningMs: 5,
+    imitatingMs: 60_000,
+    submitGraceMs: 0,
+    revealPaddingMs: 60_000,
+    resultsMs: 60_000,
+  },
 };
 const quickReveal: GameMode = {
   ...slowReveal,

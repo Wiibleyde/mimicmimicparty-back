@@ -15,7 +15,13 @@ const mode: GameMode = {
   id: "test",
   rounds: 2,
   uniqueSounds: false,
-  durations: { listeningMs: 100, imitatingMs: 200, revealPaddingMs: 30, resultsMs: 300 },
+  durations: {
+    listeningMs: 100,
+    imitatingMs: 200,
+    submitGraceMs: 20,
+    revealPaddingMs: 30,
+    resultsMs: 300,
+  },
 };
 
 const keepOrder = () => 0.999;
@@ -122,6 +128,13 @@ describe("transition", () => {
     expect(half.state.phase).toBe("imitating");
     expect(half.effects).toEqual([]);
     expect(run([submit("a")], context(), half.state).state).toBe(half.state);
+  });
+
+  test("termine l'imitation submitGraceMs après la deadline annoncée", () => {
+    const listening = run(loaded);
+    const { state, effects } = run(["tick"], context(), listening.state);
+    expect(state).toMatchObject({ phase: "imitating", round: { deadline: 1_200 } });
+    expect(effects).toEqual([{ type: "phase_changed" }, schedule(state, 220)]);
   });
 
   test("tire l'ordre de reveal au hasard parmi les joueurs qui ont soumis", () => {

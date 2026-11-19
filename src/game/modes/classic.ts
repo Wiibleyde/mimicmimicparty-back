@@ -7,6 +7,7 @@ export const classicMode: GameMode = {
   durations: {
     listeningMs: 10_000,
     imitatingMs: 15_000,
+    submitGraceMs: 2_000,
     revealPaddingMs: 3_000,
     resultsMs: 8_000,
   },

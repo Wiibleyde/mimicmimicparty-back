@@ -409,7 +409,13 @@ describe("phases de la partie", () => {
     id: "test",
     rounds: 1,
     uniqueSounds: false,
-    durations: { listeningMs: 5, imitatingMs: 5, revealPaddingMs: 5, resultsMs: 5 },
+    durations: {
+      listeningMs: 5,
+      imitatingMs: 5,
+      submitGraceMs: 0,
+      revealPaddingMs: 5,
+      resultsMs: 5,
+    },
   };
 
   async function waitFor(condition: () => boolean, timeoutMs = 2_000) {
@@ -630,7 +636,13 @@ describe("phases de la partie", () => {
   });
 
   test("next de l'hôte enchaîne sans double transition par l'ancien timer", async () => {
-    const slow = { listeningMs: 5, imitatingMs: 5, revealPaddingMs: 30, resultsMs: 30 };
+    const slow = {
+      listeningMs: 5,
+      imitatingMs: 5,
+      submitGraceMs: 0,
+      revealPaddingMs: 30,
+      resultsMs: 30,
+    };
     const { rooms, room, phases, aliceId } = await playingRoom({ ...quickMode, durations: slow });
     expect(rooms.next(room.code, "nope")).toEqual({ ok: false, code: "NOT_HOST" });
     expect(rooms.next(room.code, aliceId)).toEqual({ ok: false, code: "INVALID_PHASE" });
