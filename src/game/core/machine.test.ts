@@ -163,6 +163,27 @@ describe("transition", () => {
     expect(end.state.round?.deadline).toBeUndefined();
   });
 
+  test("revient au lobby avec un état initial quand on rejoue une partie terminée", () => {
+    const ctx = context();
+    const once = [...imitating, "tick", "tick", ready("a"), ready("b"), "tick", "tick", "tick"];
+    const finished = run(once as Step[], ctx);
+    expect(finished.state.phase).toBe("finished");
+
+    const replayed = transition(finished.state, { type: "play_again" }, ctx);
+    expect(replayed).toEqual({ state: initialState(mode), effects: [{ type: "phase_changed" }] });
+    expect(run([start], ctx, replayed.state).state).toMatchObject({
+      phase: "loading",
+      round: { index: 0, soundId: "sound-0" },
+    });
+  });
+
+  test("ignore play_again tant que la partie n'est pas terminée", () => {
+    for (const steps of [[], [start], imitating, revealing]) {
+      const { state } = run(steps);
+      expect(transition(state, { type: "play_again" }, context())).toEqual({ state, effects: [] });
+    }
+  });
+
   test("ignore un timeout périmé et les événements hors phase", () => {
     const { state } = run([start]);
     const ctx = context();

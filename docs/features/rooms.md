@@ -99,6 +99,7 @@ Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
 - `lobbyReady` ne bouge plus après le lancement : il ne reflète pas le chargement du round.
 - Le statut de l'hôte n'est pas pris en compte pour le lancement : il peut l'envoyer, rien ne l'y oblige.
 - Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
+- Quand l'hôte rejoue une partie terminée (`play_again`, voir [game-phases.md](game-phases.md#rejouer-scrum-128)), `lobbyReady` repasse à `false` pour tous les joueurs.
 
 Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
 

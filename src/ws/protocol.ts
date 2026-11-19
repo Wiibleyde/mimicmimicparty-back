@@ -21,6 +21,7 @@ export type ClientMessage =
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
   | { type: "start_game" }
   | { type: "lobby_ready"; payload: { ready: boolean } }
+  | { type: "play_again" }
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
   | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
@@ -107,6 +108,8 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       };
     case "start_game":
       return { ok: true, message: { type: "start_game" } };
+    case "play_again":
+      return { ok: true, message: { type: "play_again" } };
     case "lobby_ready":
       if (isRecord(payload) && typeof payload.ready === "boolean") {
         return { ok: true, message: { type: "lobby_ready", payload: { ready: payload.ready } } };

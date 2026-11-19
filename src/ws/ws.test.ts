@@ -46,6 +46,13 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("accepte un play_again sans payload", () => {
+    expect(parseClientMessage('{"type":"play_again"}')).toEqual({
+      ok: true,
+      message: { type: "play_again" },
+    });
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });
@@ -397,6 +404,63 @@ describe("serveur WebSocket", () => {
     expect(await karl.next()).toEqual(report);
     judy.ws.close();
     karl.ws.close();
+  });
+
+  test("relance une partie terminée dans la même salle quand l'hôte rejoue", async () => {
+    const host = roomManager.create("Nina");
+    const nina = await openClientInRoom(host.token);
+    const guest = roomManager.join(host.room.code, "Oscar");
+    if (!guest.ok) throw new Error(guest.code);
+    await nina.next();
+    const oscar = await openClientInRoom(guest.token);
+    oscar.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    await nina.next();
+    await oscar.next();
+
+    nina.ws.send(JSON.stringify({ type: "play_again" }));
+    expect(await nina.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
+
+    nina.ws.send(JSON.stringify({ type: "start_game" }));
+    for (const client of [nina, oscar]) for (let i = 0; i < 3; i++) await client.next();
+    const room = roomManager.get(host.room.code);
+    if (!room) throw new Error("room not found");
+    clearTimeout(room.phaseTimer);
+    room.game = { ...room.game, phase: "finished" };
+
+    oscar.ws.send(JSON.stringify({ type: "play_again" }));
+    expect(await oscar.next()).toMatchObject({ type: "error", payload: { code: "NOT_HOST" } });
+
+    nina.ws.send(JSON.stringify({ type: "play_again" }));
+    const lobby = {
+      type: "phase_changed",
+      payload: { phase: "lobby", round: null, deadline: null },
+    };
+    const players = {
+      type: "players_updated",
+      payload: {
+        hostId: host.playerId,
+        players: [
+          { id: host.playerId, lobbyReady: false },
+          { id: guest.playerId, lobbyReady: false },
+        ],
+      },
+    };
+    for (const client of [nina, oscar]) {
+      expect(await client.next()).toEqual(lobby as ServerMessage);
+      expect(await client.next()).toMatchObject(players);
+    }
+
+    oscar.ws.send(JSON.stringify({ type: "lobby_ready", payload: { ready: true } }));
+    await nina.next();
+    await oscar.next();
+    nina.ws.send(JSON.stringify({ type: "start_game" }));
+    expect(await nina.next()).toEqual({ type: "game_started" });
+    expect(await nina.next()).toMatchObject({
+      type: "phase_changed",
+      payload: { phase: "loading", round: { index: 0 } },
+    });
+    nina.ws.close();
+    oscar.ws.close();
   });
 
   async function closeCodeAfter(send: (client: WebSocket) => void) {
