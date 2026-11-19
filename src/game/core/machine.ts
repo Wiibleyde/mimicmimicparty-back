@@ -47,6 +47,7 @@ export type GameEvent =
   | { type: "ready"; playerId: string }
   | { type: "submit"; playerId: string; durationMs: number }
   | { type: "player_left"; playerId: string }
+  | { type: "play_again" }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 export type Effect =
@@ -236,6 +237,10 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
 
     case "player_left":
       return onPlayerLeft(state, event.playerId, ctx);
+
+    case "play_again":
+      if (state.phase !== "finished") return unchanged(state);
+      return { state: initialState(state.mode), effects: [{ type: "phase_changed" }] };
 
     case "timeout":
       if (!round || event.phase !== state.phase || event.stepId !== round.stepId) {

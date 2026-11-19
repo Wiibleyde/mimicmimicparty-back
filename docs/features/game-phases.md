@@ -13,20 +13,20 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 
 ```
 lobby -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> loading (round suivant)
-                                                                               \-> finished (dernier round)
+                                                                               \-> finished (dernier round) -> lobby (play_again)
 ```
 
 Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
 
 | Phase       | Entrée                                                                                                             | Sortie                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `lobby`     | Création de la salle                                                                                               | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                           |
+| `lobby`     | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                           |
 | `loading`   | Lancement de la partie, ou fin des résultats                                                                       | Tous les joueurs prêts, ou délai de chargement (15 s)                                                        |
 | `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                      |
 | `imitating` | Fin de l'écoute                                                                                                    | `deadline`, ou dès que tous les joueurs non exclus ont soumis                                                |
 | `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé : reveal suivant ou `results` |
 | `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`                                                                                                   |
-| `finished`  | Fin des résultats du dernier round                                                                                 | Aucune                                                                                                       |
+| `finished`  | Fin des résultats du dernier round                                                                                 | `play_again` de l'hôte : retour en `lobby`                                                                   |
 
 `loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
@@ -122,13 +122,29 @@ Pas encore diffusé : le branchement dans la partie et le protocole (en `results
 - Un joueur qui part est retiré de la partie : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Départ pendant `reveal` : voir ci-dessus. Dans les autres phases, son départ ne change rien.
 - Une soumission répétée est ignorée.
 - Les effets `schedule` sont exécutés avant les notifications : un listener qui lève une exception est logué (`Game listener failed`) et remonté à Sentry, sans empêcher la phase suivante.
-- En `finished`, tous les événements sont ignorés.
+- En `finished`, tous les événements sont ignorés sauf `play_again`.
+
+## Rejouer (SCRUM-128)
+
+En `finished`, l'hôte envoie `{ "type": "play_again" }` pour relancer une partie dans la même salle :
+
+- la machine repart de son état initial (`lobby`, sans round, scores et sons de la partie oubliés) ;
+- la salle, les joueurs (y compris ceux en délai de reconnexion) et l'hôte sont conservés ;
+- `lobbyReady` de chaque joueur repasse à `false`, comme à l'arrivée dans la salle, et le timer de phase est annulé ;
+- le serveur diffuse `phase_changed` (`phase: "lobby"`, `round: null`, `deadline: null`) puis `players_updated`.
+
+La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` une fois les autres joueurs prêts : les sons sont tirés à nouveau.
+
+| `error.code`    | Cas                                     |
+| --------------- | --------------------------------------- |
+| `NOT_HOST`      | L'expéditeur n'est pas l'hôte           |
+| `INVALID_PHASE` | La partie n'est pas en phase `finished` |
 
 ## Limites
 
 - Pas de reconnexion (token à usage unique) : l'envoi de l'état à la connexion servira quand elle existera.
 - `imitation_submitted` transporte les features de l'imitation, mais aucun score n'est encore calculé (SCRUM-122).
-- Une partie terminée reste en mémoire en `finished` tant qu'un joueur est connecté : pas de retour au lobby ni de nouvelle partie dans la même salle.
+- Une partie terminée reste en mémoire en `finished` tant qu'un joueur est connecté et que l'hôte ne rejoue pas.
 
 ## Écarts avec l'ADR 0001
 

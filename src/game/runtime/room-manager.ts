@@ -57,6 +57,8 @@ export type StartResult = { ok: true; room: Room } | StartRefusal;
 
 export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
 
+export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
+
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
 export type SubmitResult =
@@ -287,6 +289,18 @@ export function createRoomManager(
         player.lobbyReady = ready;
         notify(room);
       }
+      return { ok: true };
+    },
+
+    playAgain(code: string, playerId: string): PlayAgainResult {
+      const room = rooms.get(code);
+      if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
+      if (room.game.phase !== "finished") return { ok: false, code: "INVALID_PHASE" };
+      clearTimeout(room.phaseTimer);
+      room.playback = undefined;
+      for (const player of room.players) player.lobbyReady = false;
+      dispatch(room, { type: "play_again" });
+      notify(room);
       return { ok: true };
     },
 

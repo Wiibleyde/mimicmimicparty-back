@@ -121,6 +121,11 @@ roomManager.onReadyProgress((room) => {
   if (progress) broadcast(room, progress);
 });
 
+const playAgainErrors = {
+  NOT_HOST: "Seul l'hôte peut relancer une partie",
+  INVALID_PHASE: "La partie n'est pas terminée",
+} as const;
+
 const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
 
 const submitErrors = {
@@ -239,6 +244,11 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
         case "lobby_ready": {
           const lobbyReady = roomManager.setLobbyReady(code, playerId, message.payload.ready);
           if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
+          break;
+        }
+        case "play_again": {
+          const replayed = roomManager.playAgain(code, playerId);
+          if (!replayed.ok) sendError(ws, replayed.code, playAgainErrors[replayed.code]);
           break;
         }
         case "ready": {

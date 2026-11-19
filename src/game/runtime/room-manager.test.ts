@@ -463,6 +463,41 @@ describe("phases de la partie", () => {
     await waitFor(() => room.game.phase === "finished");
   });
 
+  test("rejoue une partie terminée : retour au lobby, joueurs gardés, prêts remis à zéro", async () => {
+    const rooms = testRoomManager({ mode: quickMode, loadingTimeoutMs: 5, startDelayMs: 0 });
+    const { room, playerId: aliceId } = rooms.create("Alice");
+    const bob = rooms.join(room.code, "Bob");
+    if (!bob.ok) throw new Error(bob.code);
+    rooms.setLobbyReady(room.code, bob.playerId, true);
+    rooms.setLobbyReady(room.code, aliceId, true);
+    const refusal = { ok: false, code: "INVALID_PHASE" } as const;
+    expect(rooms.playAgain(room.code, aliceId)).toEqual(refusal);
+    await rooms.start(room.code, aliceId);
+    expect(rooms.playAgain(room.code, aliceId)).toEqual(refusal);
+    rooms.disconnect(room.code, bob.playerId);
+    await waitFor(() => room.game.phase === "finished");
+
+    const events: string[] = [];
+    rooms.onPhaseChange(({ game }) => events.push(`phase:${game.phase}`));
+    rooms.onPlayersChange(({ players }) => events.push(`players:${players.length}`));
+    expect(rooms.playAgain(room.code, bob.playerId)).toEqual({ ok: false, code: "NOT_HOST" });
+    expect(rooms.playAgain(room.code, aliceId)).toEqual({ ok: true });
+
+    expect(events).toEqual(["phase:lobby", "players:2"]);
+    expect(room.game).toEqual({ phase: "lobby", mode: quickMode, playerIds: [], soundIds: [] });
+    expect(room.hostId).toBe(aliceId);
+    expect(room.players.map((p) => [p.nickname, p.lobbyReady, p.connected])).toEqual([
+      ["Alice", false, true],
+      ["Bob", false, false],
+    ]);
+    expect(await rooms.start(room.code, aliceId)).toEqual({ ok: false, code: "PLAYERS_NOT_READY" });
+    rooms.setLobbyReady(room.code, bob.playerId, true);
+    expect(await rooms.start(room.code, aliceId)).toMatchObject({ ok: true });
+    expect(room.game).toMatchObject({ phase: "loading", soundIds: ["sound-a"] });
+    rooms.leave(room.code, bob.playerId);
+    rooms.leave(room.code, aliceId);
+  });
+
   test("annule le timer de phase quand la salle se vide", async () => {
     const { rooms, room, phases, aliceId } = await playingRoom(quickMode, false);
     rooms.leave(room.code, aliceId);
