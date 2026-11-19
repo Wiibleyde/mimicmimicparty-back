@@ -31,14 +31,14 @@ Ils se testent avec des signaux générés, sans fichier audio.
 }
 ```
 
-| Champ        | Contenu                                                                                            |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| `version`    | Version de l'algorithme, reprise dans `Sound.featuresVersion`                                      |
-| `sampleRate` | Fréquence d'analyse : l'entrée est rééchantillonnée à 16 kHz                                       |
-| `hopMs`      | Pas entre deux trames de `pitch` : 10 ms pour la référence, peut différer (20 ms) pour l'imitation |
-| `durationMs` | Durée du son                                                                                       |
-| `pitch`      | Une valeur par trame : demi-ton MIDI au centième (69 = la 440 Hz), `null` si non voisée            |
-| `onsets`     | Début de chaque note, en ms depuis le début du son, dans l'ordre croissant                         |
+| Champ        | Contenu                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `version`    | Version de l'algorithme, reprise dans `Sound.featuresVersion`                            |
+| `sampleRate` | Fréquence d'analyse : l'entrée est rééchantillonnée à 16 kHz                             |
+| `hopMs`      | Pas entre deux trames de `pitch` : 10 ms pour la référence, 10 ou 20 ms pour l'imitation |
+| `durationMs` | Durée du son                                                                             |
+| `pitch`      | Une valeur par trame : demi-ton MIDI au centième (69 = la 440 Hz), `null` si non voisée  |
+| `onsets`     | Début de chaque note, en ms depuis le début du son, dans l'ordre croissant               |
 
 Le même format sert pour la référence (calculée par le back à l'ajout du son) et pour l'imitation (calculée dans le navigateur, SCRUM-46). **`features.ts` est la référence à recopier dans le front**, comme `protocol.ts` : un algorithme différent des deux côtés fausserait la comparaison. Toute modification de l'algorithme incrémente `version`.
 
@@ -130,7 +130,20 @@ Pas de l'imitation : le front peut envoyer des features à 20 ms alors que la r�
 
 ## Features venant du client
 
-À l'étape 5 de l'ADR 0008, les features de l'imitation arriveront du navigateur dans `imitation_submitted`. Elles devront être validées (zod) avant d'appeler les scores : `version`, valeurs finies, `pitch` et `onsets` de longueur bornée, `onsets` triés dans l'ordre croissant.
+Les features de l'imitation arrivent du navigateur dans `imitation_submitted { roundId, features }` (champ obligatoire). Elles sont validées par le schéma zod de `src/ws/features-schema.ts` dès le parsing du message ; tout écart renvoie `INVALID_MESSAGE` avec le champ fautif (ex. `` `imitation_submitted` has invalid features.onsets.1: must be strictly increasing ``) :
+
+| Champ        | Règle                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------ |
+| `version`    | égal à `FEATURES_VERSION`                                                                              |
+| `sampleRate` | égal à `FEATURES_SAMPLE_RATE`                                                                          |
+| `hopMs`      | 10 ou 20. Le front envoie 20 pour tenir sous `limits.wsPayloadMaxBytes` (16 Kio)                       |
+| `durationMs` | `0 < durationMs <= limits.takeMaxDurationMs` (16 000 ms : prise de 15 s plus une marge)                |
+| `pitch`      | au plus `floor(durationMs / hopMs) + 1` valeurs, chacune `null` ou un nombre MIDI dans [0, 127]        |
+| `onsets`     | au plus `floor(durationMs / hopMs) + 1` valeurs, finies, dans [0, durationMs], strictement croissantes |
+
+Taille mesurée d'un message maximal réaliste (16 s à 20 ms, toutes les trames voisées avec 2 décimales, un onset toutes les 50 ms) : 7,5 Kio. À 10 ms, le même message fait 13,1 Kio : il passe encore, mais sans marge si les hauteurs ne sont pas arrondies. Le test `src/ws/features-schema.test.ts` vérifie que ce message reste sous la limite.
+
+Pas de limite de débit propre à ce message : la machine n'accepte qu'une soumission par joueur et par prise, et le quota global de messages WebSocket (`limits.wsMessages`) s'applique. Les features ne sont pas encore utilisées pour le score (SCRUM-122).
 
 `extractFeatures` est synchrone et prend environ 200 ms pour 15 s de son : appelée dans le processus du serveur, elle bloque la boucle d'événements (heartbeat, pings WebSocket de toutes les salles) pendant ce temps. Les features des imitations sont donc calculées dans le navigateur (SCRUM-46), jamais par le serveur pendant une partie.
 

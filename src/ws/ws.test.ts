@@ -1,11 +1,21 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { type Player, roomManager } from "../game/runtime/room-manager";
+import type { SoundFeatures } from "../game/scoring/features";
 import { app } from "../http/app";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
 import { soundService } from "../modules/sounds/service";
 import { POLICY_VIOLATION, websocketHandler } from "./handler";
 import { parseClientMessage, type ServerMessage } from "./protocol";
+
+const features: SoundFeatures = {
+  version: 1,
+  sampleRate: 16_000,
+  hopMs: 20,
+  durationMs: 1000,
+  pitch: [60, null],
+  onsets: [0],
+};
 
 describe("parseClientMessage", () => {
   test("parse un rejoin et refuse un rejoin incomplet", () => {
@@ -63,6 +73,17 @@ describe("parseClientMessage", () => {
     expect(parseClientMessage('{"type":"imitation_submitted","payload":{}}')).toMatchObject({
       ok: false,
       code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("parse un imitation_submitted avec ses features", () => {
+    expect(
+      parseClientMessage(
+        JSON.stringify({ type: "imitation_submitted", payload: { roundId: "r", features } }),
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: "imitation_submitted", payload: { roundId: "r", features } },
     });
   });
 
@@ -310,7 +331,21 @@ describe("serveur WebSocket", () => {
     if (progress.type !== "ready_progress") throw new Error(progress.type);
     const { roundId } = progress.payload;
 
-    karl.ws.send(JSON.stringify({ type: "imitation_submitted", payload: { roundId } }));
+    karl.ws.send(
+      JSON.stringify({
+        type: "imitation_submitted",
+        payload: { roundId, features: { ...features, onsets: [500, 100] } },
+      }),
+    );
+    expect(await karl.next()).toEqual({
+      type: "error",
+      payload: {
+        code: "INVALID_MESSAGE",
+        message: "`imitation_submitted` has invalid features.onsets.1: must be strictly increasing",
+      },
+    });
+
+    karl.ws.send(JSON.stringify({ type: "imitation_submitted", payload: { roundId, features } }));
     expect(await karl.next()).toMatchObject({
       type: "error",
       payload: { code: "INVALID_PHASE" },

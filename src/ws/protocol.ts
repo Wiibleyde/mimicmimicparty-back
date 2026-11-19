@@ -1,5 +1,7 @@
 import type { Phase } from "../game/core/machine";
 import type { PlaybackReport, Player } from "../game/runtime/room-manager";
+import type { SoundFeatures } from "../game/scoring/features";
+import { describeFeaturesError, featuresSchema } from "./features-schema";
 
 export type PhaseRound = {
   id: string;
@@ -19,7 +21,7 @@ export type ClientMessage =
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
-  | { type: "imitation_submitted"; payload: { roundId: string } }
+  | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -136,18 +138,28 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message:
           "`playback_started` requires a string `payload.roundId` and a numeric `payload.playedAt`",
       };
-    case "imitation_submitted":
-      if (isRecord(payload) && typeof payload.roundId === "string") {
+    case "imitation_submitted": {
+      if (!isRecord(payload) || typeof payload.roundId !== "string") {
         return {
-          ok: true,
-          message: { type: "imitation_submitted", payload: { roundId: payload.roundId } },
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: "`imitation_submitted` requires a string `payload.roundId`",
         };
       }
+      const features = featuresSchema.safeParse(payload.features);
+      if (!features.success) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: `\`imitation_submitted\` has invalid ${describeFeaturesError(features.error)}`,
+        };
+      }
+      const { roundId } = payload;
       return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: "`imitation_submitted` requires a string `payload.roundId`",
+        ok: true,
+        message: { type: "imitation_submitted", payload: { roundId, features: features.data } },
       };
+    }
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };
