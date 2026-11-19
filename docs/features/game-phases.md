@@ -86,6 +86,18 @@ Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "pay
 | `ROUND_NOT_FOUND` | `roundId` différent du round en cours                   |
 | `INVALID_PHASE`   | `imitation_submitted` en dehors de la phase `imitating` |
 
+## Classement (SCRUM-126)
+
+`computeLeaderboard(rounds, playerIds)` (`src/game/core/leaderboard.ts`, pur) calcule le classement cumulé à partir des totaux de chaque round joué (`rounds[i][playerId]`).
+
+- Chaque joueur de `playerIds` est classé ; un joueur sans score dans un round compte 0 pour ce round. Un score d'un joueur absent de `playerIds` est ignoré.
+- Entrée : `{ playerId, total, bestRound, rank }`, `total` = somme des rounds, `bestRound` = meilleur score de round (0 si aucun round).
+- Tri par `total` décroissant, puis par `bestRound` décroissant.
+- Égalité parfaite (même `total` et même `bestRound`) : même rang, le rang suivant est sauté (classement "1, 1, 3") ; l'ordre de `playerIds` est conservé entre ex aequo.
+- Aucun round joué : tous les joueurs à 0, tous premiers.
+
+Pas encore diffusé : le branchement dans la partie et le protocole (en `results` et `finished`) viendra après la refonte de la machine (SCRUM-376) et le score par prise (SCRUM-122/123).
+
 ## Règles
 
 - Un seul timer par salle : chaque nouvelle phase remplace le précédent. Il est annulé quand la salle se vide.
