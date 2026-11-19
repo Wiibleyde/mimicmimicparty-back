@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { type GameEvent, type GameState, transition } from "../game/core/machine";
 import { type Player, roomManager } from "../game/runtime/room-manager";
 import type { SoundFeatures } from "../game/scoring/features";
 import { app } from "../http/app";
@@ -289,6 +290,8 @@ describe("serveur WebSocket", () => {
           soundUrl: `/sounds/${soundId}/playback.mp3`,
           startAt: null,
           skippedIds: [],
+          revealOrder: [],
+          revealedPlayerId: null,
           scores: {},
         },
         deadline: expect.any(Number),
@@ -530,6 +533,58 @@ describe("serveur WebSocket", () => {
     expect(host.room.players.every((p) => p.connected)).toBe(true);
     back.close();
     trent.ws.close();
+  });
+
+  test("renvoie l'ordre de reveal à un joueur qui se reconnecte pendant un reveal", async () => {
+    const host = roomManager.create("Wendy");
+    const guest = roomManager.join(host.room.code, "Xavier");
+    if (!guest.ok) throw new Error(guest.code);
+    const ids = [host.playerId, guest.playerId];
+    const ctx = {
+      now: Date.now(),
+      newId: () => crypto.randomUUID(),
+      loadingTimeoutMs: 60_000,
+      startDelayMs: 0,
+      random: () => 0,
+    };
+    const tick = (state: GameState): GameEvent => ({
+      type: "timeout",
+      phase: state.phase,
+      stepId: state.round?.stepId ?? "",
+    });
+    const steps: (GameEvent | "tick")[] = [
+      { type: "start", playerIds: ids, soundIds: ["sound-a"] },
+      ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
+      "tick",
+      ...ids.map((playerId): GameEvent => ({ type: "submit", playerId, durationMs: 1_000 })),
+    ];
+    host.room.game = steps.reduce(
+      (state, step) => transition(state, step === "tick" ? tick(state) : step, ctx).state,
+      host.room.game,
+    );
+    expect(host.room.game.phase).toBe("reveal");
+
+    const back = new WebSocket(`ws://localhost:${server.port}/ws?rejoin`);
+    const messages: ServerMessage[] = [];
+    back.addEventListener("message", (e) => messages.push(JSON.parse(String(e.data))));
+    await new Promise((resolve) => back.addEventListener("open", resolve, { once: true }));
+    back.send(
+      JSON.stringify({
+        type: "rejoin",
+        payload: { code: host.room.code, sessionToken: guest.sessionToken },
+      }),
+    );
+    await Bun.sleep(20);
+    expect(messages.find((m) => m.type === "phase_changed")).toMatchObject({
+      payload: {
+        phase: "reveal",
+        round: { revealOrder: [guest.playerId, host.playerId], revealedPlayerId: guest.playerId },
+        deadline: expect.any(Number),
+      },
+    });
+    back.close();
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
   });
 
   test("refuse un rejoin avec une session invalide", async () => {

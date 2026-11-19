@@ -105,7 +105,7 @@ export function createRoomManager(
   }
 
   function dispatch(room: Room, event: GameEvent) {
-    const context = { now: Date.now(), newId, loadingTimeoutMs, startDelayMs };
+    const context = { now: Date.now(), newId, loadingTimeoutMs, startDelayMs, random };
     const { state, effects } = transition(room.game, event, context);
     room.game = state;
     // Timer posé avant les listeners : un listener qui échoue ou relance dispatch ne doit pas bloquer la salle.
@@ -297,12 +297,12 @@ export function createRoomManager(
       return { ok: true };
     },
 
-    submit(code: string, playerId: string, roundId: string): SubmitResult {
+    submit(code: string, playerId: string, roundId: string, durationMs: number): SubmitResult {
       const room = rooms.get(code);
       if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
       if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
       if (room.game.round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
-      dispatch(room, { type: "submit", playerId });
+      dispatch(room, { type: "submit", playerId, durationMs });
       return { ok: true };
     },
 

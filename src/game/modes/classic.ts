@@ -4,5 +4,10 @@ export const classicMode: GameMode = {
   id: "classic",
   rounds: 3,
   uniqueSounds: true,
-  durations: { listeningMs: 10_000, imitatingMs: 15_000, resultsMs: 8_000 },
+  durations: {
+    listeningMs: 10_000,
+    imitatingMs: 15_000,
+    revealPaddingMs: 3_000,
+    resultsMs: 8_000,
+  },
 };

@@ -2,6 +2,7 @@ import { upgradeWebSocket, websocket } from "@hono/bun";
 import { type Span, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
+import { revealedPlayerId } from "../game/core/machine";
 import {
   type Room,
   roomManager,
@@ -50,6 +51,8 @@ function phaseChanged({ game }: Room): ServerMessage {
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
             skippedIds: [...round.skippedIds],
+            revealOrder: [...round.revealOrder],
+            revealedPlayerId: revealedPlayerId(round),
             scores: round.scores,
           }
         : null,
@@ -244,7 +247,8 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           break;
         }
         case "imitation_submitted": {
-          const submitted = roomManager.submit(code, playerId, message.payload.roundId);
+          const { roundId, features } = message.payload;
+          const submitted = roomManager.submit(code, playerId, roundId, features.durationMs);
           if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
           break;
         }
