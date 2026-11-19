@@ -35,13 +35,16 @@ ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte qu
 
 Toutes les routes `/admin` exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>` (schéma `Bearer` sans tenir compte de la casse). Sans `ADMIN_API_KEY` configurée, elles répondent 404 comme une route inexistante ; avec une clé absente ou fausse, 401 `UNAUTHORIZED`. La clé est comparée en temps constant. Elle sera remplacée par les rôles quand les comptes existeront (SCRUM-228).
 
-| Route                      | Corps                                                                                                       | Réponse                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `POST /admin/sounds`       | multipart : `file`, `name`, `aliases` (séparés par des virgules), `category`                                | 201, le son                      |
-| `GET /admin/sounds`        | -                                                                                                           | 200, `{ sounds }`, actifs ou non |
-| `PATCH /admin/sounds/{id}` | JSON, au moins un champ : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active` | 200, le son                      |
+| Route                             | Corps                                                                                                       | Réponse                          |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `POST /admin/sounds`              | multipart : `file`, `name`, `aliases` (séparés par des virgules), `category`                                | 201, le son                      |
+| `GET /admin/sounds`               | -                                                                                                           | 200, `{ sounds }`, actifs ou non |
+| `GET /admin/sounds/{id}/features` | -                                                                                                           | 200, `{ features }`              |
+| `PATCH /admin/sounds/{id}`        | JSON, au moins un champ : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active` | 200, le son                      |
 
 Un son est renvoyé sans ses features ni ses clés de stockage, avec `playbackUrl`, le chemin de son MP3 de lecture sur l'API (voir plus bas).
+
+`GET /admin/sounds/{id}/features` renvoie les features de référence du son, au format de [scoring.md](scoring.md#features-dun-son), lues comme en partie (`referenceFeatures`) : un id inconnu, ou des features invalides ou d'une autre version, répondent 404 `SOUND_NOT_FOUND`. Elle sert à la page de test du scoring du front (`/lab`, SCRUM-49), qui note une imitation localement contre la même référence que le back.
 
 Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), catégorie de 40 caractères. Deux sons ne peuvent pas porter le même nom, sans tenir compte de la casse (`Chat` et `chat`) : l'ajout ou le renommage répond 409 `NAME_TAKEN`. Le contrôle est fait par le service, pas par une contrainte en base : deux ajouts simultanés du même nom passeraient, ce qui reste improbable pour des routes admin.
 

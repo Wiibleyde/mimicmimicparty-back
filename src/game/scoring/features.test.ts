@@ -129,6 +129,22 @@ describe("extractFeatures", () => {
     expect(pitch.every((value) => value === null)).toBe(true);
   });
 
+  test("voise un son bruité avec un seuil de clarté plus haut", () => {
+    const hiss = noise(1000);
+    const noisy = hiss.map(
+      (value, i) => 0.3 * Math.sin((2 * Math.PI * 220 * i) / SAMPLE_RATE) + 0.5 * value,
+    );
+    const voiced = (yinThreshold?: number) =>
+      extractFeatures(noisy, SAMPLE_RATE, { yinThreshold }).pitch.filter((value) => value !== null)
+        .length;
+    expect(voiced()).toBe(0);
+    expect(voiced(0.3)).toBeGreaterThan(90);
+  });
+
+  test.each([0, 1, Number.NaN])("refuse un seuil de clarté de %p", (yinThreshold) => {
+    expect(() => extractFeatures(tone(440), SAMPLE_RATE, { yinThreshold })).toThrow(RangeError);
+  });
+
   test("détecte le début de chaque bip à 15 ms près", () => {
     const starts = [100, 600, 1100];
     const beeps = starts.map((startMs) => ({ startMs, durationMs: 200, frequency: 440 }));

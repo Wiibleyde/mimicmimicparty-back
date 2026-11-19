@@ -1,6 +1,6 @@
 import type { SoundFeatures } from "./features";
-import { scorePitch } from "./pitch";
-import { scoreRhythm } from "./rhythm";
+import { type PitchOptions, scorePitch } from "./pitch";
+import { type RhythmOptions, scoreRhythm } from "./rhythm";
 
 export const PITCH_WEIGHT = 0.7;
 export const RHYTHM_WEIGHT = 0.3;
@@ -9,12 +9,18 @@ export type TakeScore = { total: number; pitch: number | null; rhythm: number | 
 
 export type RoundResults = { roundId: string; scores: Record<string, TakeScore> };
 
+export type TakeOptions = { pitch?: PitchOptions; rhythm?: RhythmOptions };
+
 export const NOT_SUBMITTED: TakeScore = { total: 0, pitch: null, rhythm: null };
 
-export function scoreTake(reference: SoundFeatures, imitation: SoundFeatures | null): TakeScore {
+export function scoreTake(
+  reference: SoundFeatures,
+  imitation: SoundFeatures | null,
+  options: TakeOptions = {},
+): TakeScore {
   if (!imitation) return NOT_SUBMITTED;
-  const pitch = scorePitch(reference, imitation)?.score ?? null;
-  const rhythm = scoreRhythm(reference, imitation)?.score ?? null;
+  const pitch = scorePitch(reference, imitation, options.pitch)?.score ?? null;
+  const rhythm = scoreRhythm(reference, imitation, options.rhythm)?.score ?? null;
   return { total: Math.round(weighted(pitch, rhythm)), pitch, rhythm };
 }
 

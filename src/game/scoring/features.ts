@@ -16,7 +16,7 @@ const MAX_INPUT_SAMPLE_RATE = 192_000;
 const MIN_FREQUENCY_HZ = 60;
 const MAX_FREQUENCY_HZ = 2000;
 const YIN_WINDOW_MS = 25;
-const YIN_THRESHOLD = 0.1;
+export const DEFAULT_YIN_THRESHOLD = 0.1;
 const MIN_SILENCE_RMS = 0.001;
 const SILENCE_RATIO = 0.03;
 const ENERGY_WINDOW_MS = 20;
@@ -28,13 +28,22 @@ export const MIN_ONSET_GAP_MS = 50;
 const samplesPerMs = FEATURES_SAMPLE_RATE / 1000;
 const hopSamples = HOP_MS * samplesPerMs;
 
-export function extractFeatures(samples: Float32Array, sampleRate: number): SoundFeatures {
+export type FeatureOptions = { yinThreshold?: number };
+
+export function extractFeatures(
+  samples: Float32Array,
+  sampleRate: number,
+  { yinThreshold = DEFAULT_YIN_THRESHOLD }: FeatureOptions = {},
+): SoundFeatures {
   if (
     !Number.isFinite(sampleRate) ||
     sampleRate < MIN_INPUT_SAMPLE_RATE ||
     sampleRate > MAX_INPUT_SAMPLE_RATE
   ) {
     throw new RangeError(`Unsupported sample rate: ${sampleRate}`);
+  }
+  if (!(yinThreshold > 0 && yinThreshold < 1)) {
+    throw new RangeError(`yinThreshold must be between 0 and 1: ${yinThreshold}`);
   }
   const signal = resample(samples, sampleRate);
   const frameCount = Math.floor(signal.length / hopSamples);
@@ -46,7 +55,7 @@ export function extractFeatures(samples: Float32Array, sampleRate: number): Soun
     sampleRate: FEATURES_SAMPLE_RATE,
     hopMs: HOP_MS,
     durationMs: Math.round((samples.length / sampleRate) * 1000),
-    pitch: pitchContour(signal, frameCount, silence),
+    pitch: pitchContour(signal, frameCount, silence, yinThreshold),
     onsets: detectOnsets(envelope, silence),
   };
 }
@@ -104,7 +113,12 @@ function energyEnvelope(signal: Float32Array, frameCount: number): number[] {
   });
 }
 
-function pitchContour(signal: Float32Array, frameCount: number, silence: number) {
+function pitchContour(
+  signal: Float32Array,
+  frameCount: number,
+  silence: number,
+  yinThreshold: number,
+) {
   const minLag = Math.floor(FEATURES_SAMPLE_RATE / MAX_FREQUENCY_HZ);
   const maxLag = Math.ceil(FEATURES_SAMPLE_RATE / MIN_FREQUENCY_HZ);
   const window = YIN_WINDOW_MS * samplesPerMs;
@@ -118,7 +132,7 @@ function pitchContour(signal: Float32Array, frameCount: number, silence: number)
       pitch.push(null);
       continue;
     }
-    const period = yinPeriod(frame, window, minLag, maxLag, difference, normalized);
+    const period = yinPeriod(frame, window, minLag, maxLag, difference, normalized, yinThreshold);
     pitch.push(period === null ? null : frequencyToMidi(FEATURES_SAMPLE_RATE / period));
   }
   return pitch;
@@ -131,6 +145,7 @@ function yinPeriod(
   maxLag: number,
   difference: Float32Array,
   normalized: Float32Array,
+  yinThreshold: number,
 ): number | null {
   let cumulative = 0;
   for (let lag = 1; lag <= maxLag + 1; lag++) {
@@ -144,7 +159,7 @@ function yinPeriod(
     normalized[lag] = cumulative === 0 ? 1 : (sum * lag) / cumulative;
   }
   let lag = minLag;
-  while (lag <= maxLag && (normalized[lag] ?? 1) >= YIN_THRESHOLD) lag++;
+  while (lag <= maxLag && (normalized[lag] ?? 1) >= yinThreshold) lag++;
   if (lag > maxLag) return null;
   while (lag < maxLag && (normalized[lag + 1] ?? 1) < (normalized[lag] ?? 1)) lag++;
   return refineLag(difference, lag);
