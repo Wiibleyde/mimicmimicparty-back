@@ -453,6 +453,35 @@ describe("phases de la partie", () => {
     expect(phases).toEqual(["loading", "listening", "imitating", "reveal", "results", "finished"]);
   });
 
+  test("next de l'hôte enchaîne sans double transition par l'ancien timer", async () => {
+    const slow = { listeningMs: 5, imitatingMs: 5, revealPaddingMs: 30, resultsMs: 30 };
+    const { rooms, room, phases, aliceId } = await playingRoom({ ...quickMode, durations: slow });
+    expect(rooms.next(room.code, "nope")).toEqual({ ok: false, code: "NOT_HOST" });
+    expect(rooms.next(room.code, aliceId)).toEqual({ ok: false, code: "INVALID_PHASE" });
+    rooms.onPhaseChange(({ game }) => {
+      if (game.phase === "imitating") rooms.submit(room.code, aliceId, game.round?.id ?? "", 1);
+    });
+    await waitFor(() => room.game.phase === "reveal");
+    expect(rooms.next(room.code, aliceId)).toEqual({ ok: true });
+    expect(rooms.next(room.code, aliceId)).toEqual({ ok: true });
+    await Bun.sleep(60);
+    expect(phases).toEqual(["loading", "listening", "imitating", "reveal", "results", "finished"]);
+  });
+
+  test("tire autant de sons que de rounds choisis", async () => {
+    const rooms = testRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    expect(await rooms.start(room.code, playerId, 4)).toMatchObject({
+      ok: false,
+      code: "NOT_ENOUGH_SOUNDS",
+      required: 4,
+    });
+    expect((await rooms.start(room.code, playerId, 2)).ok).toBe(true);
+    expect(room.game).toMatchObject({ rounds: 2, mode: { rounds: 3 } });
+    expect(room.game.soundIds).toHaveLength(2);
+    rooms.leave(room.code, playerId);
+  });
+
   test("continue la partie quand un listener lève une exception", async () => {
     const rooms = testRoomManager({ mode: quickMode, loadingTimeoutMs: 5, startDelayMs: 0 });
     rooms.onPhaseChange(() => {
@@ -484,7 +513,13 @@ describe("phases de la partie", () => {
     expect(rooms.playAgain(room.code, aliceId)).toEqual({ ok: true });
 
     expect(events).toEqual(["phase:lobby", "players:2"]);
-    expect(room.game).toEqual({ phase: "lobby", mode: quickMode, playerIds: [], soundIds: [] });
+    expect(room.game).toEqual({
+      phase: "lobby",
+      mode: quickMode,
+      rounds: quickMode.rounds,
+      playerIds: [],
+      soundIds: [],
+    });
     expect(room.hostId).toBe(aliceId);
     expect(room.players.map((p) => [p.nickname, p.lobbyReady, p.connected])).toEqual([
       ["Alice", false, true],

@@ -38,7 +38,7 @@ function playersUpdated({ hostId, players }: Room): ServerMessage {
 }
 
 function phaseChanged(room: Room): ServerMessage {
-  const { phase, round, mode } = room.game;
+  const { phase, round, rounds } = room.game;
   return {
     type: "phase_changed",
     payload: {
@@ -47,7 +47,7 @@ function phaseChanged(room: Room): ServerMessage {
         ? {
             id: round.id,
             index: round.index,
-            total: mode.rounds,
+            total: rounds,
             soundId: round.soundId,
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
@@ -126,6 +126,11 @@ roomManager.onReadyProgress((room) => {
 const playAgainErrors = {
   NOT_HOST: "Seul l'hôte peut relancer une partie",
   INVALID_PHASE: "La partie n'est pas terminée",
+} as const;
+
+const nextErrors = {
+  NOT_HOST: "Seul l'hôte peut passer à la suite",
+  INVALID_PHASE: "Rien à passer en dehors du reveal et des résultats",
 } as const;
 
 const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
@@ -214,8 +219,8 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       bind(rejoined, ws);
     }
 
-    function startGame(ws: WSContext, { code, playerId }: Session): Promise<void> {
-      return roomManager.start(code, playerId).then((started) => {
+    function startGame(ws: WSContext, { code, playerId }: Session, rounds?: number): Promise<void> {
+      return roomManager.start(code, playerId, rounds).then((started) => {
         if (!started.ok) {
           log.warn({ errorCode: started.code }, "Game start refused");
           sendError(ws, started.code, startErrorMessage(started));
@@ -239,7 +244,12 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
           send(ws, { type: "echo", payload: { text: message.payload.text } });
           break;
         case "start_game":
-          return startGame(ws, { code, playerId });
+          return startGame(ws, { code, playerId }, message.payload?.rounds);
+        case "next": {
+          const next = roomManager.next(code, playerId);
+          if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);
+          break;
+        }
         case "rejoin":
           sendError(ws, "INVALID_MESSAGE", "Session déjà ouverte");
           break;

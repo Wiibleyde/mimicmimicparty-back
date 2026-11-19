@@ -205,6 +205,41 @@ describe("transition", () => {
     expect(transition(next.state, staleTimeout, context()).state).toBe(next.state);
   });
 
+  test("next de l'hôte avance d'une étape et périme le timer en cours", () => {
+    const next: GameEvent = { type: "next" };
+    const first = run(revealing);
+    const staleTimeout = tick(first.state);
+    const second = run([next], context(), first.state);
+    expect(second.state).toMatchObject({ phase: "reveal", round: { revealIndex: 1 } });
+    expect(second.effects).toContainEqual(schedule(second.state, 110));
+    expect(transition(second.state, staleTimeout, context()).state).toBe(second.state);
+
+    const results = run([next], context(), second.state);
+    expect(results.state.phase).toBe("results");
+    const loading = run([next], context(), results.state);
+    expect(loading.state).toMatchObject({ phase: "loading", round: { index: 1 } });
+    expect(transition(loading.state, next, context())).toEqual({
+      state: loading.state,
+      effects: [],
+    });
+  });
+
+  test("ignore next hors reveal et résultats", () => {
+    for (const steps of [[], [start], loaded, imitating]) {
+      const { state } = run(steps);
+      expect(transition(state, { type: "next" }, context())).toEqual({ state, effects: [] });
+    }
+  });
+
+  test("joue le nombre de rounds choisi au lancement, sans toucher au mode", () => {
+    expect(initialState(mode).rounds).toBe(2);
+    const single: GameEvent = { ...start, rounds: 1 };
+    const { state } = run([single, ready("a"), ready("b"), "tick", "tick", "tick"]);
+    expect(state).toMatchObject({ phase: "finished", rounds: 1, mode: { rounds: 2 } });
+    const replay = transition(state, { type: "play_again" }, context()).state;
+    expect(replay).toMatchObject({ phase: "lobby", rounds: 2 });
+  });
+
   test("le départ du dernier joueur pas prêt démarre l'écoute", () => {
     const { state } = run([start, ready("a"), leave("b")]);
     expect(state.phase).toBe("listening");

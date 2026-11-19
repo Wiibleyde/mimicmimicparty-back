@@ -59,6 +59,8 @@ export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_S
 
 export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
 
+export type NextResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
+
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
 export type SubmitResult =
@@ -269,7 +271,7 @@ export function createRoomManager(
       return session?.code === code ? session : undefined;
     },
 
-    async start(code: string, playerId: string): Promise<StartResult> {
+    async start(code: string, playerId: string, rounds?: number): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
       const pool = await soundCatalog.activeSoundIds();
@@ -277,13 +279,14 @@ export function createRoomManager(
       const current = startable(code, playerId);
       if (!current.ok) return current;
       const { room } = current;
-      const { mode } = room.game;
+      const mode = { ...room.game.mode, rounds: rounds ?? room.game.mode.rounds };
       const soundIds = drawSounds(pool, mode, random);
       if (!soundIds) {
         const required = requiredSounds(mode);
         return { ok: false, code: "NOT_ENOUGH_SOUNDS", available: pool.length, required };
       }
-      dispatch(room, { type: "start", playerIds: room.players.map((p) => p.id), soundIds });
+      const playerIds = room.players.map((p) => p.id);
+      dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds });
       return { ok: true, room };
     },
 
@@ -308,6 +311,15 @@ export function createRoomManager(
       for (const player of room.players) player.lobbyReady = false;
       dispatch(room, { type: "play_again" });
       notify(room);
+      return { ok: true };
+    },
+
+    next(code: string, playerId: string): NextResult {
+      const room = rooms.get(code);
+      if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
+      const { phase } = room.game;
+      if (phase !== "reveal" && phase !== "results") return { ok: false, code: "INVALID_PHASE" };
+      dispatch(room, { type: "next" });
       return { ok: true };
     },
 

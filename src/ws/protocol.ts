@@ -1,6 +1,7 @@
 import type { Phase } from "../game/core/machine";
 import type { PlaybackReport, Player } from "../game/runtime/room-manager";
 import type { SoundFeatures } from "../game/scoring/features";
+import { limits } from "../lib/limits";
 import { describeFeaturesError, featuresSchema } from "./features-schema";
 
 export type PhaseRound = {
@@ -20,7 +21,8 @@ export type PhaseRound = {
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
-  | { type: "start_game" }
+  | { type: "start_game"; payload?: { rounds?: number } }
+  | { type: "next" }
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "play_again" }
   | { type: "ready"; payload: { roundId: string } }
@@ -69,6 +71,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const isRoundCount = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= limits.maxRounds;
+
 export function parseClientMessage(raw: string | Buffer): ParseResult {
   let data: unknown;
   try {
@@ -107,10 +112,24 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         code: "INVALID_MESSAGE",
         message: "`rejoin` requires string `payload.code` and `payload.sessionToken`",
       };
-    case "start_game":
-      return { ok: true, message: { type: "start_game" } };
+    case "start_game": {
+      const rounds = isRecord(payload) ? payload.rounds : undefined;
+      if (rounds === undefined && (payload === undefined || isRecord(payload))) {
+        return { ok: true, message: { type: "start_game" } };
+      }
+      if (isRoundCount(rounds)) {
+        return { ok: true, message: { type: "start_game", payload: { rounds } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+      };
+    }
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
+    case "next":
+      return { ok: true, message: { type: "next" } };
     case "lobby_ready":
       if (isRecord(payload) && typeof payload.ready === "boolean") {
         return { ok: true, message: { type: "lobby_ready", payload: { ready: payload.ready } } };
