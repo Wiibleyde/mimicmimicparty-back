@@ -343,7 +343,7 @@ describe("phases de la partie", () => {
     id: "test",
     rounds: 1,
     uniqueSounds: false,
-    durations: { listeningMs: 5, imitatingMs: 5, resultsMs: 5 },
+    durations: { listeningMs: 5, imitatingMs: 5, revealPaddingMs: 5, resultsMs: 5 },
   };
 
   async function waitFor(condition: () => boolean, timeoutMs = 2_000) {
@@ -389,33 +389,42 @@ describe("phases de la partie", () => {
     expect(room.game.round?.index).toBe(1);
   });
 
-  test("passe aux résultats sans attendre le timer quand tous ont soumis", async () => {
+  test("lance les reveals sans attendre le timer quand tous ont soumis", async () => {
     const rooms = testRoomManager({
-      mode: { ...quickMode, durations: { listeningMs: 5, imitatingMs: 60_000, resultsMs: 60_000 } },
+      mode: {
+        ...quickMode,
+        durations: { ...quickMode.durations, imitatingMs: 60_000, revealPaddingMs: 60_000 },
+      },
       loadingTimeoutMs: 5,
       startDelayMs: 0,
     });
     const { room, playerId } = rooms.create("Alice");
     await rooms.start(room.code, playerId);
     const roundId = room.game.round?.id ?? "";
-    expect(rooms.submit(room.code, playerId, roundId)).toEqual({
+    expect(rooms.submit(room.code, playerId, roundId, 1_000)).toEqual({
       ok: false,
       code: "INVALID_PHASE",
     });
     rooms.ready(room.code, playerId, roundId);
     await waitFor(() => room.game.phase === "imitating");
-    expect(rooms.submit(room.code, playerId, "nope")).toEqual({
+    expect(rooms.submit(room.code, playerId, "nope", 1_000)).toEqual({
       ok: false,
       code: "ROUND_NOT_FOUND",
     });
-    expect(rooms.submit(room.code, playerId, roundId)).toEqual({ ok: true });
-    expect(room.game.phase).toBe("results");
+    const before = Date.now();
+    expect(rooms.submit(room.code, playerId, roundId, 1_000)).toEqual({ ok: true });
+    expect(room.game.phase).toBe("reveal");
+    expect(room.game.round?.revealOrder).toEqual([playerId]);
+    expect(room.game.round?.deadline).toBeGreaterThanOrEqual(before + 61_000);
     rooms.leave(room.code, playerId);
   });
 
   test("refuse la soumission et la mesure de synchro d'un joueur exclu", async () => {
     const rooms = testRoomManager({
-      mode: { ...quickMode, durations: { listeningMs: 5, imitatingMs: 60_000, resultsMs: 60_000 } },
+      mode: {
+        ...quickMode,
+        durations: { ...quickMode.durations, imitatingMs: 60_000, revealPaddingMs: 60_000 },
+      },
       loadingTimeoutMs: 5,
       startDelayMs: 0,
     });
@@ -429,10 +438,19 @@ describe("phases de la partie", () => {
     await waitFor(() => room.game.phase === "imitating");
     const skipped = { ok: false, code: "PLAYER_SKIPPED" } as const;
     expect(rooms.reportPlayback(room.code, bob.playerId, roundId, 0)).toEqual(skipped);
-    expect(rooms.submit(room.code, bob.playerId, roundId)).toEqual(skipped);
+    expect(rooms.submit(room.code, bob.playerId, roundId, 1_000)).toEqual(skipped);
     expect(room.game.phase).toBe("imitating");
     rooms.leave(room.code, aliceId);
     rooms.leave(room.code, bob.playerId);
+  });
+
+  test("révèle chaque prise soumise avant les résultats", async () => {
+    const { rooms, room, phases, aliceId } = await playingRoom(quickMode);
+    rooms.onPhaseChange(({ game }) => {
+      if (game.phase === "imitating") rooms.submit(room.code, aliceId, game.round?.id ?? "", 1);
+    });
+    await waitFor(() => phases.includes("finished"));
+    expect(phases).toEqual(["loading", "listening", "imitating", "reveal", "results", "finished"]);
   });
 
   test("continue la partie quand un listener lève une exception", async () => {

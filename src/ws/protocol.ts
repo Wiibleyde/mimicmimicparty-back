@@ -11,6 +11,8 @@ export type PhaseRound = {
   soundUrl: string | null;
   startAt: number | null;
   skippedIds: string[];
+  revealOrder: string[];
+  revealedPlayerId: string | null;
   scores: Record<string, number>;
 };
 

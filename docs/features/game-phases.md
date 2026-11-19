@@ -1,4 +1,4 @@
-# Phases de la partie (SCRUM-50)
+# Phases de la partie (SCRUM-50, SCRUM-376)
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
@@ -12,18 +12,21 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 ## Phases
 
 ```
-lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
-                                                     \-> finished (dernier round)
+lobby -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> loading (round suivant)
+                                                                               \-> finished (dernier round)
 ```
 
-| Phase       | Entrée                                                            | Sortie                                                        |
-| ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
-| `lobby`     | Création de la salle                                              | `start_game` de l'hôte (voir [rooms.md](rooms.md))            |
-| `loading`   | Lancement de la partie, ou fin des résultats                      | Tous les joueurs prêts, ou délai de chargement (15 s)         |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                   | `deadline` = `startAt` + durée d'écoute                       |
-| `imitating` | Fin de l'écoute                                                   | `deadline`, ou dès que tous les joueurs non exclus ont soumis |
-| `results`   | Fin de l'imitation, ou délai de chargement sans aucun joueur prêt | `deadline`                                                    |
-| `finished`  | Fin des résultats du dernier round                                | Aucune                                                        |
+Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
+
+| Phase       | Entrée                                                                                                             | Sortie                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `lobby`     | Création de la salle                                                                                               | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                           |
+| `loading`   | Lancement de la partie, ou fin des résultats                                                                       | Tous les joueurs prêts, ou délai de chargement (15 s)                                                        |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                      |
+| `imitating` | Fin de l'écoute                                                                                                    | `deadline`, ou dès que tous les joueurs non exclus ont soumis                                                |
+| `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé : reveal suivant ou `results` |
+| `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`                                                                                                   |
+| `finished`  | Fin des résultats du dernier round                                                                                 | Aucune                                                                                                       |
 
 `loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
@@ -31,13 +34,16 @@ lobby -> loading -> listening -> imitating -> results -> loading (round suivant)
 
 Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le tirage des sons. Mode classique :
 
-| Paramètre      | Valeur |
-| -------------- | ------ |
-| `rounds`       | 3      |
-| `uniqueSounds` | oui    |
-| `listeningMs`  | 10 s   |
-| `imitatingMs`  | 15 s   |
-| `resultsMs`    | 8 s    |
+| Paramètre         | Valeur |
+| ----------------- | ------ |
+| `rounds`          | 3      |
+| `uniqueSounds`    | oui    |
+| `listeningMs`     | 10 s   |
+| `imitatingMs`     | 15 s   |
+| `revealPaddingMs` | 3 s    |
+| `resultsMs`       | 8 s    |
+
+`imitatingMs` est aussi la durée maximum d'une prise. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
 
 `uniqueSounds` : ne pas rejouer un son dans la même partie, voir [round-loading.md](round-loading.md). Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
 
@@ -58,6 +64,8 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
       "soundUrl": "/sounds/0b7e2429-9b5b-4844-83a1-ec353260dce0/playback.mp3",
       "startAt": 1761728400000,
       "skippedIds": [],
+      "revealOrder": [],
+      "revealedPlayerId": null,
       "scores": {}
     },
     "deadline": 1761728410000
@@ -70,6 +78,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 - `startAt` : heure de lecture du son, `null` avant `listening`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
 - `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
+- `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases.
 - `scores` reste vide tant que le scoring n'est pas branché dans la partie.
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
@@ -98,11 +107,19 @@ Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "pay
 
 Pas encore diffusé : le branchement dans la partie et le protocole (en `results` et `finished`) viendra après la refonte de la machine (SCRUM-376) et le score par prise (SCRUM-122/123).
 
+## Reveal des prises
+
+- À la fin de `imitating` (`deadline`, ou tous les joueurs non exclus ont soumis), l'ordre de reveal est tiré au hasard parmi les joueurs encore présents qui ont soumis. Les autres ne sont pas révélés (score 0 dans les résultats). Le cœur reste pur : le hasard vient de `context.random` (`Math.random` dans le runtime), mélange de Fisher-Yates.
+- Personne n'a soumis : `results` directement.
+- L'événement `submit` du cœur porte la durée de la prise (`durationMs`), bornée à `[0, imitatingMs]` et conservée dans `round.takeDurationsMs`. Le runtime la prend dans `features.durationMs` de `imitation_submitted` (SCRUM-107).
+- Un joueur qui part pendant `reveal` : s'il n'a pas encore été révélé, il est retiré de `revealOrder` et `phase_changed` est rediffusé (même phase, même `deadline`) ; si sa prise est en cours de reveal, on passe directement à la suivante (ou à `results`) ; s'il a déjà été révélé, rien ne change.
+- Le son de la prise révélée n'est pas encore servi (SCRUM-420) : le client l'identifie par `revealedPlayerId`.
+
 ## Règles
 
 - Un seul timer par salle : chaque nouvelle phase remplace le précédent. Il est annulé quand la salle se vide.
-- Un timer périmé (phase ou round qui a déjà changé) est ignoré.
-- Un joueur qui part est retiré de la partie : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Dans les autres phases, son départ ne change rien.
+- Chaque entrée de phase minutée (et chaque reveal) tire un jeton `stepId`, porté par l'événement `timeout` : un timer périmé (étape déjà remplacée, même dans la même phase, ex. `reveal(X)` puis `reveal(Y)`) est ignoré.
+- Un joueur qui part est retiré de la partie : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Départ pendant `reveal` : voir ci-dessus. Dans les autres phases, son départ ne change rien.
 - Une soumission répétée est ignorée.
 - Les effets `schedule` sont exécutés avant les notifications : un listener qui lève une exception est logué (`Game listener failed`) et remonté à Sentry, sans empêcher la phase suivante.
 - En `finished`, tous les événements sont ignorés.
@@ -117,4 +134,4 @@ Pas encore diffusé : le branchement dans la partie et le protocole (en `results
 
 - Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/handler.ts` construit les messages, le cœur ne dépend pas du protocole.
 - `GameMode` ne contient pour l'instant que des données (nombre de rounds, durées). Les hooks prévus par l'ADR (`setup`, `onRoundEnd`, `isFinished`) viendront avec un mode qui en a besoin.
-- Les phases suivent le ticket (`listening`, `imitating`, `results`) et non les noms indicatifs de l'ADR (`playing`, `scoring`).
+- Les phases suivent les tickets (`listening`, `imitating`, `reveal`, `results`) et non les noms indicatifs de l'ADR (`playing`, `scoring`).
