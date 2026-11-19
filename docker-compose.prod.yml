@@ -33,7 +33,7 @@ services:
 
   migrate:
     container_name: mimicmimicparty-back-migrate
-    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/wiibleyde/mimicmimicparty-back:1.2.3}
     command: ["migrate"]
     restart: "no"
     environment:
@@ -44,7 +44,7 @@ services:
 
   garage-init:
     container_name: mimicmimicparty-back-garage-init
-    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/wiibleyde/mimicmimicparty-back:1.2.3}
     command: ["garage-init"]
     restart: "no"
     environment:
@@ -60,7 +60,7 @@ services:
 
   back:
     container_name: mimicmimicparty-back
-    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/mimicmimicparty/mimicmimicparty-back:1.2.3}
+    image: ${BACK_IMAGE:?BACK_IMAGE doit être défini, par exemple ghcr.io/wiibleyde/mimicmimicparty-back:1.2.3}
     restart: unless-stopped
     environment:
       PORT: 3000
