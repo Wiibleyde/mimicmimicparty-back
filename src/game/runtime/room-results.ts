@@ -1,0 +1,34 @@
+import type { Admission, Room } from "./room";
+
+export type JoinResult =
+  | ({ ok: true } & Admission)
+  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" | "NICKNAME_TAKEN" };
+
+export type StartRefusal =
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }
+  | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
+
+export type StartResult = { ok: true; room: Room } | StartRefusal;
+
+export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
+
+export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
+
+export type NextResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
+
+export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
+
+export type SubmitResult =
+  | { ok: true }
+  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "PLAYER_SKIPPED" };
+
+export type PlaybackReport = {
+  roundId: string;
+  startAt: number;
+  players: { playerId: string; deltaMs: number }[];
+  spreadMs: number;
+};
+
+export type PlaybackResult =
+  | { ok: true; room: Room; report: PlaybackReport }
+  | { ok: false; code: "ROUND_NOT_FOUND" | "PLAYER_SKIPPED" };

@@ -2,12 +2,16 @@
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
-| Fichier                            | Rôle                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| `src/game/core/machine.ts`         | `transition(state, event, context)` : fonction pure, nouvel état + effets |
-| `src/game/modes/classic.ts`        | Mode classique : nombre de rounds et durée des phases                     |
-| `src/game/runtime/room-manager.ts` | Exécute les effets : timer de phase, notification des changements         |
-| `src/ws/handler.ts`                | Diffuse `phase_changed` et les messages associés                          |
+| Fichier                             | Rôle                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `src/game/core/types.ts`            | Types de l'état, des événements et des effets                               |
+| `src/game/core/machine.ts`          | `transition(state, event, context)` : fonction pure, nouvel état + effets   |
+| `src/game/core/round-steps.ts`      | Entrée dans chaque phase d'un round (chargement, écoute, imitation, reveal) |
+| `src/game/core/selectors.ts`        | Lecture de l'état : joueur révélé, score révélé, scores visibles            |
+| `src/game/modes/classic.ts`         | Mode classique : nombre de rounds et durée des phases                       |
+| `src/game/runtime/room-dispatch.ts` | Exécute les effets : timer de phase, notification des changements           |
+| `src/ws/room-broadcast.ts`          | S'abonne aux changements de salle et diffuse les messages                   |
+| `src/ws/room-messages.ts`           | Construit `phase_changed` et les messages associés                          |
 
 ## Phases
 
@@ -193,6 +197,6 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 
 ## Écarts avec l'ADR 0001
 
-- Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/handler.ts` construit les messages, le cœur ne dépend pas du protocole.
+- Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/room-messages.ts` construit les messages, le cœur ne dépend pas du protocole.
 - `GameMode` ne contient pour l'instant que des données (nombre de rounds, durées). Les hooks prévus par l'ADR (`setup`, `onRoundEnd`, `isFinished`) viendront avec un mode qui en a besoin.
 - Les phases suivent les tickets (`listening`, `imitating`, `reveal`, `results`) et non les noms indicatifs de l'ADR (`playing`, `scoring`).

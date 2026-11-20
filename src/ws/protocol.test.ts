@@ -1,0 +1,116 @@
+import { describe, expect, test } from "bun:test";
+import type { SoundFeatures } from "../game/scoring/features";
+import { limits } from "../lib/limits";
+import { parseClientMessage } from "./protocol";
+
+const features: SoundFeatures = {
+  version: 1,
+  sampleRate: 16_000,
+  hopMs: 20,
+  durationMs: 1000,
+  pitch: [60, null],
+  onsets: [0],
+};
+
+describe("parseClientMessage", () => {
+  test("parse un rejoin et refuse un rejoin incomplet", () => {
+    expect(
+      parseClientMessage('{"type":"rejoin","payload":{"code":"12345","sessionToken":"abc"}}'),
+    ).toEqual({
+      ok: true,
+      message: { type: "rejoin", payload: { code: "12345", sessionToken: "abc" } },
+    });
+    expect(parseClientMessage('{"type":"rejoin","payload":{"code":"12345"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("accepte un ping valide", () => {
+    expect(parseClientMessage('{"type":"ping","payload":{"ts":1}}')).toEqual({
+      ok: true,
+      message: { type: "ping", payload: { ts: 1 } },
+    });
+  });
+
+  test("accepte un start_game sans payload", () => {
+    expect(parseClientMessage('{"type":"start_game"}')).toEqual({
+      ok: true,
+      message: { type: "start_game" },
+    });
+  });
+
+  test("accepte un play_again sans payload", () => {
+    expect(parseClientMessage('{"type":"play_again"}')).toEqual({
+      ok: true,
+      message: { type: "play_again" },
+    });
+  });
+
+  test("parse le nombre de rounds de start_game et refuse hors bornes", () => {
+    expect(parseClientMessage('{"type":"start_game","payload":{}}')).toEqual({
+      ok: true,
+      message: { type: "start_game" },
+    });
+    for (const rounds of [1, limits.maxRounds]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { rounds } })),
+      ).toEqual({ ok: true, message: { type: "start_game", payload: { rounds } } });
+    }
+    for (const payload of [{ rounds: 0 }, { rounds: limits.maxRounds + 1 }, { rounds: 2.5 }, 3]) {
+      expect(parseClientMessage(JSON.stringify({ type: "start_game", payload }))).toMatchObject({
+        ok: false,
+        code: "INVALID_MESSAGE",
+      });
+    }
+  });
+
+  test("rejette un JSON invalide", () => {
+    expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
+  });
+
+  test("rejette un type inconnu", () => {
+    expect(parseClientMessage('{"type":"nope"}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("rejette un playback_started sans playedAt numérique", () => {
+    expect(
+      parseClientMessage('{"type":"playback_started","payload":{"roundId":"r","playedAt":"1"}}'),
+    ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+  });
+
+  test("rejette un lobby_ready sans booléen", () => {
+    expect(parseClientMessage('{"type":"lobby_ready","payload":{"ready":"yes"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("rejette un imitation_submitted sans roundId", () => {
+    expect(parseClientMessage('{"type":"imitation_submitted","payload":{}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("parse un imitation_submitted avec ses features", () => {
+    expect(
+      parseClientMessage(
+        JSON.stringify({ type: "imitation_submitted", payload: { roundId: "r", features } }),
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: "imitation_submitted", payload: { roundId: "r", features } },
+    });
+  });
+
+  test("rejette un payload invalide", () => {
+    expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+});

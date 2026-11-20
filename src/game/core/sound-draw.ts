@@ -1,4 +1,4 @@
-import type { GameMode } from "./machine";
+import type { GameMode } from "./types";
 
 export function requiredSounds(mode: GameMode): number {
   return mode.uniqueSounds ? mode.rounds : 1;

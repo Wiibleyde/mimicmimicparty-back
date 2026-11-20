@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { GameMode } from "./machine";
-import { drawSounds, requiredSounds } from "./sounds";
+import { drawSounds, requiredSounds } from "./sound-draw";
+import type { GameMode } from "./types";
 
 const freeMode: GameMode = {
   id: "test",

@@ -40,11 +40,11 @@ Ressource : `service.name=mimicmimicparty-back`.
 
 L'auto-instrumentation Node fonctionne mal sous Bun : les spans HTTP et WebSocket sont créés à la main.
 
-| Span                                                      | Type     | Créé par                                           | Attributs                                                                    |
-| --------------------------------------------------------- | -------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `GET /rooms/:code/join` (méthode + route Hono)            | `SERVER` | `src/http/telemetry.ts`, un par requête HTTP       | `http.request.method`, `http.route`, `url.path`, `http.response.status_code` |
-| `ws <type>` (`ws ping`, `ws start_game`, `ws invalid`...) | `SERVER` | `src/ws/handler.ts`, un par message WebSocket reçu | `mimic.room.code`, `mimic.player.id`, `mimic.ws.message.type`                |
-| `prisma:client:operation`, `prisma:client:db_query`...    |          | `@prisma/instrumentation`                          | Requête SQL, modèle, opération                                               |
+| Span                                                      | Type     | Créé par                                                     | Attributs                                                                    |
+| --------------------------------------------------------- | -------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `GET /rooms/:code/join` (méthode + route Hono)            | `SERVER` | `src/http/middlewares/telemetry.ts`, un par requête HTTP     | `http.request.method`, `http.route`, `url.path`, `http.response.status_code` |
+| `ws <type>` (`ws ping`, `ws start_game`, `ws invalid`...) | `SERVER` | `src/ws/message-telemetry.ts`, un par message WebSocket reçu | `mimic.room.code`, `mimic.player.id`, `mimic.ws.message.type`                |
+| `prisma:client:operation`, `prisma:client:db_query`...    |          | `@prisma/instrumentation`                                    | Requête SQL, modèle, opération                                               |
 
 Un span est marqué en erreur pour une réponse HTTP 5xx ou une exception levée en traitant un message WebSocket. L'exception y est attachée (événement `exception`). Un message traité de façon asynchrone (`start_game`, qui lit le catalogue de sons) ne termine son span qu'une fois le traitement fini : le span et `mimic.ws.message.duration` couvrent l'attente, et un échec asynchrone marque aussi le span en erreur.
 
@@ -108,4 +108,4 @@ Les instruments sont déclarés dans `createInstruments()` (`src/infra/metrics.t
 
 ## Tests
 
-`src/infra/telemetry.test.ts` démarre un SDK avec un exporteur en mémoire et vérifie les spans HTTP et WebSocket, le contexte de trace des logs et l'appel des instruments.
+`src/infra/telemetry-fixtures.ts` démarre un SDK avec un exporteur en mémoire. `src/http/middlewares/telemetry.test.ts` et `src/ws/handler.telemetry.test.ts` vérifient les spans HTTP et WebSocket et l'appel des instruments, `src/lib/logger.test.ts` le contexte de trace des logs, `src/infra/otlp-log-stream.test.ts` l'export OTLP.

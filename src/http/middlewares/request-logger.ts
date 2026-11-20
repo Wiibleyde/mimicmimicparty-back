@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { matchedRoutes } from "hono/route";
-import { logger } from "../lib/logger";
+import { logger } from "../../lib/logger";
 
 const quietPaths = new Set(["/health"]);
 

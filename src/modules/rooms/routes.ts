@@ -1,18 +1,23 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { type Admission, PLAYER_COLORS, roomManager } from "../../game/runtime/room-manager";
+import { type Admission, PLAYER_COLORS } from "../../game/runtime/room";
+import { errorBody } from "../../http/errors";
 import { rateLimit } from "../../http/middlewares/rate-limit";
+import { errorContent, roomCodeSchema } from "../../http/openapi";
 import { createRouter } from "../../http/router";
-import { errorBody, errorResponseSchema } from "../../lib/errors";
 import { limits } from "../../lib/limits";
-
-export const NICKNAME_MAX_LENGTH = 20;
+import { roomManager } from "./manager";
 
 const playerBody = {
   required: true,
   content: {
     "application/json": {
       schema: z.object({
-        nickname: z.string().trim().min(1).max(NICKNAME_MAX_LENGTH).openapi({ example: "Alice" }),
+        nickname: z
+          .string()
+          .trim()
+          .min(1)
+          .max(limits.nicknameMaxLength)
+          .openapi({ example: "Alice" }),
         color: z.enum(PLAYER_COLORS).optional().openapi({ description: "`chart-1` par défaut" }),
       }),
     },
@@ -43,8 +48,6 @@ const admissionSchema = z
   })
   .openapi("RoomAdmission");
 
-const errorContent = { "application/json": { schema: errorResponseSchema } };
-
 const createRoomRoute = createRoute({
   method: "post",
   path: "/rooms/create",
@@ -63,12 +66,7 @@ const joinRoomRoute = createRoute({
   method: "post",
   path: "/rooms/{code}/join",
   request: {
-    params: z.object({
-      code: z
-        .string()
-        .regex(/^\d{5}$/)
-        .openapi({ example: "12345" }),
-    }),
+    params: z.object({ code: roomCodeSchema }),
     body: playerBody,
   },
   responses: {

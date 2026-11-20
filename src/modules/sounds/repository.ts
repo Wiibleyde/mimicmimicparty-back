@@ -17,7 +17,7 @@ export type SoundSummary = {
   updatedAt: Date;
 };
 
-export type NewSound = Omit<SoundSummary, "active" | "createdAt" | "updatedAt"> & {
+type NewSound = Omit<SoundSummary, "active" | "createdAt" | "updatedAt"> & {
   features: SoundFeatures;
 };
 
@@ -36,7 +36,7 @@ const withoutFeatures = { features: true } as const;
 
 type StoredFeatures = { id: string; features: unknown; featuresVersion: number };
 
-function validReferences(sounds: StoredFeatures[]): Map<string, SoundFeatures> {
+export function validReferences(sounds: StoredFeatures[]): Map<string, SoundFeatures> {
   const references = new Map<string, SoundFeatures>();
   for (const { id, features, featuresVersion } of sounds) {
     const parsed = featuresSchema.safeParse(features);
@@ -79,46 +79,6 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
           return null;
         throw err;
       }
-    },
-  };
-}
-
-export function createMemorySoundRepository(): SoundRepository & {
-  features(id: string): SoundFeatures | undefined;
-} {
-  const sounds = new Map<string, SoundSummary & { features: SoundFeatures }>();
-  const summary = ({ features, ...sound }: SoundSummary & { features: SoundFeatures }) => sound;
-  return {
-    async create(sound) {
-      const now = new Date();
-      const created = { ...sound, active: true, createdAt: now, updatedAt: now };
-      sounds.set(sound.id, created);
-      return summary(created);
-    },
-    async list() {
-      return [...sounds.values()].reverse().map(summary);
-    },
-    async listActiveIds() {
-      return [...sounds.values()].filter((sound) => sound.active).map((sound) => sound.id);
-    },
-    async findFeatures(ids) {
-      return validReferences(ids.flatMap((id) => sounds.get(id) ?? []));
-    },
-    async findByName(name) {
-      const found = [...sounds.values()].find(
-        (sound) => sound.name.toLowerCase() === name.toLowerCase(),
-      );
-      return found ? summary(found) : null;
-    },
-    async update(id, patch) {
-      const sound = sounds.get(id);
-      if (!sound) return null;
-      const updated = { ...sound, ...patch, updatedAt: new Date() };
-      sounds.set(id, updated);
-      return summary(updated);
-    },
-    features(id) {
-      return sounds.get(id)?.features;
     },
   };
 }

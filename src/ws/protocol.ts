@@ -1,6 +1,7 @@
 import type { LeaderboardEntry } from "../game/core/leaderboard";
-import type { Phase } from "../game/core/machine";
-import type { PlaybackReport, Player } from "../game/runtime/room-manager";
+import type { Phase } from "../game/core/types";
+import type { Player } from "../game/runtime/room";
+import type { PlaybackReport } from "../game/runtime/room-results";
 import type { SoundFeatures } from "../game/scoring/features";
 import type { RoundResults, TakeScore } from "../game/scoring/take";
 import { describeFeaturesError, featuresSchema } from "../lib/features-schema";

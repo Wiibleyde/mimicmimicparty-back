@@ -11,7 +11,7 @@ Le scoring compare l'imitation d'un joueur au son de référence sur deux critè
 
 Ces fichiers sont purs (aucune I/O, aucune dépendance). Deux règles Biome le garantissent pour `src/game/core/`, `src/game/modes/` et `src/game/scoring/` (ADR 0001) :
 
-- `noRestrictedImports` : imports limités à `game/core`, `game/modes`, `game/scoring`, `lib/errors` et `lib/limits` (et `bun:test` dans les tests) ;
+- `noRestrictedImports` : imports limités à `game/core`, `game/modes`, `game/scoring` et `lib/limits` (et `bun:test` dans les tests) ;
 - `noRestrictedGlobals` : pas de `Bun`, `process`, `fetch`, `setTimeout`, `setInterval`, `Date` ni `performance`.
 
 `Math.random` reste autorisé : la règle ne vise que des globales entières, et interdire `Math` bloquerait tout le calcul. Ne pas l'utiliser dans ces dossiers (le cœur reçoit `newId` par son contexte).

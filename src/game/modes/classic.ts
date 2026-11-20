@@ -1,4 +1,4 @@
-import type { GameMode } from "../core/machine";
+import type { GameMode } from "../core/types";
 
 export const classicMode: GameMode = {
   id: "classic",

@@ -3,7 +3,7 @@ import { trace } from "@opentelemetry/api";
 import type { Env, ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { errorReporter } from "../infra/sentry";
-import { logger } from "./logger";
+import { logger } from "../lib/logger";
 
 export const errorResponseSchema = z
   .object({ error: z.object({ code: z.string(), message: z.string() }) })

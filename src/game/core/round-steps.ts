@@ -1,0 +1,90 @@
+import { revealedPlayerId } from "./selectors";
+import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
+
+export function unchanged(state: GameState): Transition {
+  return { state, effects: [] };
+}
+
+export function enter(
+  state: GameState,
+  phase: Phase,
+  round: GameRound,
+  ctx: TransitionContext,
+  delayMs?: number,
+): Transition {
+  if (delayMs === undefined) {
+    const next = { ...round, stepId: undefined };
+    return { state: { ...state, phase, round: next }, effects: [{ type: "phase_changed" }] };
+  }
+  const stepId = ctx.newId();
+  return {
+    state: { ...state, phase, round: { ...round, stepId } },
+    effects: [
+      { type: "phase_changed" },
+      { type: "schedule", delayMs, event: { type: "timeout", phase, stepId } },
+    ],
+  };
+}
+
+export function load(state: GameState, index: number, ctx: TransitionContext): Transition {
+  const round: GameRound = {
+    id: ctx.newId(),
+    index,
+    soundId: state.soundIds[index] ?? null,
+    readyIds: new Set(),
+    takeDurationsMs: new Map(),
+    skippedIds: new Set(),
+    revealOrder: [],
+    revealIndex: 0,
+    scores: {},
+    deadline: ctx.now + ctx.loadingTimeoutMs,
+  };
+  return enter(state, "loading", round, ctx, ctx.loadingTimeoutMs);
+}
+
+export function listen(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+  const startAt = ctx.now + ctx.startDelayMs;
+  const deadline = startAt + state.mode.durations.listeningMs;
+  return enter(state, "listening", { ...round, startAt, deadline }, ctx, deadline - ctx.now);
+}
+
+export function imitate(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+  const { imitatingMs, submitGraceMs } = state.mode.durations;
+  const deadline = ctx.now + imitatingMs;
+  return enter(state, "imitating", { ...round, deadline }, ctx, imitatingMs + submitGraceMs);
+}
+
+export function results(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
+  const { resultsMs } = state.mode.durations;
+  const next = { ...state, roundTotals: [...state.roundTotals, totals] };
+  return enter(next, "results", { ...round, deadline: ctx.now + resultsMs }, ctx, resultsMs);
+}
+
+function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j] as T, shuffled[i] as T];
+  }
+  return shuffled;
+}
+
+export function reveal(
+  state: GameState,
+  round: GameRound,
+  revealIndex: number,
+  ctx: TransitionContext,
+) {
+  const next = { ...round, revealIndex };
+  const playerId = revealedPlayerId(next);
+  if (playerId === null) return results(state, next, ctx);
+  const durationMs =
+    (round.takeDurationsMs.get(playerId) ?? 0) + state.mode.durations.revealPaddingMs;
+  return enter(state, "reveal", { ...next, deadline: ctx.now + durationMs }, ctx, durationMs);
+}
+
+export function startReveals(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const submitted = state.playerIds.filter((id) => round.takeDurationsMs.has(id));
+  return reveal(state, { ...round, revealOrder: shuffle(submitted, ctx.random) }, 0, ctx);
+}

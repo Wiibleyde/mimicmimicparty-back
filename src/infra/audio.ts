@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FEATURES_SAMPLE_RATE } from "../game/scoring/features";
 
-export type AudioProbe = { format: string; durationMs: number };
+type AudioProbe = { format: string; durationMs: number };
 
 export interface AudioProcessor {
   probe(path: string): Promise<AudioProbe | null>;

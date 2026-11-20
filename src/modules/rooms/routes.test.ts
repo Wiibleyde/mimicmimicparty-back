@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { roomManager } from "../../game/runtime/room-manager";
 import { app } from "../../http/app";
 import { soundService } from "../sounds/service";
+import { roomManager } from "./manager";
 
 function post(path: string, body: unknown) {
   return app.request(path, {
