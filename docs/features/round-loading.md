@@ -28,7 +28,7 @@ Avant chaque round, chaque client télécharge et décode le son, puis signale a
 
 ## Son du round (SCRUM-408)
 
-Les sons de tous les rounds sont tirés au lancement de la partie (`start_game`), parmi les sons actifs du catalogue (`active = true`, voir [sounds.md](sounds.md)), puis gardés dans l'état de la partie (`soundIds`). Le runtime lit le catalogue et fournit l'aléatoire, le tirage (`src/game/core/sounds.ts`) reste pur.
+Les sons de tous les rounds sont tirés au lancement de la partie (`start_game`), parmi les sons actifs du catalogue (`active = true`, voir [sounds.md](sounds.md)), puis gardés dans l'état de la partie (`soundIds`). Le runtime lit le catalogue et fournit l'aléatoire, le tirage (`src/game/core/sound-draw.ts`) reste pur.
 
 - Option `uniqueSounds` du mode, « ne pas rejouer un son dans la même partie » (activée dans le mode classique) : un son n'est jamais tiré deux fois dans une partie, il faut au moins autant de sons actifs que de rounds. Désactivée, le tirage est entièrement libre : un seul son actif suffit.
 - Catalogue trop petit : le lancement est refusé avec l'erreur `NOT_ENOUGH_SOUNDS`, dont le message donne le nombre de sons actifs et le nombre nécessaire. La salle reste en `lobby`.
