@@ -43,6 +43,8 @@ L'action `.github/actions/setup` (Bun, cache des paquets, `bun install --frozen-
 
 Le scan échoue sur les vulnérabilités `HIGH` et `CRITICAL` qui ont un correctif. `Dockerfile.dev` est exclu du scan du dépôt (il tourne en root, uniquement en local). Les exceptions sont déclarées dans `.trivyignore.yaml`, avec une justification et une date d'expiration : à réévaluer à l'échéance, ou dès qu'une montée de version de Prisma corrige le paquet.
 
+Quand une dépendance transitive vulnérable a un correctif compatible, on la force plutôt que de l'ignorer, via `overrides` dans `package.json` : `effect` (épinglé en 3.20.0 par `@prisma/config`, CVE-2026-121707) est forcé en `^3.22.1`. À retirer dès que Prisma embarque une version corrigée.
+
 Le scan peut se lancer en local :
 
 ```bash
