@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "../../generated/prisma/client";
-import type { Account } from "./types";
+import type { Account, Role } from "./types";
 
 type NewAccount = { email: string; pseudo: string; passwordHash: string };
 type NewSession = { tokenHash: string; userId: string; expiresAt: Date };
@@ -13,6 +13,7 @@ export interface AccountRepository {
   findByPseudo(pseudo: string): Promise<Account | null>;
   findByIds(ids: readonly string[]): Promise<Account[]>;
   update(id: string, patch: ProfilePatch): Promise<Account | "CONFLICT">;
+  setRole(email: string, role: Role): Promise<Account | null>;
   createSession(session: NewSession): Promise<void>;
   findSession(tokenHash: string): Promise<StoredSession | null>;
   extendSession(tokenHash: string, expiresAt: Date): Promise<void>;
@@ -83,6 +84,12 @@ export function createPrismaAccountRepository(prisma: PrismaClient): AccountRepo
           select: accountFields,
         }),
       );
+    },
+    async setRole(email, role) {
+      const { count } = await prisma.user.updateMany({ where: { email }, data: { role } });
+      return count === 0
+        ? null
+        : prisma.user.findUnique({ where: { email }, select: accountFields });
     },
     async createSession(session) {
       await prisma.session.create({ data: session });

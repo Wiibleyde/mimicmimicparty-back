@@ -62,6 +62,12 @@ export function createMemoryAccountRepository(): AccountRepository & {
       accounts.set(id, updated);
       return strip(updated);
     },
+    async setRole(email, role) {
+      const account = [...accounts.values()].find((candidate) => candidate.email === email);
+      if (!account) return null;
+      account.role = role;
+      return strip(account);
+    },
     async createSession({ tokenHash, userId, expiresAt }) {
       sessions.set(tokenHash, { userId, expiresAt });
     },
