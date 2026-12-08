@@ -29,7 +29,7 @@ Contraintes :
 
 - Une session est un jeton aléatoire de 32 octets. La table `Session` ne stocke que son empreinte SHA-256, avec `userId`, `expiresAt` et `createdAt`. Une fuite de la base ne donne donc pas de session utilisable.
 - Une session dure 30 jours. Elle est prolongée quand elle sert alors qu'il lui reste moins de 15 jours.
-- La déconnexion supprime la session. Bannir un compte (SCRUM-197) supprime toutes ses sessions.
+- La déconnexion supprime la session. Un bannissement supprime toutes les sessions du compte (voir [Bannissement](#bannissement)).
 
 ### Transport : cookie `HttpOnly`
 
@@ -37,8 +37,9 @@ Contraintes :
 - Le front appelle l'API avec `credentials: "include"`. Le CORS du back autorise les cookies (`credentials: true`), pour la seule origine `FRONT_ORIGIN`. En production, front et back ont la même origine, donc le CORS n'intervient pas.
 - Protection CSRF :
   - `SameSite=Lax` : le navigateur n'envoie pas le cookie sur un `POST` venu d'un autre site.
-  - Les requêtes qui modifient des données (`POST`, `PATCH`, `DELETE`) doivent avoir un en-tête `Origin` égal à `FRONT_ORIGIN`.
-- Avant chaque upgrade WebSocket, le back vérifie l'en-tête `Origin`. Le navigateur envoie les cookies avec la poignée de main WebSocket, et la politique de même origine ne s'applique pas aux WebSockets. Sans ce contrôle, un autre site pourrait ouvrir une connexion au nom du joueur (cross-site WebSocket hijacking).
+  - Une requête qui porte le cookie `mmp_session` et modifie des données (`POST`, `PATCH`, `DELETE`) doit avoir un en-tête `Origin` égal à `FRONT_ORIGIN`, sinon elle reçoit `403`.
+  - Une requête sans ce cookie n'est pas contrôlée : sans cookie, il n'y a pas de risque CSRF. Les scripts, `curl`, les tests et les routes `/admin/sounds` appelées avec `ADMIN_API_KEY` ne sont donc pas concernés : ils n'envoient pas d'`Origin`.
+- Avant chaque upgrade WebSocket, le back refuse un en-tête `Origin` différent de `FRONT_ORIGIN`. Le navigateur envoie les cookies avec la poignée de main WebSocket, et la politique de même origine ne s'applique pas aux WebSockets. Sans ce contrôle, un autre site pourrait ouvrir une connexion au nom du joueur (cross-site WebSocket hijacking). Un navigateur envoie toujours `Origin` à l'ouverture d'un WebSocket : une poignée de main sans `Origin` vient d'un client hors navigateur, qui n'utilise pas les cookies d'un joueur, et elle est acceptée.
 
 ### Routes du back
 
@@ -48,14 +49,25 @@ Les chemins sont ceux du back. Vus du navigateur en production, ils commencent p
 - `PATCH /me` pour le profil (SCRUM-264).
 - `register` et `login` passent par le middleware `rateLimit` existant, par IP.
 - Un échec de connexion répond toujours `401 INVALID_CREDENTIALS`, sans dire si l'e-mail existe.
+- Un compte banni reçoit `403 ACCOUNT_BANNED`, seulement après vérification du mot de passe. Sinon, la réponse révélerait qu'un compte existe pour cet e-mail.
 
 ### Modèle `User` et rôles
 
-- `User` : `id`, `email`, `passwordHash`, `pseudo`, `avatarKey` (facultatif), `role`, `createdAt`, `updatedAt`.
+- `User` : `id`, `email`, `passwordHash`, `pseudo`, `avatarKey` (facultatif), `role`, `bannedAt` et `bannedUntil` (facultatifs), `createdAt`, `updatedAt`.
 - Le pseudo d'un compte est unique entre les comptes, sans tenir compte de la casse.
 - `role` vaut `PLAYER` (défaut), `MODERATOR` ou `ADMIN`.
 - L'interface admin utilise ce même compte : un admin est un joueur avec un rôle (réponse à SCRUM-187). Le premier admin est promu par un script, directement en base.
 - La clé `ADMIN_API_KEY` reste réservée aux scripts (import des sons). Elle ne sert pas aux personnes.
+
+### Bannissement
+
+- `bannedAt` présent : le compte est banni. `bannedUntil` absent : le ban est définitif. `bannedUntil` présent : le ban prend fin à cette date, sans tâche planifiée, puisque la date est comparée à chaque lecture.
+- Ces deux champs ne donnent que l'état courant, lu à chaque connexion sans jointure. L'historique des sanctions, leur motif et leur auteur restent dans la table `Sanction` (SCRUM-197, 198).
+- Un compte banni ne peut plus se connecter : `POST /auth/login` le refuse, et le middleware de session refuse une session qui aurait survécu.
+- Au bannissement :
+  - toutes les sessions du compte sont supprimées ;
+  - ses connexions ouvertes sont fermées, sur `/ws/account` comme sur le WebSocket de salle ;
+  - il quitte les salles où il était, comme un joueur qui part.
 
 ### Joueurs invités
 
@@ -95,7 +107,8 @@ Les chemins sont ceux du back. Vus du navigateur en production, ils commencent p
 - Back :
   - nouvelles tables `User` et `Session`, avec une migration Prisma ;
   - un middleware lit le cookie et place l'utilisateur dans le contexte des routes ;
-  - contrôle de l'en-tête `Origin` sur les requêtes qui modifient des données et à l'upgrade WebSocket ;
+  - contrôle de l'en-tête `Origin` sur les requêtes qui portent le cookie de session et modifient des données, et à l'upgrade WebSocket ;
+  - fermeture des connexions d'un compte banni : le registre des sockets doit retrouver les connexions par compte ;
   - CORS avec `credentials: true` ;
   - nettoyage régulier des sessions expirées ;
   - le WebSocket reçoit maintenant deux types de connexion (salle et compte).
@@ -106,6 +119,7 @@ Les chemins sont ceux du back. Vus du navigateur en production, ils commencent p
 - Protocole : nouveaux champs de `players_updated`, et nouveau canal `/ws/account`. `websocket.md` du dépôt parent et la copie de `src/ws/protocol.ts` dans le front changent dans la même livraison.
 - Production : rien à changer dans Caddy. Le cookie est posé par le domaine du site, sous `/api`, avec `Path=/`.
 - Un joueur qui oublie son mot de passe dépend d'un admin, tant qu'aucun envoi d'e-mail n'existe.
+- Le ban vise un compte. Un joueur banni peut encore jouer en invité : pas de ban par IP dans cette version.
 - Au redémarrage du back, la présence en mémoire est perdue : les clients se reconnectent et la reconstruisent. Plusieurs instances du back demanderaient de la partager (Redis ou PostgreSQL).
 - Les tickets sont à mettre à jour :
   - SCRUM-262 : stockage en PostgreSQL avec Prisma, plus de `bun:sqlite` ;
