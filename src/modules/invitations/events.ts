@@ -4,7 +4,7 @@ type InvitationListener = (invitation: Invitation) => void;
 
 export type InvitationEvents = ReturnType<typeof createInvitationEvents>;
 
-export function createInvitationEvents() {
+function createInvitationEvents() {
   const received = new Set<InvitationListener>();
   const expired = new Set<InvitationListener>();
   return {

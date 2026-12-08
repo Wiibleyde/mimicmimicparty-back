@@ -1,7 +1,7 @@
 import { createMemoryAccountRepository } from "../modules/auth/memory-repository";
 import { createAccountService } from "../modules/auth/service";
 
-export const fakePasswords = {
+const fakePasswords = {
   hash: async (password: string) => `hashed:${password}`,
   verify: async (password: string, hash: string) => hash === `hashed:${password}`,
 };

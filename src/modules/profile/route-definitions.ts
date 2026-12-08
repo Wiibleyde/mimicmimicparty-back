@@ -3,7 +3,7 @@ import { binarySchema, errorContent } from "../../http/openapi";
 import { sessionSecurity, unauthenticated } from "../auth/route-definitions";
 import { accountViewSchema, pseudoSchema } from "../auth/schemas";
 
-export const AVATAR_FILE = /^[0-9a-f-]{36}\.webp$/;
+const AVATAR_FILE = /^[0-9a-f-]{36}\.webp$/;
 
 const IMAGE_CONTENT_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const binary = { schema: binarySchema };

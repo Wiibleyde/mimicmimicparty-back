@@ -4,7 +4,7 @@ import type { Account, Role } from "./types";
 type NewAccount = { email: string; pseudo: string; passwordHash: string };
 type NewSession = { tokenHash: string; userId: string; expiresAt: Date };
 type StoredSession = { expiresAt: Date; account: Account };
-export type ProfilePatch = { pseudo?: string; avatarKey?: string | null };
+type ProfilePatch = { pseudo?: string; avatarKey?: string | null };
 
 export interface AccountRepository {
   create(account: NewAccount): Promise<Account | "CONFLICT">;

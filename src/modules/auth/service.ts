@@ -28,7 +28,7 @@ const bunPasswords: PasswordHasher = {
   verify: (password, hash) => Bun.password.verify(password, hash),
 };
 
-export function isBanned({ bannedAt, bannedUntil }: Account, now: Date): boolean {
+function isBanned({ bannedAt, bannedUntil }: Account, now: Date): boolean {
   return bannedAt !== null && (bannedUntil === null || bannedUntil > now);
 }
 
