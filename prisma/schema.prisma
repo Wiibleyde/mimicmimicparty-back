@@ -23,3 +23,70 @@ model Sound {
 
   @@index([active])
 }
+
+enum Role {
+  PLAYER
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id             String       @id @default(uuid()) @db.Uuid
+  email          String       @unique
+  passwordHash   String
+  pseudo         String
+  pseudoKey      String       @unique
+  avatarKey      String?
+  role           Role         @default(PLAYER)
+  bannedAt       DateTime?
+  bannedUntil    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  sessions       Session[]
+  friendshipsAsA Friendship[] @relation("FriendshipUserA")
+  friendshipsAsB Friendship[] @relation("FriendshipUserB")
+  blocksGiven    Block[]      @relation("Blocker")
+  blocksReceived Block[]      @relation("Blocked")
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+/// Une ligne par paire, `userAId` < `userBId` : la demande dans un sens et dans l'autre est la même ligne.
+model Friendship {
+  userAId     String           @db.Uuid
+  userBId     String           @db.Uuid
+  userA       User             @relation("FriendshipUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB       User             @relation("FriendshipUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  requesterId String           @db.Uuid
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@id([userAId, userBId])
+  @@index([userBId])
+}
+
+model Block {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
