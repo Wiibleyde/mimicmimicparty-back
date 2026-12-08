@@ -5,6 +5,7 @@ import { env } from "../lib/env";
 import { limits } from "../lib/limits";
 import { SESSION_COOKIE } from "../modules/auth/cookie";
 import { authRoutes } from "../modules/auth/routes";
+import { friendRoutes } from "../modules/friends/routes";
 import { healthRoutes } from "../modules/health/routes";
 import { profileRoutes } from "../modules/profile/routes";
 import { roomRoutes } from "../modules/rooms/routes";
@@ -35,6 +36,7 @@ app.use(requireOriginWithCookie({ origin: () => env.frontOrigin, cookie: SESSION
 app.route("/", healthRoutes);
 app.route("/", authRoutes);
 app.route("/", profileRoutes);
+app.route("/", friendRoutes);
 app.route("/", roomRoutes);
 app.route("/", soundRoutes);
 app.route("/", takeRoutes);
