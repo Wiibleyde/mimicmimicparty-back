@@ -1,8 +1,13 @@
 import type { Admission, Room } from "./room";
 
+export type JoinableRoomResult =
+  | { ok: true; room: Room }
+  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" };
+
 export type JoinResult =
   | ({ ok: true } & Admission)
-  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" | "NICKNAME_TAKEN" };
+  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" }
+  | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" };
 
 export type StartRefusal =
   | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }

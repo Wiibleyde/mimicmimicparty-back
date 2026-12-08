@@ -3,6 +3,7 @@ import type { GameMode } from "../core/types";
 import {
   type Admission,
   DEFAULT_PLAYER_COLOR,
+  PLAYER_COLORS,
   type Player,
   type PlayerColor,
   type Room,
@@ -10,15 +11,20 @@ import {
 } from "./room";
 import type { Dispatch } from "./room-dispatch";
 import type { RoomEvents } from "./room-events";
-import type { JoinResult } from "./room-results";
+import type { JoinableRoomResult, JoinResult } from "./room-results";
 import type { SessionRegistry } from "./session-registry";
 
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS: number = PLAYER_COLORS.length;
 const ROOM_CODE_MIN = 10_000;
 const ROOM_CODE_SPAN = 90_000;
 
 export function generateRoomCode(): string {
   return String(ROOM_CODE_MIN + Math.floor(Math.random() * ROOM_CODE_SPAN));
+}
+
+function firstFreeColor(room: Room): PlayerColor {
+  const taken = new Set(room.players.map((p) => p.color));
+  return PLAYER_COLORS.find((color) => !taken.has(color)) ?? DEFAULT_PLAYER_COLOR;
 }
 
 type MembershipSettings = {
@@ -89,6 +95,14 @@ export function createRoomMembership({
     return { room, playerId: player.id, token, sessionToken };
   }
 
+  function findJoinable(code: string): JoinableRoomResult {
+    const room = rooms.get(code);
+    if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
+    if (room.game.phase !== "lobby") return { ok: false, code: "GAME_STARTED" };
+    if (room.players.length >= room.capacity) return { ok: false, code: "ROOM_FULL" };
+    return { ok: true, room };
+  }
+
   return {
     create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
       let code = generateCode();
@@ -106,16 +120,20 @@ export function createRoomMembership({
       return admit(room, host);
     },
 
-    join(code: string, nickname: string, color = DEFAULT_PLAYER_COLOR): JoinResult {
-      const room = rooms.get(code);
-      if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
-      if (room.game.phase !== "lobby") return { ok: false, code: "GAME_STARTED" };
-      if (room.players.length >= room.capacity) return { ok: false, code: "ROOM_FULL" };
+    findJoinable,
+
+    join(code: string, nickname: string, color?: PlayerColor): JoinResult {
+      const joinable = findJoinable(code);
+      if (!joinable.ok) return joinable;
+      const { room } = joinable;
       const lowerNickname = nickname.toLowerCase();
       if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
-      return { ok: true, ...admit(room, newPlayer(nickname, color)) };
+      if (color && room.players.some((p) => p.color === color)) {
+        return { ok: false, code: "COLOR_TAKEN" };
+      }
+      return { ok: true, ...admit(room, newPlayer(nickname, color ?? firstFreeColor(room))) };
     },
 
     connect(token: string): Session | undefined {

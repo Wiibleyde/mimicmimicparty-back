@@ -1,7 +1,16 @@
 import type { GameState } from "../core/types";
 import type { SoundFeatures } from "../scoring/features";
 
-export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"] as const;
+export const PLAYER_COLORS = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-6",
+  "chart-7",
+  "chart-8",
+] as const;
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
 

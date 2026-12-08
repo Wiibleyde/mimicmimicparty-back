@@ -9,7 +9,7 @@ describe("serveur WebSocket", () => {
   test("diffuse la liste des joueurs à chaque arrivée et départ", async () => {
     const host = roomManager.create("Frank", "chart-2");
     const frank = await openClientInRoom(host.token);
-    const guest = roomManager.join(host.room.code, "Grace", "chart-2");
+    const guest = roomManager.join(host.room.code, "Grace", "chart-3");
     if (!guest.ok) throw new Error(guest.code);
     const frankPlayer: Player = {
       id: host.playerId,
@@ -21,7 +21,7 @@ describe("serveur WebSocket", () => {
     const gracePlayer: Player = {
       id: guest.playerId,
       nickname: "Grace",
-      color: "chart-2",
+      color: "chart-3",
       lobbyReady: false,
       connected: true,
     };

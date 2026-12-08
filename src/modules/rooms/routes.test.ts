@@ -82,6 +82,13 @@ describe("POST /rooms/{code}/join", () => {
     expect(body.players.map((p) => p.color)).toEqual(["chart-1", "chart-3"]);
   });
 
+  test("renvoie 409 COLOR_TAKEN pour une couleur déjà prise", async () => {
+    const { code } = await createRoom();
+    const res = await post(`/rooms/${code}/join`, { nickname: "Bob", color: "chart-1" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "COLOR_TAKEN" } });
+  });
+
   test("refuse un code qui n'a pas 5 chiffres", async () => {
     for (const code of ["1234", "123456", "abcde"]) {
       const res = await post(`/rooms/${code}/join`, { nickname: "Bob" });
@@ -122,6 +129,38 @@ describe("POST /rooms/{code}/join", () => {
     const { code } = await createRoom();
     for (let i = 1; i < 8; i++) await post(`/rooms/${code}/join`, { nickname: `P${i}` });
     const res = await post(`/rooms/${code}/join`, { nickname: "Extra" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "ROOM_FULL" } });
+  });
+});
+
+describe("GET /rooms/{code}", () => {
+  test("décrit une salle qu'on peut rejoindre, avec les couleurs prises", async () => {
+    const { code } = await createRoom();
+    await post(`/rooms/${code}/join`, { nickname: "Bob", color: "chart-5" });
+    const res = await app.request(`/rooms/${code}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      code,
+      capacity: 8,
+      hostNickname: "Alice",
+      players: [
+        { nickname: "Alice", color: "chart-1" },
+        { nickname: "Bob", color: "chart-5" },
+      ],
+    });
+  });
+
+  test("renvoie 404 ROOM_NOT_FOUND pour un code inconnu", async () => {
+    const res = await app.request("/rooms/00000");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "ROOM_NOT_FOUND" } });
+  });
+
+  test("renvoie 409 ROOM_FULL quand la salle est pleine", async () => {
+    const { code } = await createRoom();
+    for (let i = 1; i < 8; i++) await post(`/rooms/${code}/join`, { nickname: `P${i}` });
+    const res = await app.request(`/rooms/${code}`);
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "ROOM_FULL" } });
   });

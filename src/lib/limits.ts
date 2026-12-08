@@ -7,6 +7,7 @@ export const limits = {
   globalRate: { max: 300, windowMs: MINUTE_MS },
   createRoomRate: { max: 10, windowMs: MINUTE_MS },
   joinRoomRate: { max: 30, windowMs: MINUTE_MS },
+  roomPreviewRate: { max: 30, windowMs: MINUTE_MS },
   wsPayloadMaxBytes: 16 * 1024,
   wsMessages: { max: 20, windowMs: 1_000 },
   soundMaxBytes: 5 * 1024 * 1024,

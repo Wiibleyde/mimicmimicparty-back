@@ -50,6 +50,23 @@ describe("roomManager.join", () => {
     expect(rooms.join(room.code, "ALICE")).toEqual({ ok: false, code: "NICKNAME_TAKEN" });
   });
 
+  test("refuse une couleur déjà prise et la libère quand le joueur quitte", () => {
+    const rooms = testRoomManager();
+    const { room, playerId } = rooms.create("Alice", "chart-3");
+    rooms.join(room.code, "Bob");
+    expect(rooms.join(room.code, "Carol", "chart-3")).toEqual({ ok: false, code: "COLOR_TAKEN" });
+    rooms.leave(room.code, playerId);
+    expect(rooms.join(room.code, "Carol", "chart-3").ok).toBe(true);
+  });
+
+  test("donne la première couleur libre à un joueur qui n'en choisit pas", () => {
+    const rooms = testRoomManager();
+    const { room } = rooms.create("Alice");
+    rooms.join(room.code, "Bob", "chart-2");
+    rooms.join(room.code, "Carol");
+    expect(room.players.map((p) => p.color)).toEqual(["chart-1", "chart-2", "chart-3"]);
+  });
+
   test("libère le pseudo quand le joueur quitte", () => {
     const rooms = testRoomManager();
     const { room } = rooms.create("Alice");
