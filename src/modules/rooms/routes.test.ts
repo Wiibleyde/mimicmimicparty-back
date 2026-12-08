@@ -19,6 +19,8 @@ type Admission = {
     id: string;
     nickname: string;
     color: string;
+    userId: string | null;
+    avatarUrl: string | null;
     lobbyReady: boolean;
     connected: boolean;
   }[];
@@ -42,6 +44,8 @@ describe("POST /rooms/create", () => {
         id: body.playerId,
         nickname: "Alice",
         color: "chart-1",
+        userId: null,
+        avatarUrl: null,
         lobbyReady: false,
         connected: true,
       },

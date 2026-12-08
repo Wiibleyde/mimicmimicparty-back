@@ -15,6 +15,8 @@ describe("serveur WebSocket", () => {
       id: host.playerId,
       nickname: "Frank",
       color: "chart-2",
+      userId: null,
+      avatarUrl: null,
       lobbyReady: false,
       connected: true,
     };
@@ -22,6 +24,8 @@ describe("serveur WebSocket", () => {
       id: guest.playerId,
       nickname: "Grace",
       color: "chart-3",
+      userId: null,
+      avatarUrl: null,
       lobbyReady: false,
       connected: true,
     };

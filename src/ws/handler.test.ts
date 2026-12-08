@@ -27,7 +27,15 @@ describe("serveur WebSocket", () => {
       payload: {
         hostId: playerId,
         players: [
-          { id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false, connected: true },
+          {
+            id: playerId,
+            nickname: "Alice",
+            color: "chart-1",
+            userId: null,
+            avatarUrl: null,
+            lobbyReady: false,
+            connected: true,
+          },
         ],
       },
     });

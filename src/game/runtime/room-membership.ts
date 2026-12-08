@@ -5,6 +5,7 @@ import {
   DEFAULT_PLAYER_COLOR,
   PLAYER_COLORS,
   type Player,
+  type PlayerAccount,
   type PlayerColor,
   type Room,
   type Session,
@@ -42,10 +43,14 @@ export type MembershipDeps = {
   settings: MembershipSettings;
 };
 
-const newPlayer = (nickname: string, color: PlayerColor): Player => ({
+type CreateOptions = { capacity?: number; account?: PlayerAccount };
+
+const newPlayer = (nickname: string, color: PlayerColor, account?: PlayerAccount): Player => ({
   id: crypto.randomUUID(),
   nickname,
   color,
+  userId: account?.userId ?? null,
+  avatarUrl: account?.avatarUrl ?? null,
   lobbyReady: false,
   connected: true,
 });
@@ -104,10 +109,14 @@ export function createRoomMembership({
   }
 
   return {
-    create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
+    create(
+      nickname: string,
+      color = DEFAULT_PLAYER_COLOR,
+      { capacity = MAX_PLAYERS, account }: CreateOptions = {},
+    ): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = newPlayer(nickname, color);
+      const host = newPlayer(nickname, color, account);
       const room: Room = {
         code,
         hostId: host.id,
@@ -122,10 +131,13 @@ export function createRoomMembership({
 
     findJoinable,
 
-    join(code: string, nickname: string, color?: PlayerColor): JoinResult {
+    join(code: string, nickname: string, color?: PlayerColor, account?: PlayerAccount): JoinResult {
       const joinable = findJoinable(code);
       if (!joinable.ok) return joinable;
       const { room } = joinable;
+      if (account && room.players.some((p) => p.userId === account.userId)) {
+        return { ok: false, code: "ALREADY_IN_ROOM" };
+      }
       const lowerNickname = nickname.toLowerCase();
       if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
@@ -133,7 +145,8 @@ export function createRoomMembership({
       if (color && room.players.some((p) => p.color === color)) {
         return { ok: false, code: "COLOR_TAKEN" };
       }
-      return { ok: true, ...admit(room, newPlayer(nickname, color ?? firstFreeColor(room))) };
+      const player = newPlayer(nickname, color ?? firstFreeColor(room), account);
+      return { ok: true, ...admit(room, player) };
     },
 
     connect(token: string): Session | undefined {

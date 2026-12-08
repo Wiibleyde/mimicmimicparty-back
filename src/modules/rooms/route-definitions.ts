@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { PLAYER_COLORS } from "../../game/runtime/room";
 import { errorContent, roomCodeSchema } from "../../http/openapi";
 import { limits } from "../../lib/limits";
+import { sessionSecurity } from "../auth/route-definitions";
 
 const colorSchema = z.enum(PLAYER_COLORS);
 
@@ -10,12 +11,11 @@ const playerBody = {
   content: {
     "application/json": {
       schema: z.object({
-        nickname: z
-          .string()
-          .trim()
-          .min(1)
-          .max(limits.nicknameMaxLength)
-          .openapi({ example: "Alice" }),
+        nickname: z.string().trim().min(1).max(limits.nicknameMaxLength).optional().openapi({
+          example: "Alice",
+          description:
+            "Obligatoire pour un invité. Ignoré pour un joueur connecté, qui prend le pseudo de son compte",
+        }),
         color: colorSchema.optional().openapi({
           description:
             "Unique dans la salle. Par défaut : `chart-1` à la création, première couleur libre pour rejoindre",
@@ -35,6 +35,11 @@ const admissionSchema = z
         id: z.string(),
         nickname: z.string(),
         color: colorSchema,
+        userId: z.uuid().nullable().openapi({ description: "`null` pour un invité" }),
+        avatarUrl: z
+          .string()
+          .nullable()
+          .openapi({ description: "Chemin de l'avatar sur cette API, `null` sans avatar" }),
         lobbyReady: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
         connected: z.boolean().openapi({ description: "`false` pendant le délai de reconnexion" }),
       }),
@@ -63,13 +68,17 @@ const codeParams = z.object({ code: roomCodeSchema });
 export const createRoomRoute = createRoute({
   method: "post",
   path: "/rooms/create",
+  security: [{}, ...sessionSecurity],
   request: { body: playerBody },
   responses: {
     201: {
       description: "Salle créée, le créateur en est l'hôte",
       content: { "application/json": { schema: admissionSchema } },
     },
-    400: { description: "Pseudo ou couleur invalide", content: errorContent },
+    400: {
+      description: "Pseudo ou couleur invalide, ou pseudo absent pour un invité",
+      content: errorContent,
+    },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });
@@ -93,16 +102,21 @@ export const roomPreviewRoute = createRoute({
 export const joinRoomRoute = createRoute({
   method: "post",
   path: "/rooms/{code}/join",
+  security: [{}, ...sessionSecurity],
   request: { params: codeParams, body: playerBody },
   responses: {
     201: {
       description: "Salle rejointe",
       content: { "application/json": { schema: admissionSchema } },
     },
-    400: { description: "Code, pseudo ou couleur invalide", content: errorContent },
+    400: {
+      description: "Code, pseudo ou couleur invalide, ou pseudo absent pour un invité",
+      content: errorContent,
+    },
     404: { description: "`ROOM_NOT_FOUND`", content: errorContent },
     409: {
-      description: "`GAME_STARTED`, `ROOM_FULL`, `NICKNAME_TAKEN` ou `COLOR_TAKEN`",
+      description:
+        "`GAME_STARTED`, `ROOM_FULL`, `NICKNAME_TAKEN`, `COLOR_TAKEN` ou `ALREADY_IN_ROOM` (le compte est déjà dans la salle)",
       content: errorContent,
     },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
