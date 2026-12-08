@@ -27,6 +27,7 @@ export const limits = {
   avatarMaxDimension: 4096,
   avatarSize: 256,
   friendsRate: { max: 30, windowMs: MINUTE_MS },
+  invitationRate: { max: 20, windowMs: MINUTE_MS },
   takeMaxDurationMs: 16_000,
   takeAudioMaxBytes: 512 * 1024,
   takeUploadRate: { max: 30, windowMs: MINUTE_MS },

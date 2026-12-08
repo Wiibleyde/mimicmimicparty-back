@@ -7,10 +7,12 @@ import { SESSION_COOKIE } from "../modules/auth/cookie";
 import { authRoutes } from "../modules/auth/routes";
 import { friendRoutes } from "../modules/friends/routes";
 import { healthRoutes } from "../modules/health/routes";
+import { invitationRoutes } from "../modules/invitations/routes";
 import { profileRoutes } from "../modules/profile/routes";
 import { roomRoutes } from "../modules/rooms/routes";
 import { soundRoutes } from "../modules/sounds/routes";
 import { takeRoutes } from "../modules/takes/routes";
+import { accountWsRoutes } from "../ws/account-handler";
 import { wsRoutes } from "../ws/handler";
 import { errorHandler, notFoundHandler } from "./errors";
 import { appBodyLimit } from "./middlewares/body-limit";
@@ -37,10 +39,12 @@ app.route("/", healthRoutes);
 app.route("/", authRoutes);
 app.route("/", profileRoutes);
 app.route("/", friendRoutes);
+app.route("/", invitationRoutes);
 app.route("/", roomRoutes);
 app.route("/", soundRoutes);
 app.route("/", takeRoutes);
 app.route("/", wsRoutes);
+app.route("/", accountWsRoutes);
 
 app.doc("/openapi.json", {
   openapi: "3.0.0",
