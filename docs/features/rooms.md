@@ -6,7 +6,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 ## Flux
 
-1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec son pseudo, sans compte. Avant de rejoindre, il peut vérifier le code avec `GET /rooms/{code}`.
+1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec un pseudo, ou avec le cookie de son compte (voir [Joueur connecté](#joueur-connecté)). Avant de rejoindre, il peut vérifier le code avec `GET /rooms/{code}`.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
 3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs.
 
@@ -55,11 +55,31 @@ Les deux routes répondent `201` avec :
   "playerId": "...",
   "hostId": "...",
   "players": [
-    { "id": "...", "nickname": "Alice", "color": "chart-2", "lobbyReady": false, "connected": true }
+    {
+      "id": "...",
+      "nickname": "Alice",
+      "color": "chart-2",
+      "lobbyReady": false,
+      "connected": true,
+      "userId": null,
+      "avatarUrl": null
+    }
   ],
   "token": "..."
 }
 ```
+
+`userId` et `avatarUrl` valent `null` pour un invité (voir [Joueur connecté](#joueur-connecté)).
+
+## Joueur connecté
+
+`POST /rooms/create` et `POST /rooms/{code}/join` lisent le cookie de session ([`comptes.md`](comptes.md)). Avec une session valide :
+
+- `nickname` est facultatif et ignoré : le joueur prend le pseudo de son compte ;
+- le joueur porte l'`id` du compte (`userId`) et l'URL de son avatar (`avatarUrl`), dans la réponse HTTP et dans `players_updated` ;
+- un même compte ne peut être qu'une fois dans une salle : `409 ALREADY_IN_ROOM` pour un deuxième onglet.
+
+Sans session, ou avec une session expirée, `nickname` est obligatoire (`400 INVALID_REQUEST`). Le reste ne change pas : le `token` de la salle et le WebSocket `/ws` fonctionnent de la même façon pour un invité et pour un compte. Un ami peut être invité dans la salle : [`amis.md`](amis.md#invitations).
 
 ## Validation et erreurs
 
@@ -67,12 +87,13 @@ Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La co
 
 | Statut | `code`            | Cas                                                                   |
 | ------ | ----------------- | --------------------------------------------------------------------- |
-| 400    | `INVALID_REQUEST` | Pseudo, couleur ou code invalide                                      |
+| 400    | `INVALID_REQUEST` | Pseudo, couleur ou code invalide, pseudo absent sans compte           |
 | 404    | `ROOM_NOT_FOUND`  | Aucune salle ne correspond au code                                    |
 | 409    | `GAME_STARTED`    | La partie de la salle est déjà lancée                                 |
 | 409    | `ROOM_FULL`       | La salle a atteint sa capacité (8 joueurs par défaut)                 |
 | 409    | `NICKNAME_TAKEN`  | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
 | 409    | `COLOR_TAKEN`     | Un joueur de la salle a déjà cette couleur                            |
+| 409    | `ALREADY_IN_ROOM` | Ce compte est déjà dans la salle                                      |
 
 ## Connexion WebSocket
 
@@ -93,7 +114,9 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
         "nickname": "Alice",
         "color": "chart-2",
         "lobbyReady": false,
-        "connected": true
+        "connected": true,
+        "userId": null,
+        "avatarUrl": null
       }
     ]
   }
@@ -167,3 +190,4 @@ Une salle vide est supprimée et son code redevient disponible. Si l'hôte est r
 
 - Les sessions vivent en mémoire : un redémarrage du serveur les perd.
 - Pas de nombre minimum de joueurs pour lancer la partie.
+- Le pseudo d'un compte n'est pas réservé dans une salle : si un invité l'a déjà pris, le compte reçoit `409 NICKNAME_TAKEN`.
