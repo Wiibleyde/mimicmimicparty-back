@@ -101,20 +101,20 @@ Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
 - Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
 - Quand l'hôte rejoue une partie terminée (`play_again`, voir [game-phases.md](game-phases.md#rejouer-scrum-128)), `lobbyReady` repasse à `false` pour tous les joueurs.
 
-Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
+Ce statut est distinct du `ready` de chargement du round (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent), envoyé une fois la partie lancée.
 
 ## Lancer la partie (SCRUM-36)
 
 L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
-| `error.code`           | Cas                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                          |
-| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                      |
-| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                             |
-| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le nombre de rounds, voir [round-loading.md](round-loading.md) |
+| `error.code`           | Cas                                                                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                                                                                                                                                  |
+| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                                                                                                                                              |
+| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                                                                                                                                                     |
+| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le nombre de rounds, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent |
 
-Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
+Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
 ## Départ et reconnexion (SCRUM-88, SCRUM-89)
 
