@@ -7,6 +7,7 @@ import { storage } from "./infra/storage";
 import { shutdownTelemetry } from "./infra/telemetry";
 import { env } from "./lib/env";
 import { logger } from "./lib/logger";
+import { scheduleSessionCleanup } from "./modules/auth/service";
 import { roomManager } from "./modules/rooms/manager";
 import { websocketHandler } from "./ws/handler";
 
@@ -32,6 +33,7 @@ const server = Bun.serve({
 });
 
 observeActiveRooms(() => roomManager.count());
+scheduleSessionCleanup();
 
 logger.info({ url: server.url.href }, "Server listening");
 
