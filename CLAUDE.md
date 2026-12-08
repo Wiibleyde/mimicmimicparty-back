@@ -21,7 +21,7 @@ Serveur Bun + TypeScript (HTTP + WebSocket natif via `Bun.serve`). Voir `README.
 - `src/modules/rooms/routes.ts` : créer et rejoindre une salle en HTTP. Le WebSocket ne sert qu'au temps réel (ADR 0006).
 - `src/modules/takes/` : audio des prises (envoi authentifié par `sessionToken`, conversion MP3, stockage en mémoire jusqu'à la fin du round, lecture), voir `docs/features/takes.md`.
 - `src/modules/health/routes.ts` : `/health`.
-- `src/ws/protocol.ts` : types et validation des messages. **Doit rester synchronisé** avec `src/lib/ws/protocol.ts` du repo front : toute modification du protocole se fait dans les deux repos, et le tableau du `README.md` est mis à jour.
+- `src/ws/protocol.ts` : types et validation des messages. **Doit rester synchronisé** avec `src/lib/ws/protocol.ts` du repo front : toute modification du protocole se fait dans les deux repos, et `docs/protocole/websocket.md` du dépôt parent est mis à jour.
 - `scripts/quality-report.ts` : point d'entrée du rapport de qualité, parseurs, gate et rendu dans `scripts/quality/` (seuils dans `scripts/quality/gate.ts`).
 - Tests avec `bun test` (fichiers `*.test.ts` à côté du code testé).
 
@@ -69,7 +69,9 @@ Ce qui mérite d'être documenté ne va pas en commentaire dans le code mais dan
 - `docs/features/<feature>.md` : fonctionnement d'une fonctionnalité (flux, règles métier, cas limites).
 - `docs/adr/NNNN-titre-court.md` : Architecture Decision Records, une décision technique par fichier (contexte, décision, conséquences), numérotés dans l'ordre (`0001-...`).
 
-Crée le dossier s'il n'existe pas. Mets à jour la doc concernée dans la même PR que le code.
+Ce qui concerne aussi le front (protocole WebSocket, fichiers synchronisés, synchro d'horloge, chargement des manches, lecture synchronisée, stack de dev complète) est documenté dans le dépôt parent [`mimicmimicparty`](https://github.com/Wiibleyde/mimicmimicparty), où ce dépôt est un submodule. Un lien vers une de ces pages est une URL GitHub absolue (`https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/...`).
+
+Crée le dossier s'il n'existe pas. Mets à jour la doc concernée dans la même PR que le code, et ouvre une PR dans le dépôt parent si une de ses pages change.
 
 ## Style
 

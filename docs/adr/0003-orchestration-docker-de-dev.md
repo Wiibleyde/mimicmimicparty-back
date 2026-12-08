@@ -1,6 +1,6 @@
 # 0003 - Orchestration Docker de dev
 
-- Statut : proposé
+- Statut : remplacé par l'[ADR 0001 du dépôt parent](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/adr/0001-depot-parent-et-submodules.md)
 - Date : 2026-10-09
 - Ticket : SCRUM-324
 
