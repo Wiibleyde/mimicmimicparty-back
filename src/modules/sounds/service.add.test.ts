@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AudioProcessor } from "../../infra/audio";
-import { AudioError } from "../../infra/audio";
+import { FfmpegError } from "../../infra/ffmpeg";
 import type { Storage } from "../../infra/storage";
 import { createMemoryStorage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
@@ -49,7 +49,7 @@ describe("sound service : ajout", () => {
       "un fichier que ffmpeg ne décode pas",
       fakeAudio({
         decodeToPcm: async () => {
-          throw new AudioError("ffmpeg exited with 1");
+          throw new FfmpegError("ffmpeg exited with 1");
         },
       }),
       "INVALID_AUDIO",
@@ -59,7 +59,7 @@ describe("sound service : ajout", () => {
       fakeAudio({
         decodeToPcm: async () => new Float32Array(16_000),
         transcodeForPlayback: async () => {
-          throw new AudioError("lame: calc_energy: Assertion `el >= 0' failed");
+          throw new FfmpegError("lame: calc_energy: Assertion `el >= 0' failed");
         },
       }),
       "SILENT_SOUND",

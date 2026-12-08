@@ -2,7 +2,8 @@ import { revealedPlayerId } from "../../game/core/selectors";
 import type { Phase } from "../../game/core/types";
 import type { Room } from "../../game/runtime/room";
 import type { createRoomManager } from "../../game/runtime/room-manager";
-import { AudioError, type TakeDemuxer, transcodeTake, withTempFile } from "../../infra/audio";
+import { type TakeDemuxer, transcodeTake } from "../../infra/audio";
+import { FfmpegError, withTempFile } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 import { roomManager } from "../rooms/manager";
@@ -59,7 +60,7 @@ export function createTakeService({
         transcode(path, limits.takeMaxDurationMs, demuxer),
       );
     } catch (err) {
-      if (!(err instanceof AudioError)) throw err;
+      if (!(err instanceof FfmpegError)) throw err;
       logger.warn({ err }, "Take transcoding failed");
       return null;
     } finally {

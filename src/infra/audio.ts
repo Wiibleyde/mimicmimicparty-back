@@ -1,7 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { FEATURES_SAMPLE_RATE } from "../game/scoring/features";
+import { FfmpegError, localInput, runFfmpeg } from "./ffmpeg";
 
 type AudioProbe = { format: string; durationMs: number };
 
@@ -11,31 +9,14 @@ export interface AudioProcessor {
   transcodeForPlayback(path: string, maxDurationMs: number): Promise<ArrayBuffer>;
 }
 
-export class AudioError extends Error {}
-
-const FFMPEG_TIMEOUT_MS = 30_000;
 const PLAYBACK_LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11";
 
-async function run(command: string[]): Promise<ArrayBuffer> {
-  const proc = Bun.spawn(command, { stdout: "pipe", stderr: "pipe", timeout: FFMPEG_TIMEOUT_MS });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).arrayBuffer(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (exitCode !== 0) {
-    throw new AudioError(`${command[0]} exited with ${exitCode}: ${stderr.trim().slice(0, 500)}`);
-  }
-  return stdout;
-}
-
-const localInput = (path: string) => ["-protocol_whitelist", "file", "-i", path];
 const cutAt = (maxDurationMs: number) => ["-t", String(maxDurationMs / 1000)];
 
 export const ffmpegAudio: AudioProcessor = {
   async probe(path) {
     try {
-      const output = await run([
+      const output = await runFfmpeg([
         "ffprobe",
         "-v",
         "error",
@@ -52,13 +33,13 @@ export const ffmpegAudio: AudioProcessor = {
       if (!format?.format_name || !Number.isFinite(durationMs)) return null;
       return { format: format.format_name, durationMs };
     } catch (err) {
-      if (err instanceof AudioError) return null;
+      if (err instanceof FfmpegError) return null;
       throw err;
     }
   },
 
   async decodeToPcm(path, maxDurationMs) {
-    const output = await run([
+    const output = await runFfmpeg([
       "ffmpeg",
       "-v",
       "error",
@@ -103,7 +84,7 @@ function encodeMp3(
   bitrate: string,
   { input = [], output = [] }: { input?: string[]; output?: string[] },
 ) {
-  return run([
+  return runFfmpeg([
     "ffmpeg",
     "-v",
     "error",
@@ -124,15 +105,4 @@ function encodeMp3(
     "mp3",
     "pipe:1",
   ]);
-}
-
-export async function withTempFile<T>(data: Blob, use: (path: string) => Promise<T>): Promise<T> {
-  const directory = await mkdtemp(join(tmpdir(), "mimic-sound-"));
-  try {
-    const path = join(directory, "input");
-    await Bun.write(path, data);
-    return await use(path);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 }

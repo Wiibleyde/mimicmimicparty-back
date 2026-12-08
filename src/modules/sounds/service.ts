@@ -1,5 +1,6 @@
 import type { SoundFeatures } from "../../game/scoring/features";
-import { type AudioProcessor, ffmpegAudio, withTempFile } from "../../infra/audio";
+import { type AudioProcessor, ffmpegAudio } from "../../infra/audio";
+import { withTempFile } from "../../infra/ffmpeg";
 import { prisma } from "../../infra/prisma";
 import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";

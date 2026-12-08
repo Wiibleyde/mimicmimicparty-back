@@ -3,7 +3,8 @@ import {
   FEATURES_SAMPLE_RATE,
   type SoundFeatures,
 } from "../../game/scoring/features";
-import { AudioError, type AudioProcessor } from "../../infra/audio";
+import type { AudioProcessor } from "../../infra/audio";
+import { FfmpegError } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 
@@ -37,7 +38,7 @@ async function orInvalid<T>(step: string, result: Promise<T>): Promise<T | null>
   try {
     return await result;
   } catch (err) {
-    if (!(err instanceof AudioError)) throw err;
+    if (!(err instanceof FfmpegError)) throw err;
     logger.warn({ err, step }, "Audio processing failed");
     return null;
   }
