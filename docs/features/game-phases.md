@@ -2,12 +2,16 @@
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
-| Fichier                            | Rôle                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| `src/game/core/machine.ts`         | `transition(state, event, context)` : fonction pure, nouvel état + effets |
-| `src/game/modes/classic.ts`        | Mode classique : nombre de rounds et durée des phases                     |
-| `src/game/runtime/room-manager.ts` | Exécute les effets : timer de phase, notification des changements         |
-| `src/ws/handler.ts`                | Diffuse `phase_changed` et les messages associés                          |
+| Fichier                             | Rôle                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `src/game/core/types.ts`            | Types de l'état, des événements et des effets                               |
+| `src/game/core/machine.ts`          | `transition(state, event, context)` : fonction pure, nouvel état + effets   |
+| `src/game/core/round-steps.ts`      | Entrée dans chaque phase d'un round (chargement, écoute, imitation, reveal) |
+| `src/game/core/selectors.ts`        | Lecture de l'état : joueur révélé, score révélé, scores visibles            |
+| `src/game/modes/classic.ts`         | Mode classique : nombre de rounds et durée des phases                       |
+| `src/game/runtime/room-dispatch.ts` | Exécute les effets : timer de phase, notification des changements           |
+| `src/ws/room-broadcast.ts`          | S'abonne aux changements de salle et diffuse les messages                   |
+| `src/ws/room-messages.ts`           | Construit `phase_changed` et les messages associés                          |
 
 ## Phases
 
@@ -28,7 +32,7 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 | `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
 | `finished`  | Fin des résultats du dernier round                                                                                 | `play_again` de l'hôte : retour en `lobby`                                                                                        |
 
-`loading` est la phase de chargement du son décrite dans [round-loading.md](round-loading.md). Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
+`loading` est la phase de chargement du son décrite dans [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
 ## Modes
 
@@ -50,7 +54,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 
 Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 
-`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [round-loading.md](round-loading.md). Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
 
 ## Messages
 
@@ -83,15 +87,15 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `startAt` : heure de lecture du son, `null` avant `listening`.
-- `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [round-loading.md](round-loading.md)). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
-- `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [round-loading.md](round-loading.md)). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
+- `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#joueurs-exclus-scrum-87) du dépôt parent). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
+- `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
 - `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul). `revealedScore` : score détaillé `{ total, pitch, rhythm }` de ce joueur en `reveal`, `null` dans les autres phases.
 - `scores` : score total (`{ playerId: total }`) des prises visibles, voir [Scores et classement](#scores-et-classement).
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 - entrée en `loading` : `game_started` avant `phase_changed` pour le premier round, puis `ready_progress` ;
-- entrée en `listening` : `round_started { roundId, startAt }` (voir [playback-sync.md](playback-sync.md)) ;
+- entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
 - entrée en `results` : `round_results` puis `leaderboard` ;
 - entrée en `finished` : `leaderboard` (classement final).
 
@@ -193,6 +197,6 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 
 ## Écarts avec l'ADR 0001
 
-- Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/handler.ts` construit les messages, le cœur ne dépend pas du protocole.
+- Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/room-messages.ts` construit les messages, le cœur ne dépend pas du protocole.
 - `GameMode` ne contient pour l'instant que des données (nombre de rounds, durées). Les hooks prévus par l'ADR (`setup`, `onRoundEnd`, `isFinished`) viendront avec un mode qui en a besoin.
 - Les phases suivent les tickets (`listening`, `imitating`, `reveal`, `results`) et non les noms indicatifs de l'ADR (`playing`, `scoring`).

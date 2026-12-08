@@ -1,76 +1,21 @@
-import type { TakeScore } from "../scoring/take";
-import type { RoundTotals } from "./leaderboard";
-
-export type Phase =
-  | "lobby"
-  | "loading"
-  | "listening"
-  | "imitating"
-  | "reveal"
-  | "results"
-  | "finished";
-
-export type GameMode = {
-  id: string;
-  rounds: number;
-  uniqueSounds: boolean;
-  durations: {
-    listeningMs: number;
-    imitatingMs: number;
-    submitGraceMs: number;
-    revealPaddingMs: number;
-    resultsMs: number;
-  };
-};
-
-export type GameRound = {
-  id: string;
-  index: number;
-  soundId: string | null;
-  readyIds: ReadonlySet<string>;
-  takeDurationsMs: ReadonlyMap<string, number>;
-  skippedIds: ReadonlySet<string>;
-  revealOrder: readonly string[];
-  revealIndex: number;
-  stepId?: string;
-  startAt?: number;
-  deadline?: number;
-  scores: Readonly<Record<string, TakeScore>>;
-};
-
-export type GameState = {
-  phase: Phase;
-  mode: GameMode;
-  rounds: number;
-  playerIds: readonly string[];
-  soundIds: readonly string[];
-  roundTotals: readonly RoundTotals[];
-  round?: GameRound;
-};
-
-export type GameEvent =
-  | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
-  | { type: "ready"; playerId: string }
-  | { type: "submit"; playerId: string; durationMs: number; score: TakeScore }
-  | { type: "player_left"; playerId: string }
-  | { type: "play_again" }
-  | { type: "next" }
-  | { type: "timeout"; phase: Phase; stepId: string };
-
-export type Effect =
-  | { type: "phase_changed" }
-  | { type: "ready_progress" }
-  | { type: "schedule"; delayMs: number; event: GameEvent };
-
-export type TransitionContext = {
-  now: number;
-  newId: () => string;
-  loadingTimeoutMs: number;
-  startDelayMs: number;
-  random: () => number;
-};
-
-export type Transition = { state: GameState; effects: Effect[] };
+import {
+  enter,
+  imitate,
+  listen,
+  load,
+  results,
+  reveal,
+  startReveals,
+  unchanged,
+} from "./round-steps";
+import type {
+  GameEvent,
+  GameMode,
+  GameRound,
+  GameState,
+  Transition,
+  TransitionContext,
+} from "./types";
 
 export function initialState(mode: GameMode): GameState {
   return {
@@ -81,108 +26,6 @@ export function initialState(mode: GameMode): GameState {
     soundIds: [],
     roundTotals: [],
   };
-}
-
-function unchanged(state: GameState): Transition {
-  return { state, effects: [] };
-}
-
-function enter(
-  state: GameState,
-  phase: Phase,
-  round: GameRound,
-  ctx: TransitionContext,
-  delayMs?: number,
-): Transition {
-  if (delayMs === undefined) {
-    const next = { ...round, stepId: undefined };
-    return { state: { ...state, phase, round: next }, effects: [{ type: "phase_changed" }] };
-  }
-  const stepId = ctx.newId();
-  return {
-    state: { ...state, phase, round: { ...round, stepId } },
-    effects: [
-      { type: "phase_changed" },
-      { type: "schedule", delayMs, event: { type: "timeout", phase, stepId } },
-    ],
-  };
-}
-
-function load(state: GameState, index: number, ctx: TransitionContext): Transition {
-  const round: GameRound = {
-    id: ctx.newId(),
-    index,
-    soundId: state.soundIds[index] ?? null,
-    readyIds: new Set(),
-    takeDurationsMs: new Map(),
-    skippedIds: new Set(),
-    revealOrder: [],
-    revealIndex: 0,
-    scores: {},
-    deadline: ctx.now + ctx.loadingTimeoutMs,
-  };
-  return enter(state, "loading", round, ctx, ctx.loadingTimeoutMs);
-}
-
-function listen(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
-  const startAt = ctx.now + ctx.startDelayMs;
-  const deadline = startAt + state.mode.durations.listeningMs;
-  return enter(state, "listening", { ...round, startAt, deadline }, ctx, deadline - ctx.now);
-}
-
-function imitate(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
-  const { imitatingMs, submitGraceMs } = state.mode.durations;
-  const deadline = ctx.now + imitatingMs;
-  return enter(state, "imitating", { ...round, deadline }, ctx, imitatingMs + submitGraceMs);
-}
-
-function results(state: GameState, round: GameRound, ctx: TransitionContext) {
-  const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
-  const { resultsMs } = state.mode.durations;
-  const next = { ...state, roundTotals: [...state.roundTotals, totals] };
-  return enter(next, "results", { ...round, deadline: ctx.now + resultsMs }, ctx, resultsMs);
-}
-
-function shuffle<T>(items: readonly T[], random: () => number): T[] {
-  const shuffled = [...items];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j] as T, shuffled[i] as T];
-  }
-  return shuffled;
-}
-
-export const revealedPlayerId = (round: GameRound): string | null =>
-  round.revealOrder[round.revealIndex] ?? null;
-
-export function revealedScore({ phase, round }: GameState): TakeScore | null {
-  const playerId = phase === "reveal" && round ? revealedPlayerId(round) : null;
-  return (playerId && round?.scores[playerId]) || null;
-}
-
-export function visibleScores({ phase, round, playerIds }: GameState): Record<string, number> {
-  if (!round) return {};
-  const visibleIds =
-    phase === "reveal"
-      ? round.revealOrder.slice(0, round.revealIndex + 1)
-      : phase === "results" || phase === "finished"
-        ? playerIds
-        : [];
-  return Object.fromEntries(visibleIds.map((id) => [id, round.scores[id]?.total ?? 0]));
-}
-
-function reveal(state: GameState, round: GameRound, revealIndex: number, ctx: TransitionContext) {
-  const next = { ...round, revealIndex };
-  const playerId = revealedPlayerId(next);
-  if (playerId === null) return results(state, next, ctx);
-  const durationMs =
-    (round.takeDurationsMs.get(playerId) ?? 0) + state.mode.durations.revealPaddingMs;
-  return enter(state, "reveal", { ...next, deadline: ctx.now + durationMs }, ctx, durationMs);
-}
-
-function startReveals(state: GameState, round: GameRound, ctx: TransitionContext) {
-  const submitted = state.playerIds.filter((id) => round.takeDurationsMs.has(id));
-  return reveal(state, { ...round, revealOrder: shuffle(submitted, ctx.random) }, 0, ctx);
 }
 
 const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>

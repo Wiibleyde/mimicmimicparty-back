@@ -1,0 +1,15 @@
+import type { MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { limits } from "../../lib/limits";
+import { errorBody } from "../errors";
+
+const globalBodyLimit = bodyLimit({
+  maxSize: limits.bodyMaxBytes,
+  onError: (c) => c.json(errorBody("PAYLOAD_TOO_LARGE", "Requête trop volumineuse"), 413),
+});
+
+// L'ajout d'un son (5 Mio, après la vérification de la clé admin) et l'envoi d'une prise (512 Kio) ont leur propre limite.
+const OWN_BODY_LIMIT = /^\/(admin\/sounds|rooms\/\d{5}\/rounds\/[^/]+\/take)$/;
+
+export const appBodyLimit: MiddlewareHandler = (c, next) =>
+  c.req.method === "POST" && OWN_BODY_LIMIT.test(c.req.path) ? next() : globalBodyLimit(c, next);

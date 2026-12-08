@@ -1,7 +1,5 @@
 type RoundTakes = { roundId: string; takes: Map<string, ArrayBuffer | null> };
 
-export type TakeStore = ReturnType<typeof createTakeStore>;
-
 /** Une salle ne garde que les prises d'un round. `null` : prise réservée, conversion en cours. */
 export function createTakeStore() {
   const rooms = new Map<string, RoundTakes>();

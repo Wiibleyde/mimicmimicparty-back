@@ -1,0 +1,21 @@
+import type { TakeScore } from "../scoring/take";
+import type { GameRound, GameState } from "./types";
+
+export const revealedPlayerId = (round: GameRound): string | null =>
+  round.revealOrder[round.revealIndex] ?? null;
+
+export function revealedScore({ phase, round }: GameState): TakeScore | null {
+  const playerId = phase === "reveal" && round ? revealedPlayerId(round) : null;
+  return (playerId && round?.scores[playerId]) || null;
+}
+
+export function visibleScores({ phase, round, playerIds }: GameState): Record<string, number> {
+  if (!round) return {};
+  const visibleIds =
+    phase === "reveal"
+      ? round.revealOrder.slice(0, round.revealIndex + 1)
+      : phase === "results" || phase === "finished"
+        ? playerIds
+        : [];
+  return Object.fromEntries(visibleIds.map((id) => [id, round.scores[id]?.total ?? 0]));
+}

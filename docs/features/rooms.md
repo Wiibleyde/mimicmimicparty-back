@@ -1,12 +1,12 @@
 # Salles
 
-Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle). Rien n'est persisté : un redémarrage du serveur vide les salles.
+Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle ; adhésion et reconnexion dans `room-membership.ts`, commandes de partie dans `game-commands.ts`, jetons de session dans `session-registry.ts`, instance partagée `roomManager` dans `src/modules/rooms/manager.ts`). Rien n'est persisté : un redémarrage du serveur vide les salles.
 
-Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps réel (voir [ADR 0006](../adr/0006-salles-en-http.md)). Routes dans `src/modules/rooms/routes.ts`, détail des schémas sur `/docs`.
+Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps réel (voir [ADR 0006](../adr/0006-salles-en-http.md)). Routes dans `src/modules/rooms/routes.ts` (déclarations OpenAPI dans `route-definitions.ts`), détail des schémas sur `/docs`.
 
 ## Flux
 
-1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec son pseudo, sans compte.
+1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec son pseudo, sans compte. Avant de rejoindre, il peut vérifier le code avec `GET /rooms/{code}`.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
 3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs.
 
@@ -18,6 +18,25 @@ POST /rooms/create
 ```
 
 Le serveur génère un code unique à 5 chiffres (`10000` à `99999`, jamais de zéro en tête pour éviter les ambiguïtés à la saisie), regénéré tant qu'il est déjà pris. Le créateur devient l'hôte (`hostId`) et premier joueur de la salle.
+
+## Vérifier une salle avant de la rejoindre
+
+```http
+GET /rooms/12345
+```
+
+Répond `200` si la salle peut être rejointe, avec ce qu'il faut pour choisir pseudo et couleur :
+
+```json
+{
+  "code": "12345",
+  "capacity": 8,
+  "hostNickname": "Alice",
+  "players": [{ "nickname": "Alice", "color": "chart-2" }]
+}
+```
+
+Sinon, mêmes erreurs que `POST /rooms/{code}/join` : `404 ROOM_NOT_FOUND`, `409 GAME_STARTED` ou `409 ROOM_FULL`. La réponse ne réserve rien : la couleur ou le pseudo peuvent être pris entre-temps, `POST /rooms/{code}/join` le signale.
 
 ## Rejoindre une salle (SCRUM-34)
 
@@ -44,7 +63,7 @@ Les deux routes répondent `201` avec :
 
 ## Validation et erreurs
 
-Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La couleur (SCRUM-383) est optionnelle, parmi `chart-1` à `chart-5` (`chart-1` par défaut) ; deux joueurs peuvent avoir la même. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
+Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La couleur (SCRUM-383) est optionnelle, parmi `chart-1` à `chart-8` : une couleur par joueur de la salle, 8 couleurs pour 8 places. Sans couleur, le créateur reçoit `chart-1` et un joueur qui rejoint la première couleur libre dans l'ordre de la palette. Une couleur se libère quand son joueur quitte la salle. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
 
 | Statut | `code`            | Cas                                                                   |
 | ------ | ----------------- | --------------------------------------------------------------------- |
@@ -53,6 +72,7 @@ Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La co
 | 409    | `GAME_STARTED`    | La partie de la salle est déjà lancée                                 |
 | 409    | `ROOM_FULL`       | La salle a atteint sa capacité (8 joueurs par défaut)                 |
 | 409    | `NICKNAME_TAKEN`  | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
+| 409    | `COLOR_TAKEN`     | Un joueur de la salle a déjà cette couleur                            |
 
 ## Connexion WebSocket
 
@@ -85,7 +105,7 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
 - Envoyé à chaque départ (voir ci-dessous), avec le nouvel `hostId` si l'hôte est parti.
 - Envoyé à chaque changement de statut prêt (voir ci-dessous).
 
-`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/handler.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
+`room-manager` expose `onPlayersChange(listener)`, appelé à chaque arrivée, départ ou changement de statut prêt tant que la salle existe. `src/ws/room-broadcast.ts` s'y abonne et relaie le message aux sockets des joueurs de la salle.
 
 ## Statut prêt en lobby (SCRUM-406)
 
@@ -101,20 +121,20 @@ Avant le lancement, chaque joueur autre que l'hôte indique s'il est prêt :
 - Après le lancement, `lobby_ready` renvoie l'erreur `GAME_ALREADY_STARTED`.
 - Quand l'hôte rejoue une partie terminée (`play_again`, voir [game-phases.md](game-phases.md#rejouer-scrum-128)), `lobbyReady` repasse à `false` pour tous les joueurs.
 
-Ce statut est distinct du `ready` de chargement du round (voir [round-loading.md](round-loading.md)), envoyé une fois la partie lancée.
+Ce statut est distinct du `ready` de chargement du round (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent), envoyé une fois la partie lancée.
 
 ## Lancer la partie (SCRUM-36)
 
 L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Le serveur fait passer la partie de la phase `lobby` à `loading` (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
-| `error.code`           | Cas                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                          |
-| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                      |
-| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                             |
-| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le nombre de rounds, voir [round-loading.md](round-loading.md) |
+| `error.code`           | Cas                                                                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                                                                                                                                                  |
+| `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                                                                                                                                              |
+| `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                                                                                                                                                     |
+| `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans le catalogue pour le nombre de rounds, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent |
 
-Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [round-loading.md](round-loading.md). Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
+Avant de lancer, le serveur lit les sons actifs du catalogue et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
 ## Départ et reconnexion (SCRUM-88, SCRUM-89)
 

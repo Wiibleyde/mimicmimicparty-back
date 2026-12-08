@@ -1,67 +1,32 @@
-import { type Phase, revealedPlayerId } from "../../game/core/machine";
-import { type createRoomManager, type Room, roomManager } from "../../game/runtime/room-manager";
+import { revealedPlayerId } from "../../game/core/selectors";
+import type { Phase } from "../../game/core/types";
+import type { Room } from "../../game/runtime/room";
+import type { createRoomManager } from "../../game/runtime/room-manager";
 import { AudioError, type TakeDemuxer, transcodeTake, withTempFile } from "../../infra/audio";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
+import { roomManager } from "../rooms/manager";
+import { takeDemuxer } from "./formats";
 import { createTakeStore } from "./store";
-
-const TAKE_DEMUXERS: Record<string, TakeDemuxer> = {
-  "audio/webm": "matroska",
-  "audio/ogg": "ogg",
-  "audio/mp4": "mov",
-};
-
-export const TAKE_CONTENT_TYPES = Object.keys(TAKE_DEMUXERS);
+import type {
+  CheckTakeResult,
+  TakeTarget,
+  Transcode,
+  UploadTakeInput,
+  UploadTakeResult,
+} from "./types";
 
 const ROUND_OVER_PHASES: Phase[] = ["results", "finished", "lobby"];
-
-export type UploadTakeError =
-  | "ROOM_NOT_FOUND"
-  | "INVALID_SESSION"
-  | "ROUND_NOT_FOUND"
-  | "INVALID_PHASE"
-  | "UNSUPPORTED_FORMAT"
-  | "TAKE_ALREADY_UPLOADED"
-  | "INVALID_AUDIO"
-  | "SERVER_BUSY";
-
-export type CheckTakeResult =
-  | { ok: true; playerId: string }
-  | {
-      ok: false;
-      code: Extract<
-        UploadTakeError,
-        "ROOM_NOT_FOUND" | "INVALID_SESSION" | "ROUND_NOT_FOUND" | "INVALID_PHASE"
-      >;
-    };
-
-export type UploadTakeResult = { ok: true; url: string } | { ok: false; code: UploadTakeError };
-
-export type TakeTarget = { code: string; roundId: string; sessionToken: string };
-
-export type UploadTakeInput = TakeTarget & {
-  contentType: string | undefined;
-  read: () => Promise<ArrayBuffer>;
-};
 
 type Rooms = Pick<
   ReturnType<typeof createRoomManager>,
   "get" | "authenticate" | "onPhaseChange" | "onRoomClosed"
 >;
 
-export type Transcode = (
-  path: string,
-  maxDurationMs: number,
-  demuxer: TakeDemuxer,
-) => Promise<ArrayBuffer>;
-
 export type TakeService = ReturnType<typeof createTakeService>;
 
-export const takeUrl = (code: string, roundId: string, playerId: string) =>
+const takeUrl = (code: string, roundId: string, playerId: string) =>
   `/rooms/${code}/rounds/${roundId}/takes/${playerId}.mp3`;
-
-const mediaType = (contentType: string | undefined) =>
-  contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
 
 const isRevealed = (room: Room, roundId: string, playerId: string) => {
   const { phase, round } = room.game;
@@ -81,6 +46,7 @@ export function createTakeService({
 }) {
   const store = createTakeStore();
   let transcoding = 0;
+
   rooms.onPhaseChange((room) => {
     if (ROUND_OVER_PHASES.includes(room.game.phase)) store.clear(room.code);
   });
@@ -117,14 +83,13 @@ export function createTakeService({
     async upload(input: UploadTakeInput): Promise<UploadTakeResult> {
       const checked = check(input);
       if (!checked.ok) return checked;
-      const demuxer = TAKE_DEMUXERS[mediaType(input.contentType)];
+      const demuxer = takeDemuxer(input.contentType);
       if (!demuxer) return { ok: false, code: "UNSUPPORTED_FORMAT" };
       const { code, roundId } = input;
       const { playerId } = checked;
       if (!store.claim(code, roundId, playerId)) {
         return { ok: false, code: "TAKE_ALREADY_UPLOADED" };
       }
-
       let saved = false;
       try {
         const audio = await input.read();

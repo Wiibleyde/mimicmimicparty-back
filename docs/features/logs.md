@@ -50,7 +50,7 @@ Quand la télémétrie est active et qu'un span est en cours (requête HTTP, mes
 
 ### Requêtes HTTP
 
-Middleware `requestLogger` (`src/http/request-logger.ts`), un log `HTTP request` par requête, une fois la réponse produite :
+Middleware `requestLogger` (`src/http/middlewares/request-logger.ts`), un log `HTTP request` par requête, une fois la réponse produite :
 
 | Champ        | Contenu                                                                                                                                                                 |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,7 +65,7 @@ Une exception non gérée produit en plus un log `Unhandled error` avec `err` (t
 
 ### WebSocket
 
-`src/ws/handler.ts` crée un logger enfant par connexion : chaque log porte `clientId` (l'identifiant du joueur) et `roomCode`.
+`src/ws/handler.ts` crée un logger enfant (passé à `src/ws/command-dispatch.ts`) par connexion : chaque log porte `clientId` (l'identifiant du joueur) et `roomCode`.
 
 | Message                     | Niveau  | Champs en plus                                                                             |
 | --------------------------- | ------- | ------------------------------------------------------------------------------------------ |

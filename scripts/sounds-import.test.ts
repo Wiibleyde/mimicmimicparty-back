@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryStorage } from "../src/infra/storage";
-import { createMemorySoundRepository } from "../src/modules/sounds/repository";
+import { createMemorySoundRepository } from "../src/modules/sounds/memory-repository";
 import { createSoundService } from "../src/modules/sounds/service";
 import { importSounds } from "./sounds-import";
 

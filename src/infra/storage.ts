@@ -1,7 +1,7 @@
 import { S3Client, type S3Options } from "bun";
 import { env } from "../lib/env";
 
-export type StorageData = Blob | ArrayBuffer | string;
+type StorageData = Blob | ArrayBuffer | string;
 
 /** `slice` suit `Blob.slice` : `end` exclu. Rien n'est téléchargé avant la lecture de la tranche. */
 export type StoredFile = { size: number; slice(start: number, end: number): Blob };

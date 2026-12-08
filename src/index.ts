@@ -1,6 +1,5 @@
 import "./infra/telemetry";
 import "./infra/sentry";
-import { roomManager } from "./game/runtime/room-manager";
 import { app } from "./http/app";
 import { observeActiveRooms } from "./infra/metrics";
 import { prisma } from "./infra/prisma";
@@ -8,6 +7,7 @@ import { storage } from "./infra/storage";
 import { shutdownTelemetry } from "./infra/telemetry";
 import { env } from "./lib/env";
 import { logger } from "./lib/logger";
+import { roomManager } from "./modules/rooms/manager";
 import { websocketHandler } from "./ws/handler";
 
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {

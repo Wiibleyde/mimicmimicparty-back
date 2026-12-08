@@ -1,0 +1,92 @@
+import type { WSContext } from "hono/ws";
+import type { Session } from "../game/runtime/room";
+import type { logger } from "../lib/logger";
+import { roomManager } from "../modules/rooms/manager";
+import {
+  nextErrors,
+  playAgainErrors,
+  playbackErrors,
+  startErrorMessage,
+  startErrors,
+  submitErrors,
+} from "./error-messages";
+import type { ClientMessage } from "./protocol";
+import { broadcast, send, sendError } from "./sockets";
+
+type Log = typeof logger;
+
+function startGame(
+  ws: WSContext,
+  { code, playerId }: Session,
+  rounds: number | undefined,
+  log: Log,
+): Promise<void> {
+  return roomManager.start(code, playerId, rounds).then((started) => {
+    if (!started.ok) {
+      log.warn({ errorCode: started.code }, "Game start refused");
+      sendError(ws, started.code, startErrorMessage(started));
+      return;
+    }
+    log.info("Game started");
+  });
+}
+
+export function dispatchCommand(
+  message: ClientMessage,
+  ws: WSContext,
+  session: Session,
+  log: Log,
+): Promise<void> | undefined {
+  const { code, playerId } = session;
+  log.debug({ type: message.type }, "WebSocket message");
+  switch (message.type) {
+    case "ping":
+      send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
+      break;
+    case "echo":
+      send(ws, { type: "echo", payload: { text: message.payload.text } });
+      break;
+    case "start_game":
+      return startGame(ws, session, message.payload?.rounds, log);
+    case "next": {
+      const next = roomManager.next(code, playerId);
+      if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);
+      break;
+    }
+    case "rejoin":
+      sendError(ws, "INVALID_MESSAGE", "Session déjà ouverte");
+      break;
+    case "lobby_ready": {
+      const lobbyReady = roomManager.setLobbyReady(code, playerId, message.payload.ready);
+      if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
+      break;
+    }
+    case "play_again": {
+      const replayed = roomManager.playAgain(code, playerId);
+      if (!replayed.ok) sendError(ws, replayed.code, playAgainErrors[replayed.code]);
+      break;
+    }
+    case "ready": {
+      const ready = roomManager.ready(code, playerId, message.payload.roundId);
+      if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
+      break;
+    }
+    case "imitation_submitted": {
+      const { roundId, features } = message.payload;
+      const submitted = roomManager.submit(code, playerId, roundId, features);
+      if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
+      break;
+    }
+    case "playback_started": {
+      const { roundId, playedAt } = message.payload;
+      const played = roomManager.reportPlayback(code, playerId, roundId, playedAt);
+      if (!played.ok) {
+        sendError(ws, played.code, playbackErrors[played.code]);
+        break;
+      }
+      log.info({ roundId, spreadMs: played.report.spreadMs }, "Playback reported");
+      broadcast(played.room, { type: "playback_report", payload: played.report });
+      break;
+    }
+  }
+}

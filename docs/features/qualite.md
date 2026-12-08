@@ -28,7 +28,7 @@ Périmètre : `src/` et `scripts/`. Sont exclus le client Prisma généré (`src
 
 Un rapport manquant (analyse plantée) fait échouer la métrique concernée. `quality:report` sort en code 1 si une métrique bloquante échoue : le job `quality` est alors rouge et `image` ne tourne pas.
 
-Les seuils ne se modifient que dans `QUALITY_GATE` (`scripts/quality-report.ts`). Les outils eux-mêmes n'ont pas de seuil, pour éviter deux sources de vérité.
+Les seuils ne se modifient que dans `QUALITY_GATE` (`scripts/quality/gate.ts`). Les outils eux-mêmes n'ont pas de seuil, pour éviter deux sources de vérité.
 
 La couverture de Bun ne compte que les fichiers chargés par au moins un test : un module sans aucun test n'abaisse pas le taux.
 

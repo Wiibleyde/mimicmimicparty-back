@@ -2,14 +2,16 @@
 
 Les sons à imiter sont stockés dans Garage, et leurs features de référence (contour de pitch, onsets) en base, dans la table `Sound`. Un son s'ajoute par une route admin ou par un import en lot. Conception : [ADR 0008](../adr/0008-catalogue-de-sons-et-scoring.md). Calcul des features : [scoring.md](scoring.md).
 
-| Fichier                            | Rôle                                                                    |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| `prisma/schema.prisma`             | Modèle `Sound`                                                          |
-| `src/infra/audio.ts`               | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture      |
-| `src/modules/sounds/repository.ts` | Accès à la table `Sound` (Prisma, et version mémoire pour les tests)    |
-| `src/modules/sounds/service.ts`    | Ajout d'un son (contrôles, features, Garage, base), liste, modification |
-| `src/modules/sounds/routes.ts`     | Routes `/admin/sounds` (clé admin) et `/sounds/{id}/playback.mp3`       |
-| `scripts/sounds-import.ts`         | `bun run sounds:import <dossier>`                                       |
+| Fichier                                   | Rôle                                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                    | Modèle `Sound`                                                                                             |
+| `src/infra/audio.ts`                      | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture                                         |
+| `src/modules/sounds/repository.ts`        | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                |
+| `src/modules/sounds/analysis.ts`          | Contrôles d'un fichier (format, durée, silence, onsets), features et MP3 de lecture                        |
+| `src/modules/sounds/service.ts`           | Ajout d'un son (analyse, Garage, base), liste, modification                                                |
+| `src/modules/sounds/route-definitions.ts` | Déclaration OpenAPI des routes `/admin/sounds` (clé admin, `admin-auth.ts`) et `/sounds/{id}/playback.mp3` |
+| `src/modules/sounds/routes.ts`            | Handlers de ces routes                                                                                     |
+| `scripts/sounds-import.ts`                | `bun run sounds:import <dossier>`                                                                          |
 
 ## Stockage
 

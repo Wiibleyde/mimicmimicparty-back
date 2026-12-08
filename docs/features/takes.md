@@ -68,7 +68,7 @@ Le service s'abonne à `roomManager.onPhaseChange` et `onRoomClosed`. L'authenti
 
 ## Dans `phase_changed`
 
-`src/ws/handler.ts` remplit `round.takeUrl` avec `takeService.revealedTakeUrl(room)` : chemin du MP3 du joueur révélé en `reveal` s'il a envoyé une prise, `null` sinon et dans les autres phases (voir [`game-phases.md`](game-phases.md)).
+`src/ws/room-messages.ts` remplit `round.takeUrl` avec `takeService.revealedTakeUrl(room)` : chemin du MP3 du joueur révélé en `reveal` s'il a envoyé une prise, `null` sinon et dans les autres phases (voir [`game-phases.md`](game-phases.md)).
 
 ## Limites
 

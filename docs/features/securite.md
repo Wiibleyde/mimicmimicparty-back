@@ -44,6 +44,7 @@ Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mém
 | Toutes                                     | 300 requêtes / min                                      |
 | `POST /rooms/create`                       | 10 / min                                                |
 | `POST /rooms/{code}/join`                  | 30 / min (limite aussi la recherche de codes au hasard) |
+| `GET /rooms/{code}`                        | 30 / min (même raison)                                  |
 | `POST /rooms/{code}/rounds/{roundId}/take` | 30 / min                                                |
 
 Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances (un seul serveur, voir [ADR 0005](../adr/0005-deploiement-mono-serveur.md)).

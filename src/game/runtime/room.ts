@@ -1,0 +1,43 @@
+import type { GameState } from "../core/types";
+import type { SoundFeatures } from "../scoring/features";
+
+export const PLAYER_COLORS = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-6",
+  "chart-7",
+  "chart-8",
+] as const;
+export type PlayerColor = (typeof PLAYER_COLORS)[number];
+export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
+
+export type Player = {
+  id: string;
+  nickname: string;
+  color: PlayerColor;
+  lobbyReady: boolean;
+  connected: boolean;
+};
+
+export type Room = {
+  code: string;
+  hostId: string;
+  capacity: number;
+  players: Player[];
+  game: GameState;
+  phaseTimer?: ReturnType<typeof setTimeout>;
+  playback?: { roundId: string; playedAt: Map<string, number> };
+  references: ReadonlyMap<string, SoundFeatures>;
+};
+
+export type Session = { code: string; playerId: string };
+
+export type Admission = { room: Room; playerId: string; token: string; sessionToken: string };
+
+export type SoundCatalog = {
+  activeSoundIds(): Promise<string[]>;
+  referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
+};
