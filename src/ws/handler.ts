@@ -17,7 +17,7 @@ import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
 import { parseClientMessage } from "./protocol";
 import { forwardRoomEvents } from "./room-broadcast";
-import { phaseMessages, playersUpdated } from "./room-messages";
+import { phaseMessages, playersUpdated, settingsUpdated } from "./room-messages";
 import { registerSocket, releaseSocket, send, sendError } from "./sockets";
 
 export const POLICY_VIOLATION = 1008;
@@ -69,6 +69,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       const room = roomManager.get(code);
       if (!room) return;
       send(ws, playersUpdated(room));
+      send(ws, settingsUpdated(room));
       if (room.game.phase !== "lobby") for (const message of phaseMessages(room)) send(ws, message);
     }
 

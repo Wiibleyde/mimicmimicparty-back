@@ -17,6 +17,10 @@ export function playersUpdated({ hostId, players }: Room): ServerMessage {
   return { type: "players_updated", payload: { hostId, players } };
 }
 
+export function settingsUpdated({ settings }: Room): ServerMessage {
+  return { type: "settings_updated", payload: settings };
+}
+
 function phaseChanged(room: Room): ServerMessage {
   const { phase, round, rounds } = room.game;
   return {

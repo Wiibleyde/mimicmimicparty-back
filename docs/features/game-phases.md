@@ -271,7 +271,7 @@ En `finished`, l'hôte envoie `{ "type": "play_again" }` pour relancer une parti
 - `lobbyReady` de chaque joueur repasse à `false`, comme à l'arrivée dans la salle, et le timer de phase est annulé ;
 - le serveur diffuse `phase_changed` (`phase: "lobby"`, `round: null`, `deadline: null`) puis `players_updated`.
 
-La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` une fois les autres joueurs prêts : les sons sont tirés à nouveau, dans les packs envoyés avec ce nouveau `start_game` (relus à ce moment).
+La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` une fois les autres joueurs prêts : les sons sont tirés à nouveau, dans les packs choisis dans le lobby, gardés depuis la partie précédente (relus à ce moment).
 
 | `error.code`    | Cas                                     |
 | --------------- | --------------------------------------- |

@@ -26,11 +26,14 @@ export type Player = {
   connected: boolean;
 };
 
+export type RoomSettings = { packIds: string[] };
+
 export type Room = {
   code: string;
   hostId: string;
   capacity: number;
   players: Player[];
+  settings: RoomSettings;
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;
   playback?: { roundId: string; playedAt: Map<string, number> };

@@ -1,6 +1,6 @@
 # Salles
 
-Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle ; adhésion et reconnexion dans `room-membership.ts`, commandes de partie dans `game-commands.ts`, jetons de session dans `session-registry.ts`, instance partagée `roomManager` dans `src/modules/rooms/manager.ts`). Rien n'est persisté : un redémarrage du serveur vide les salles.
+Les salles vivent en mémoire dans `src/game/runtime/room-manager.ts` (une `Map` code -> salle ; adhésion et reconnexion dans `room-membership.ts`, commandes de partie dans `game-commands.ts`, réglages du lobby dans `settings-commands.ts`, jetons de session dans `session-registry.ts`, instance partagée `roomManager` dans `src/modules/rooms/manager.ts`). Rien n'est persisté : un redémarrage du serveur vide les salles.
 
 Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps réel (voir [ADR 0006](../adr/0006-salles-en-http.md)). Routes dans `src/modules/rooms/routes.ts` (déclarations OpenAPI dans `route-definitions.ts`), détail des schémas sur `/docs`.
 
@@ -8,7 +8,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec un pseudo, ou avec le cookie de son compte (voir [Joueur connecté](#joueur-connecté)). Avant de rejoindre, il peut vérifier le code avec `GET /rooms/{code}`.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
-3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs.
+3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs et `settings_updated` avec les réglages de la salle (packs choisis).
 
 ## Créer une salle (SCRUM-33)
 
@@ -149,7 +149,7 @@ Ce statut est distinct du `ready` de chargement du round (voir [chargement-manch
 
 ## Lancer la partie (SCRUM-36)
 
-L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`) et les packs dont tirer les sons (`"packIds": ["<id>", ...]`, voir [Packs de la partie](#packs-de-la-partie-scrum-232)). Le serveur fait passer la partie de la phase `lobby` à `wheel`, la roue du premier round (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Les sons sont tirés dans les packs choisis dans le lobby (voir [Packs de la partie](#packs-de-la-partie-scrum-232)). Le serveur fait passer la partie de la phase `lobby` à `wheel`, la roue du premier round (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
 | `error.code`           | Cas                                                                                                                                                                                                                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -164,14 +164,25 @@ Avant de lancer, le serveur lit les sons actifs des packs choisis (ou du catalog
 
 ### Packs de la partie (SCRUM-232)
 
-`packIds` est optionnel : sans lui, les sons sont tirés dans tout le catalogue actif, comme avant les packs. S'il est présent, c'est une liste de 1 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)).
+Dans le lobby, l'hôte choisit les packs avec `update_settings`, qui remplace toute la sélection :
+
+```json
+{ "type": "update_settings", "payload": { "packIds": ["<id>", "..."] } }
+```
+
+- `packIds` est une liste de 0 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Une liste vide revient à tout le catalogue actif. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)).
+- Seul l'hôte peut l'envoyer (`NOT_HOST`), et seulement dans le lobby (`GAME_ALREADY_STARTED`). Les identifiants ne sont pas vérifiés à ce moment : ils le sont au lancement.
+- Chaque changement est diffusé à toute la salle, hôte compris : `{ "type": "settings_updated", "payload": { "packIds": [...] } }`. Une sélection identique à la précédente ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
+- La sélection est portée par la salle (`room.settings`, `src/game/runtime/settings-commands.ts`) : elle survit au départ de l'hôte (le nouvel hôte la reprend) et à `play_again`.
+
+Au lancement :
 
 - Les sons tirés sont l'union, sans doublon, des sons actifs des packs choisis. `NOT_ENOUGH_SOUNDS` se calcule sur cette union.
 - Les packs sont relus au moment du `start_game` (`src/modules/packs/sound-pool.ts`) : un pack dépublié ou supprimé pendant que la salle est dans le lobby donne `PACK_UNAVAILABLE`, et la partie reste dans le lobby.
 - Un pack `SHOP` est refusé (`PACK_LOCKED`) tant que la boutique (SCRUM-279) ne permet pas de savoir si l'hôte l'a acheté. Un pack indisponible l'emporte sur un pack verrouillé.
 - Il n'y a pas de pack par défaut : l'hôte qui ne choisit rien joue avec tout le catalogue.
 
-`packIds` et les codes `PACK_UNAVAILABLE` et `PACK_LOCKED` changent le protocole : `src/lib/ws/protocol.ts` du front et [`websocket.md`](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/protocole/websocket.md) du dépôt parent sont à mettre à jour.
+`update_settings`, `settings_updated` et les codes `PACK_UNAVAILABLE` et `PACK_LOCKED` font partie du protocole : `src/lib/ws/protocol.ts` du front et [`websocket.md`](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/protocole/websocket.md) du dépôt parent les reprennent.
 
 ## Départ et reconnexion (SCRUM-88, SCRUM-89)
 
@@ -194,7 +205,7 @@ Le client ouvre `/ws?rejoin` (sans `token`) et envoie dans les 10 s :
 { "type": "rejoin", "payload": { "code": "12345", "sessionToken": "..." } }
 ```
 
-Le serveur répond comme à une première connexion : `welcome` avec le `clientId` d'origine, `players_updated`, et hors lobby l'état de la phase (`phase_changed`, `ready_progress`, `round_started`). Les autres joueurs reçoivent `players_updated` puis `{ "type": "player_reconnected", "payload": { "playerId": "..." } }`. Si le joueur avait encore une connexion ouverte, elle est fermée au profit de la nouvelle. Cette ancienne connexion reçoit la fermeture `1000` avec la raison `Replaced by a new connection` : le client ne doit pas relancer `rejoin` après celle-ci, sinon deux onglets du même joueur se remplaceraient en boucle. Un `rejoin` réussi annule aussi le `token` de connexion encore en attente du joueur, qui ne peut donc plus le faire expulser au timeout de 30 s.
+Le serveur répond comme à une première connexion : `welcome` avec le `clientId` d'origine, `players_updated`, `settings_updated`, et hors lobby l'état de la phase (`phase_changed`, `ready_progress`, `round_started`). Les autres joueurs reçoivent `players_updated` puis `{ "type": "player_reconnected", "payload": { "playerId": "..." } }`. Si le joueur avait encore une connexion ouverte, elle est fermée au profit de la nouvelle. Cette ancienne connexion reçoit la fermeture `1000` avec la raison `Replaced by a new connection` : le client ne doit pas relancer `rejoin` après celle-ci, sinon deux onglets du même joueur se remplaceraient en boucle. Un `rejoin` réussi annule aussi le `token` de connexion encore en attente du joueur, qui ne peut donc plus le faire expulser au timeout de 30 s.
 
 Session absente, invalide ou expirée, ou autre message avant `rejoin` : erreur `INVALID_SESSION` puis fermeture avec le code 1008. Sans `rejoin` après 10 s, la connexion est aussi fermée.
 

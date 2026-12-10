@@ -8,6 +8,11 @@ export const startErrors = {
   PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
 } as const;
 
+export const settingsErrors = {
+  NOT_HOST: "Seul l'hôte peut choisir les packs",
+  GAME_ALREADY_STARTED: startErrors.GAME_ALREADY_STARTED,
+} as const;
+
 const packErrors = {
   PACK_UNAVAILABLE: "Un des packs choisis n'existe pas ou n'est plus publié",
   PACK_LOCKED: "Un des packs choisis est payant, il n'est pas encore jouable",

@@ -2,7 +2,7 @@ import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { Phase } from "../game/core/types";
 import type { WheelRuleId } from "../game/core/wheel-rules";
-import type { Player } from "../game/runtime/room";
+import type { Player, RoomSettings } from "../game/runtime/room";
 import type { PlaybackReport } from "../game/runtime/room-results";
 import type { SoundFeatures } from "../game/scoring/features";
 import type { RoundResults, TakeScore } from "../game/scoring/take";
@@ -30,7 +30,8 @@ export type PhaseRound = {
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
-  | { type: "start_game"; payload?: { rounds?: number; packIds?: string[] } }
+  | { type: "start_game"; payload?: { rounds?: number } }
+  | { type: "update_settings"; payload: RoomSettings }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
@@ -47,6 +48,7 @@ export type ServerMessage =
       type: "players_updated";
       payload: { hostId: string; players: Player[] };
     }
+  | { type: "settings_updated"; payload: RoomSettings }
   | { type: "player_disconnected"; payload: { playerId: string } }
   | { type: "player_reconnected"; payload: { playerId: string } }
   | { type: "game_started" }
@@ -126,7 +128,6 @@ const isRoundCount = (value: unknown): value is number =>
 
 const isPackIdList = (value: unknown): value is string[] =>
   Array.isArray(value) &&
-  value.length >= 1 &&
   value.length <= limits.gamePacksMax &&
   value.every((id) => typeof id === "string") &&
   new Set(value).size === value.length;
@@ -170,32 +171,29 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message: "`rejoin` requires string `payload.code` and `payload.sessionToken`",
       };
     case "start_game": {
-      if (payload === undefined) return { ok: true, message: { type: "start_game" } };
       const rounds = isRecord(payload) ? payload.rounds : undefined;
-      if (!isRecord(payload) || (rounds !== undefined && !isRoundCount(rounds))) {
-        return {
-          ok: false,
-          code: "INVALID_MESSAGE",
-          message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
-        };
-      }
-      const { packIds } = payload;
-      if (packIds !== undefined && !isPackIdList(packIds)) {
-        return {
-          ok: false,
-          code: "INVALID_MESSAGE",
-          message: `\`start_game\` \`payload.packIds\` must hold 1 to ${limits.gamePacksMax} distinct strings`,
-        };
-      }
-      if (rounds === undefined && packIds === undefined) {
+      if (rounds === undefined && (payload === undefined || isRecord(payload))) {
         return { ok: true, message: { type: "start_game" } };
       }
-      const options = {
-        ...(rounds !== undefined && { rounds }),
-        ...(packIds !== undefined && { packIds }),
+      if (isRoundCount(rounds)) {
+        return { ok: true, message: { type: "start_game", payload: { rounds } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
       };
-      return { ok: true, message: { type: "start_game", payload: options } };
     }
+    case "update_settings":
+      if (isRecord(payload) && isPackIdList(payload.packIds)) {
+        const packIds = payload.packIds;
+        return { ok: true, message: { type: "update_settings", payload: { packIds } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: `\`update_settings\` requires \`payload.packIds\`: 0 to ${limits.gamePacksMax} distinct strings`,
+      };
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
     case "next":

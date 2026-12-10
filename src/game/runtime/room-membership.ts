@@ -122,6 +122,7 @@ export function createRoomMembership({
         hostId: host.id,
         capacity,
         players: [],
+        settings: { packIds: [] },
         game: initialState(mode),
         references: new Map(),
       };

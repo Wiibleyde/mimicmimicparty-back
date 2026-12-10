@@ -8,6 +8,7 @@ import { createDispatch } from "./room-dispatch";
 import { createRoomEvents } from "./room-events";
 import { createRoomMembership, generateRoomCode } from "./room-membership";
 import { createSessionRegistry } from "./session-registry";
+import { createSettingsCommands } from "./settings-commands";
 
 const CONNECT_TIMEOUT_MS = 30_000;
 const LOADING_TIMEOUT_MS = 15_000;
@@ -36,6 +37,7 @@ export function createRoomManager(
     ...createRoomMembership({ rooms, events, sessions, dispatch, settings }),
     ...createGameCommands({ rooms, events, dispatch, soundCatalog, random }),
     ...createFavoriteCommands({ rooms, dispatch }),
+    ...createSettingsCommands({ rooms, events }),
     ...events.subscribe,
 
     get(code: string): Room | undefined {

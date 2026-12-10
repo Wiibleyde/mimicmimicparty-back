@@ -9,6 +9,7 @@ import {
   playAgainErrors,
   playbackErrors,
   revealPlayerErrors,
+  settingsErrors,
   startErrorMessage,
   startErrors,
   submitErrors,
@@ -24,10 +25,11 @@ function startGame(
   options: StartOptions | undefined,
   log: Log,
 ): Promise<void> {
+  const withPacks = (roomManager.get(code)?.settings.packIds.length ?? 0) > 0;
   return roomManager.start(code, playerId, options).then((started) => {
     if (!started.ok) {
       log.warn({ errorCode: started.code }, "Game start refused");
-      sendError(ws, started.code, startErrorMessage(started, options?.packIds !== undefined));
+      sendError(ws, started.code, startErrorMessage(started, withPacks));
       return;
     }
     log.info("Game started");
@@ -51,6 +53,11 @@ export function dispatchCommand(
       break;
     case "start_game":
       return startGame(ws, session, message.payload, log);
+    case "update_settings": {
+      const updated = roomManager.updateSettings(code, playerId, message.payload);
+      if (!updated.ok) sendError(ws, updated.code, settingsErrors[updated.code]);
+      break;
+    }
     case "next": {
       const next = roomManager.next(code, playerId);
       if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);

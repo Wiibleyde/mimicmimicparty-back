@@ -62,6 +62,7 @@ export async function openClientInRoom(token: string) {
   const client = await openClient(token);
   await client.next();
   await client.next();
+  await client.next();
   return client;
 }
 

@@ -20,7 +20,7 @@ describe("serveur WebSocket", () => {
     ws.close();
   });
 
-  test("envoie un welcome puis la liste des joueurs à la connexion", async () => {
+  test("envoie un welcome, la liste des joueurs puis les réglages à la connexion", async () => {
     expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
     expect(await next()).toEqual({
       type: "players_updated",
@@ -39,6 +39,7 @@ describe("serveur WebSocket", () => {
         ],
       },
     });
+    expect(await next()).toEqual({ type: "settings_updated", payload: { packIds: [] } });
   });
 
   test("répond pong à un ping avec l'heure du serveur", async () => {
