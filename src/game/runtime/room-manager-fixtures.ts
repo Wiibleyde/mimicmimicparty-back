@@ -51,8 +51,8 @@ export function worstCase(durationMs: number, hopMs: number, shift: number): Sou
   };
 }
 
-export const quickMode = {
-  id: "test",
+export const quickMode: GameMode = {
+  id: "classic",
   rounds: 1,
   uniqueSounds: false,
   durations: {

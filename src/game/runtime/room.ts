@@ -1,4 +1,5 @@
 import type { GameState } from "../core/types";
+import type { GameModeId } from "../modes/game-modes";
 import type { SoundFeatures } from "../scoring/features";
 
 export const PLAYER_COLORS = [
@@ -26,7 +27,7 @@ export type Player = {
   connected: boolean;
 };
 
-export type RoomSettings = { packIds: string[] };
+export type RoomSettings = { packIds: string[]; mode: GameModeId };
 
 export type Room = {
   code: string;

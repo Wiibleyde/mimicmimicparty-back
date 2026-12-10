@@ -9,8 +9,9 @@ export const startErrors = {
 } as const;
 
 export const settingsErrors = {
-  NOT_HOST: "Seul l'hôte peut choisir les packs",
+  NOT_HOST: "Seul l'hôte peut changer les réglages de la partie",
   GAME_ALREADY_STARTED: startErrors.GAME_ALREADY_STARTED,
+  MODE_UNAVAILABLE: "Ce mode de jeu n'est pas encore jouable",
 } as const;
 
 const packErrors = {

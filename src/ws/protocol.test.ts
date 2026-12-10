@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { RoomSettings } from "../game/runtime/room";
 import type { SoundFeatures } from "../game/scoring/features";
 import { limits } from "../lib/limits";
 import { parseClientMessage } from "./protocol";
@@ -75,6 +76,24 @@ describe("parseClientMessage", () => {
     for (const packIds of [undefined, ["a", "a"], ["a", 1], "a", null, tooMany]) {
       expect(
         parseClientMessage(JSON.stringify({ type: "update_settings", payload: { packIds } })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
+  test("parse le mode de jeu de update_settings, seul ou avec les packs", () => {
+    const valid: Partial<RoomSettings>[] = [
+      { mode: "mystery" },
+      { packIds: ["a"], mode: "classic" },
+    ];
+    for (const payload of valid) {
+      expect(parseClientMessage(JSON.stringify({ type: "update_settings", payload }))).toEqual({
+        ok: true,
+        message: { type: "update_settings", payload },
+      });
+    }
+    for (const payload of [{}, { mode: "nope" }, { mode: 1 }, { packIds: ["a"], mode: null }]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "update_settings", payload })),
       ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
     }
   });

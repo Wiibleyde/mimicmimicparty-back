@@ -1,3 +1,4 @@
+import type { GameModeId } from "../modes/game-modes";
 import type { TakeScore } from "../scoring/take";
 import type { RoundTotals } from "./leaderboard";
 import type { WheelRuleId } from "./wheel-rules";
@@ -13,7 +14,7 @@ export type Phase =
   | "finished";
 
 export type GameMode = {
-  id: string;
+  id: GameModeId;
   rounds: number;
   uniqueSounds: boolean;
   durations: {

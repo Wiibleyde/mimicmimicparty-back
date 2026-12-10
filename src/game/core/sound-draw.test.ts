@@ -3,7 +3,7 @@ import { drawSounds, requiredSounds } from "./sound-draw";
 import type { GameMode } from "./types";
 
 const freeMode: GameMode = {
-  id: "test",
+  id: "classic",
   rounds: 3,
   uniqueSounds: false,
   durations: {

@@ -2,7 +2,7 @@ import { initialState, transition } from "./machine";
 import type { GameEvent, GameMode, GameState, TransitionContext } from "./types";
 
 export const mode: GameMode = {
-  id: "test",
+  id: "classic",
   rounds: 2,
   uniqueSounds: false,
   durations: {

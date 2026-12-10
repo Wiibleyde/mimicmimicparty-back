@@ -9,7 +9,7 @@ import type { Transcode } from "./types";
 export const hasFfmpeg = Bun.which("ffmpeg") !== null && Bun.which("ffprobe") !== null;
 
 const slowReveal: GameMode = {
-  id: "test",
+  id: "classic",
   rounds: 1,
   uniqueSounds: false,
   durations: {

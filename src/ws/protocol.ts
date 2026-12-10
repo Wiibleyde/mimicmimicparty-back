@@ -2,6 +2,7 @@ import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { Phase } from "../game/core/types";
 import type { WheelRuleId } from "../game/core/wheel-rules";
+import { type GameModeId, gameModeIds } from "../game/modes/game-modes";
 import type { Player, RoomSettings } from "../game/runtime/room";
 import type { PlaybackReport } from "../game/runtime/room-results";
 import type { SoundFeatures } from "../game/scoring/features";
@@ -31,7 +32,7 @@ export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
   | { type: "start_game"; payload?: { rounds?: number } }
-  | { type: "update_settings"; payload: RoomSettings }
+  | { type: "update_settings"; payload: Partial<RoomSettings> }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
@@ -107,6 +108,7 @@ export type ErrorCode =
   | "NOT_ENOUGH_SOUNDS"
   | "PACK_UNAVAILABLE"
   | "PACK_LOCKED"
+  | "MODE_UNAVAILABLE"
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
   | "INVALID_REVEAL_TARGET"
@@ -125,6 +127,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isRoundCount = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 1 && (value as number) <= limits.maxRounds;
+
+const isGameModeId = (value: unknown): value is GameModeId =>
+  gameModeIds.includes(value as GameModeId);
 
 const isPackIdList = (value: unknown): value is string[] =>
   Array.isArray(value) &&
@@ -184,16 +189,27 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
       };
     }
-    case "update_settings":
-      if (isRecord(payload) && isPackIdList(payload.packIds)) {
-        const packIds = payload.packIds;
-        return { ok: true, message: { type: "update_settings", payload: { packIds } } };
+    case "update_settings": {
+      const packIds = isRecord(payload) ? payload.packIds : undefined;
+      const mode = isRecord(payload) ? payload.mode : undefined;
+      if (
+        isRecord(payload) &&
+        (packIds !== undefined || mode !== undefined) &&
+        (packIds === undefined || isPackIdList(packIds)) &&
+        (mode === undefined || isGameModeId(mode))
+      ) {
+        const changes = {
+          ...(packIds !== undefined && { packIds }),
+          ...(mode !== undefined && { mode }),
+        };
+        return { ok: true, message: { type: "update_settings", payload: changes } };
       }
       return {
         ok: false,
         code: "INVALID_MESSAGE",
-        message: `\`update_settings\` requires \`payload.packIds\`: 0 to ${limits.gamePacksMax} distinct strings`,
+        message: `\`update_settings\` requires \`payload.packIds\` (0 to ${limits.gamePacksMax} distinct strings) or \`payload.mode\` (${gameModeIds.join(", ")})`,
       };
+    }
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
     case "next":
