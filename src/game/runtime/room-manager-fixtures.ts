@@ -41,6 +41,7 @@ export const quickMode = {
   uniqueSounds: false,
   durations: {
     listeningMs: 5,
+    countdownMs: 0,
     imitatingMs: 5,
     submitGraceMs: 0,
     revealPaddingMs: 5,

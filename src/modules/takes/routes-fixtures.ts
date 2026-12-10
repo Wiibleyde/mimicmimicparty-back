@@ -14,6 +14,7 @@ const slowReveal: GameMode = {
   uniqueSounds: false,
   durations: {
     listeningMs: 5,
+    countdownMs: 0,
     imitatingMs: 60_000,
     submitGraceMs: 0,
     revealPaddingMs: 60_000,

@@ -44,14 +44,15 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 | `rounds`          | 3      |
 | `uniqueSounds`    | oui    |
 | `listeningMs`     | 10 s   |
+| `countdownMs`     | 3 s    |
 | `imitatingMs`     | 15 s   |
 | `submitGraceMs`   | 2 s    |
 | `revealPaddingMs` | 3 s    |
 | `resultsMs`       | 8 s    |
 
-`imitatingMs` est aussi la durée maximum d'une prise. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
+`imitatingMs` est aussi la durée maximum d'une prise. La `deadline` de `imitating` vaut l'entrée en phase + `countdownMs` + `imitatingMs` : le front affiche un compte à rebours de `countdownMs` avant d'enregistrer, et une prise de toute la durée reste possible en cliquant dès le début de la phase. La valeur n'est pas transmise dans le protocole, le front a la sienne (`TAKE_COUNTDOWN_SECONDS`) : changer les deux ensemble. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
 
-`submitGraceMs` est un délai de grâce après la `deadline` de `imitating` : la phase reste `imitating` et accepte encore `imitation_submitted` (et l'envoi de l'audio de la prise) pendant ce délai. La `deadline` diffusée reste la fin de la prise, le timer de la phase est posé à `imitatingMs + submitGraceMs`. Le front arrête la prise à la `deadline` puis doit encore arrêter la capture, analyser l'audio et envoyer les features : sans ce délai, une prise de toute la durée (son de 15 s) arriverait après la fin de la phase et serait refusée (`INVALID_PHASE`).
+`submitGraceMs` est un délai de grâce après la `deadline` de `imitating` : la phase reste `imitating` et accepte encore `imitation_submitted` (et l'envoi de l'audio de la prise) pendant ce délai. La `deadline` diffusée reste la fin de la prise, le timer de la phase est posé à `countdownMs + imitatingMs + submitGraceMs`. Le front arrête la prise à la `deadline` puis doit encore arrêter la capture, analyser l'audio et envoyer les features : sans ce délai, une prise de toute la durée (son de 15 s) arriverait après la fin de la phase et serait refusée (`INVALID_PHASE`).
 
 Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 

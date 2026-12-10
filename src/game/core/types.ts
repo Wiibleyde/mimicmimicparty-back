@@ -16,6 +16,7 @@ export type GameMode = {
   uniqueSounds: boolean;
   durations: {
     listeningMs: number;
+    countdownMs: number;
     imitatingMs: number;
     submitGraceMs: number;
     revealPaddingMs: number;
