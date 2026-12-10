@@ -1,5 +1,5 @@
 import { env } from "../../lib/env";
-import { type GameModes, gameModes } from "../modes/game-modes";
+import { gameModes } from "../modes/game-modes";
 import { createFavoriteCommands } from "./favorite-commands";
 import { createGameCommands } from "./game-commands";
 import type { Room, SoundCatalog } from "./room";
@@ -21,7 +21,7 @@ export function createRoomManager(
     loadingTimeoutMs = LOADING_TIMEOUT_MS,
     reconnectGraceMs = RECONNECT_GRACE_MS,
     startDelayMs = env.roundStartDelayMs,
-    modes = gameModes as GameModes,
+    modes = gameModes,
     newId = () => crypto.randomUUID(),
     random = Math.random,
   } = {},

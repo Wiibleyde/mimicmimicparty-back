@@ -12,6 +12,7 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 | `src/game/core/favorites.ts`        | Coups de cœur : vote autorisé, décompte de la manche, totaux de la partie   |
 | `src/game/core/wheel-rules.ts`      | Roue : catalogue des règles, tirage, effet sur le score                     |
 | `src/game/modes/classic.ts`         | Mode classique : nombre de rounds et durée des phases                       |
+| `src/game/modes/game-modes.ts`      | Identifiants des modes, registre des modes jouables                         |
 | `src/game/runtime/room-dispatch.ts` | Exécute les effets : timer de phase, notification des changements           |
 | `src/ws/room-broadcast.ts`          | S'abonne aux changements de salle et diffuse les messages                   |
 | `src/ws/room-messages.ts`           | Construit `phase_changed` et les messages associés                          |
@@ -41,7 +42,7 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Mode classique :
 
 | Paramètre                | Valeur |
 | ------------------------ | ------ |
@@ -64,7 +65,13 @@ Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`mi
 
 Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 
-`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/`, à l'inscrire dans `gameModes` (`game-modes.ts`) et dans `GameModeId`.
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à l'inscrire dans `gameModes` (`game-modes.ts`), après avoir ajouté son identifiant à `GameModeId` et `GAME_MODE_IDS` s'il n'y est pas encore.
+
+### Choix du mode (SCRUM-152)
+
+`GAME_MODE_IDS` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `gameModes` sont jouables (aujourd'hui `classic` et `telephone`) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
+
+L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le choix remet l'état du lobby à `initialState(mode)`, nombre de rounds par défaut compris : le lancement, le tirage des sons et `play_again` utilisent donc ce mode. `room.settings.mode` reflète le choix pour la diffusion aux joueurs. Une salle commence en `classic` ; `createRoomManager({ modes })` remplace le registre (les tests y passent des modes aux durées courtes).
 
 ## Messages
 
@@ -100,7 +107,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 - `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#joueurs-exclus-scrum-87) du dépôt parent). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
-- `soundId` : son du round, tiré au lancement de la partie dans les packs choisis par l'hôte, ou dans tout le catalogue sans pack (voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232) et [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
+- `soundId` : son du round, tiré au lancement de la partie dans les packs choisis par l'hôte, ou dans tout le catalogue sans pack (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152) et [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
 - `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul). `revealedScore` : score détaillé `{ total, pitch, rhythm }` de ce joueur en `reveal`, `null` dans les autres phases.
 - `scores` : score total (`{ playerId: total }`) des prises visibles, voir [Scores et classement](#scores-et-classement).
 

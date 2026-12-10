@@ -15,7 +15,7 @@ export type Phase =
   | "funny_vote"
   | "finished";
 
-export type GameModeId = "classic" | "telephone";
+export type GameModeId = "classic" | "telephone" | "public_vote" | "mystery";
 
 export type GameMode = {
   id: GameModeId;

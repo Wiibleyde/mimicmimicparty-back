@@ -8,7 +8,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec un pseudo, ou avec le cookie de son compte (voir [Joueur connecté](#joueur-connecté)). Avant de rejoindre, il peut vérifier le code avec `GET /rooms/{code}`.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
-3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs et `settings_updated` avec les réglages de la salle (packs choisis).
+3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs et `settings_updated` avec les réglages de la salle (mode de jeu et packs choisis).
 
 ## Créer une salle (SCRUM-33)
 
@@ -149,7 +149,7 @@ Ce statut est distinct du `ready` de chargement du round (voir [chargement-manch
 
 ## Lancer la partie (SCRUM-36)
 
-L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Les sons sont tirés dans les packs choisis dans le lobby (voir [Packs de la partie](#packs-de-la-partie-scrum-232)). Le serveur fait passer la partie de la phase `lobby` à `wheel`, la roue du premier round (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`). Les sons sont tirés dans les packs choisis dans le lobby (voir [Mode et packs de la partie](#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le serveur fait passer la partie de la phase `lobby` à `wheel`, la roue du premier round (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
 
 | `error.code`           | Cas                                                                                                                                                                                                                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -163,20 +163,19 @@ L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le no
 
 Avant de lancer, le serveur lit les sons actifs des packs choisis (ou du catalogue) et tire ceux de la partie. Le lancement ouvre le chargement du premier round, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Un joueur qui arrive n'est pas prêt et bloque donc le lancement jusqu'à son `lobby_ready` ; un joueur pas prêt qui part ne le bloque plus. Une fois la partie lancée, la salle refuse les nouveaux joueurs (`409 GAME_STARTED`). Si l'hôte quitte, le nouvel hôte hérite du droit de lancer la partie.
 
-### Packs de la partie (SCRUM-232)
+### Mode et packs de la partie (SCRUM-232, SCRUM-152)
 
-Dans le lobby, l'hôte choisit les packs avec `update_settings`, qui remplace toute la sélection :
+Dans le lobby, l'hôte choisit le mode de jeu et les packs avec `update_settings`. Chaque champ est facultatif, mais il en faut au moins un ; un champ absent garde sa valeur :
 
 ```json
-{ "type": "update_settings", "payload": { "packIds": ["<id>", "..."] } }
+{ "type": "update_settings", "payload": { "mode": "classic", "packIds": ["<id>", "..."] } }
 ```
 
-Le même message choisit le mode de jeu (SCRUM-133) : `{ "type": "update_settings", "payload": { "mode": "telephone" } }` (`classic` ou `telephone`, `classic` à la création de la salle). Chaque champ est facultatif, un champ absent garde sa valeur, mais il en faut au moins un (sinon `INVALID_MESSAGE`). Changer de mode remplace le mode de la partie (`room.game.mode`, nombre de rounds par défaut compris), gardé par `play_again`. Les règles du Téléphone arabe sont dans [telephone-arabe.md](telephone-arabe.md).
-
-- `packIds` est une liste de 0 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Une liste vide revient à tout le catalogue actif. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)).
-- Seul l'hôte peut l'envoyer (`NOT_HOST`), et seulement dans le lobby (`GAME_ALREADY_STARTED`). Les identifiants ne sont pas vérifiés à ce moment : ils le sont au lancement.
-- Chaque changement est diffusé à toute la salle, hôte compris : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic" } }` (réglages complets). Des réglages identiques aux précédents ne diffusent rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
-- La sélection est portée par la salle (`room.settings`, `src/game/runtime/settings-commands.ts`) : elle survit au départ de l'hôte (le nouvel hôte la reprend) et à `play_again`.
+- `mode` est un des identifiants de `GAME_MODE_IDS` (`classic`, `telephone`, `public_vote`, `mystery`), sinon `INVALID_MESSAGE`. Un mode annoncé mais pas encore jouable est refusé avec `MODE_UNAVAILABLE`, sans rien changer ni diffuser (voir [game-phases.md](game-phases.md#choix-du-mode-scrum-152)). Une salle commence en `classic`. Changer de mode remplace le mode de la partie (`room.game.mode`, nombre de rounds par défaut compris), gardé par `play_again`. Les règles du Téléphone arabe (SCRUM-133) sont dans [telephone-arabe.md](telephone-arabe.md).
+- `packIds` remplace toute la sélection : une liste de 0 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Une liste vide revient à tout le catalogue actif. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)).
+- Seul l'hôte peut l'envoyer (`NOT_HOST`), et seulement dans le lobby (`GAME_ALREADY_STARTED`). Les identifiants de packs ne sont pas vérifiés à ce moment : ils le sont au lancement.
+- Chaque changement est diffusé à toute la salle, hôte compris, avec tous les réglages : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic" } }`. Un message qui ne change rien ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
+- Les réglages sont portés par la salle (`room.settings`, `src/game/runtime/settings-commands.ts`) : ils survivent au départ de l'hôte (le nouvel hôte les reprend) et à `play_again`.
 
 Au lancement :
 
@@ -185,7 +184,7 @@ Au lancement :
 - Un pack `SHOP` est refusé (`PACK_LOCKED`) tant que la boutique (SCRUM-279) ne permet pas de savoir si l'hôte l'a acheté. Un pack indisponible l'emporte sur un pack verrouillé.
 - Il n'y a pas de pack par défaut : l'hôte qui ne choisit rien joue avec tout le catalogue.
 
-`update_settings`, `settings_updated` et les codes `PACK_UNAVAILABLE` et `PACK_LOCKED` font partie du protocole : `src/lib/ws/protocol.ts` du front et [`websocket.md`](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/protocole/websocket.md) du dépôt parent les reprennent.
+`update_settings`, `settings_updated` et les codes `PACK_UNAVAILABLE`, `PACK_LOCKED` et `MODE_UNAVAILABLE` font partie du protocole : `src/lib/ws/protocol.ts` du front et [`websocket.md`](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/protocole/websocket.md) du dépôt parent les reprennent.
 
 ## Départ et reconnexion (SCRUM-88, SCRUM-89)
 

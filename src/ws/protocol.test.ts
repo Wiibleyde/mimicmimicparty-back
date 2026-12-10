@@ -82,6 +82,7 @@ describe("parseClientMessage", () => {
 
   test("parse le mode de jeu de update_settings, seul ou avec les packs", () => {
     const valid: Partial<RoomSettings>[] = [
+      { mode: "mystery" },
       { mode: "telephone" },
       { mode: "classic", packIds: ["a"] },
     ];
@@ -91,7 +92,14 @@ describe("parseClientMessage", () => {
         message: { type: "update_settings", payload },
       });
     }
-    for (const payload of [{}, { mode: "chaos" }, { mode: null }, undefined]) {
+    for (const payload of [
+      {},
+      { mode: "chaos" },
+      { mode: 1 },
+      { mode: null },
+      { packIds: ["a"], mode: null },
+      undefined,
+    ]) {
       expect(
         parseClientMessage(JSON.stringify({ type: "update_settings", payload })),
       ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });

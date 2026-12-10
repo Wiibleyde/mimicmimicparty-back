@@ -29,7 +29,7 @@ export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_S
 
 export type SettingsResult =
   | { ok: true }
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" };
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "MODE_UNAVAILABLE" };
 
 export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
 

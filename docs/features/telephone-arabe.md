@@ -12,7 +12,7 @@ Le joueur A imite le son, B imite l'imitation de A, C celle de B, etc. À la fin
 
 ## Configurer (SCRUM-133)
 
-- L'hôte choisit le mode dans le lobby : `update_settings { mode: "telephone" }`, voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232).
+- L'hôte choisit le mode dans le lobby : `update_settings { mode: "telephone" }`, voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152).
 - `start_game` est refusé avec `NOT_ENOUGH_PLAYERS` à moins de 3 joueurs (`minPlayers` du mode).
 - Chaque manche est une chaîne. L'ordre est tiré au hasard à l'entrée en `wheel` (`ctx.random`, comme l'ordre de reveal) et diffusé dès la roue dans `round.chain.links`. Un nouvel ordre est tiré à chaque manche.
 
