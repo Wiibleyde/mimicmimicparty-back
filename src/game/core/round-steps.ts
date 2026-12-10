@@ -77,7 +77,9 @@ export function results(state: GameState, round: GameRound, ctx: TransitionConte
     roundTotals: [...state.roundTotals, totals],
     roundFavorites: [...state.roundFavorites, tallyFavorites(round, state.playerIds)],
   };
-  return enter(next, "results", { ...round, deadline: ctx.now + resultsMs }, ctx, resultsMs);
+  const delayMs = state.advance === "manual" ? undefined : resultsMs;
+  const deadline = delayMs === undefined ? undefined : ctx.now + resultsMs;
+  return enter(next, "results", { ...round, deadline }, ctx, delayMs);
 }
 
 function shuffle<T>(items: readonly T[], random: () => number): T[] {
@@ -101,7 +103,9 @@ export function reveal(state: GameState, round: GameRound, from: number, ctx: Tr
   if (playerId === null) return results(state, next, ctx);
   const durationMs =
     (round.takeDurationsMs.get(playerId) ?? 0) + state.mode.durations.revealPaddingMs;
-  return enter(state, "reveal", { ...next, deadline: ctx.now + durationMs }, ctx, durationMs);
+  const delayMs = state.advance === "manual" ? undefined : durationMs;
+  const deadline = delayMs === undefined ? undefined : ctx.now + durationMs;
+  return enter(state, "reveal", { ...next, deadline }, ctx, delayMs);
 }
 
 export function startReveals(state: GameState, round: GameRound, ctx: TransitionContext) {

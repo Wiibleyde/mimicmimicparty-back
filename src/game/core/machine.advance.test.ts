@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initialState, transition } from "./machine";
-import { context, mode, run, start } from "./machine-fixtures";
+import { context, imitating, mode, ready, revealing, run, start, submit } from "./machine-fixtures";
+import type { Step } from "./machine-fixtures";
 
 describe("GameState.advance", () => {
   test("défaut auto à l'état initial et à l'absence de choix explicite", () => {
@@ -17,5 +18,48 @@ describe("GameState.advance", () => {
     const manual = run([{ ...start, advance: "manual" }]).state;
     const finished = { ...manual, phase: "finished" as const };
     expect(transition(finished, { type: "play_again" }, context()).state.advance).toBe("auto");
+  });
+
+  test("pas de timer en reveal ; loading/listening/imitating gardent le leur, en mode manuel", () => {
+    const manualImitating: Step[] = imitating.map((step) =>
+      step === start ? { ...start, advance: "manual" } : step,
+    );
+
+    const loading = run(manualImitating.slice(0, 2));
+    expect(loading.state.phase).toBe("loading");
+    expect(loading.effects.some((e) => e.type === "schedule")).toBe(true);
+
+    const listening = run([ready("a"), ready("b")], context(), loading.state);
+    expect(listening.state.phase).toBe("listening");
+    expect(listening.effects.some((e) => e.type === "schedule")).toBe(true);
+
+    const imitatingState = run(manualImitating, context()).state;
+    expect(imitatingState.phase).toBe("imitating");
+
+    const revealStep = run([submit("a", 120), submit("b", 80)], context(), imitatingState);
+    expect(revealStep.state.phase).toBe("reveal");
+    expect(revealStep.state.round?.deadline).toBeUndefined();
+    expect(revealStep.effects).toEqual([{ type: "phase_changed" }]);
+  });
+
+  test("next fait toujours avancer en mode manuel, jusqu'à finished sur le dernier round", () => {
+    const manualRevealing: Step[] = revealing.map((step) =>
+      step === start ? { ...start, advance: "manual", rounds: 1 } : step,
+    );
+    const ctx = context();
+    let state = run(manualRevealing, ctx).state;
+    expect(state.phase).toBe("reveal");
+    expect(state.round?.deadline).toBeUndefined();
+
+    state = transition(state, { type: "next" }, ctx).state; // reveal(a) -> reveal(b)
+    expect(state.phase).toBe("reveal");
+    expect(state.round?.deadline).toBeUndefined();
+
+    state = transition(state, { type: "next" }, ctx).state; // reveal(b) -> results
+    expect(state.phase).toBe("results");
+    expect(state.round?.deadline).toBeUndefined();
+
+    state = transition(state, { type: "next" }, ctx).state; // results -> finished (un seul round)
+    expect(state.phase).toBe("finished");
   });
 });
