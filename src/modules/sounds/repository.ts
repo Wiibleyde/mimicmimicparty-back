@@ -21,7 +21,7 @@ export type SoundSummary = {
 
 export type SoundFilters = { packId?: string; category?: string; active?: boolean };
 
-export type NewFeatures = { features: SoundFeatures; featuresVersion: number; durationMs: number };
+type NewFeatures = { features: SoundFeatures; featuresVersion: number; durationMs: number };
 
 type NewSound = Omit<SoundSummary, "active" | "packs" | "createdAt" | "updatedAt"> & {
   features: SoundFeatures;
