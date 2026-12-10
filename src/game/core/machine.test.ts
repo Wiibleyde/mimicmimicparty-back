@@ -155,7 +155,7 @@ describe("transition", () => {
     expect(second.state.round?.id).not.toBe(firstId);
     expect(second.state.round?.readyIds.size).toBe(0);
 
-    const end = run([ready("a"), ready("b"), "tick", "tick", "tick"], ctx, second.state);
+    const end = run([ready("a"), ready("b"), "tick", "tick", "tick", "tick"], ctx, second.state);
     expect(end.state.phase).toBe("finished");
     expect(end.state.round?.deadline).toBeUndefined();
   });
@@ -169,6 +169,7 @@ describe("transition", () => {
       "tick",
       ready("a"),
       ready("b"),
+      "tick",
       "tick",
       "tick",
       "tick",
@@ -243,7 +244,7 @@ describe("transition", () => {
   test("joue le nombre de rounds choisi au lancement, sans toucher au mode", () => {
     expect(initialState(mode).rounds).toBe(2);
     const single: GameEvent = { ...start, rounds: 1 };
-    const { state } = run([single, "tick", ready("a"), ready("b"), "tick", "tick", "tick"]);
+    const { state } = run([single, "tick", ready("a"), ready("b"), "tick", "tick", "tick", "tick"]);
     expect(state).toMatchObject({ phase: "finished", rounds: 1, mode: { rounds: 2 } });
     const replay = transition(state, { type: "play_again" }, context()).state;
     expect(replay).toMatchObject({ phase: "lobby", rounds: 2 });
@@ -251,7 +252,7 @@ describe("transition", () => {
 
   test("ignore tout événement une fois la partie terminée", () => {
     const ctx = context();
-    const { state } = run([start, "tick", "tick", "tick", "tick", "tick", "tick"], ctx);
+    const { state } = run([start, "tick", "tick", "tick", "tick", "tick", "tick", "tick"], ctx);
     expect(state.phase).toBe("finished");
     for (const event of [start, ready("a"), submit("a"), tick(state)]) {
       expect(transition(state, event, ctx)).toEqual({ state, effects: [] });

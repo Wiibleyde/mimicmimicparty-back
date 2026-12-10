@@ -1,5 +1,6 @@
 import { tallyFavorites } from "./favorites";
 import { revealedPlayerId, ruledScores } from "./selectors";
+import { awardTitles } from "./titles";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
 import { drawRule } from "./wheel-rules";
 
@@ -126,4 +127,20 @@ export function reveal(state: GameState, round: GameRound, from: number, ctx: Tr
 export function startReveals(state: GameState, round: GameRound, ctx: TransitionContext) {
   const submitted = state.playerIds.filter((id) => round.takeDurationsMs.has(id));
   return reveal(state, { ...round, revealOrder: shuffle(submitted, ctx.random) }, 0, ctx);
+}
+
+export function funnyVote(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const { funnyVoteMs } = state.mode.durations;
+  return enter(
+    state,
+    "funny_vote",
+    { ...round, deadline: ctx.now + funnyVoteMs },
+    ctx,
+    funnyVoteMs,
+  );
+}
+
+export function finish(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const titles = awardTitles(state.funnyVotes, state.playerIds);
+  return enter({ ...state, titles }, "finished", { ...round, deadline: undefined }, ctx);
 }

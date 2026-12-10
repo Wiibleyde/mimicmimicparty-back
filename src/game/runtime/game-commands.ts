@@ -111,7 +111,9 @@ export function createGameCommands({
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
       const { phase } = room.game;
-      if (phase !== "reveal" && phase !== "results") return { ok: false, code: "INVALID_PHASE" };
+      if (phase !== "reveal" && phase !== "results" && phase !== "funny_vote") {
+        return { ok: false, code: "INVALID_PHASE" };
+      }
       dispatch(room, { type: "next" });
       return { ok: true };
     },

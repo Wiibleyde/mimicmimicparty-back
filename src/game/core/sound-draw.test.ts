@@ -16,6 +16,7 @@ const freeMode: GameMode = {
     revealPaddingMs: 1,
     takeListeningPaddingMs: 5,
     resultsMs: 1,
+    funnyVoteMs: 1,
   },
 };
 const uniqueMode: GameMode = { ...freeMode, uniqueSounds: true };
