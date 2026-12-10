@@ -7,7 +7,7 @@ Les sons à imiter sont stockés dans Garage, et leurs features de référence (
 | `prisma/schema.prisma`                             | Modèle `Sound`                                                                                                 |
 | `src/infra/audio.ts`                               | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture (lancement dans `src/infra/ffmpeg.ts`)      |
 | `src/modules/sounds/repository.ts`                 | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                    |
-| `src/modules/sounds/analysis.ts`                   | Contrôles d'un fichier (format, durée, silence, onsets), features et MP3 de lecture                            |
+| `src/modules/sounds/analysis.ts`                   | Contrôles (format, durée, silence, onsets) et features (`checkSound`), puis MP3 de lecture                     |
 | `src/modules/sounds/service.ts`                    | Ajout d'un son (analyse, Garage, base), liste, modification                                                    |
 | `src/modules/sounds/route-definitions.ts`          | Déclaration OpenAPI des routes `/admin/sounds` (rôle admin ou clé, `adminAuth`) et `/sounds/{id}/playback.mp3` |
 | `src/modules/sounds/features-route-definitions.ts` | Déclaration OpenAPI des routes de features (lecture et régénération)                                           |

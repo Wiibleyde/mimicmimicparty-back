@@ -37,6 +37,12 @@ export const soundFeaturesSchema = z
   })
   .openapi("SoundFeatures");
 
+export const soundFileSchema = z.file().openapi({
+  type: "string",
+  format: "binary",
+  description: "MP3, WAV, OGG ou FLAC, 15 s et 5 Mio maximum",
+});
+
 export const nameSchema = z.string().trim().min(1).max(limits.soundNameMaxLength);
 export const categorySchema = z.string().trim().max(limits.soundCategoryMaxLength);
 export const aliasesSchema = z

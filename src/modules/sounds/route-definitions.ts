@@ -6,9 +6,24 @@ import {
   categorySchema,
   listSoundsQuerySchema,
   nameSchema,
+  soundFileSchema,
   soundPageSchema,
   soundSchema,
 } from "./schemas";
+
+export const soundFileResponses = {
+  413: { description: "`FILE_TOO_LARGE` : plus de 5 Mio", content: errorContent },
+  415: {
+    description:
+      "`UNSUPPORTED_FORMAT` : format réel (lu par ffprobe, pas l'extension ni le type MIME) ni MP3, ni WAV, ni OGG, ni FLAC ; `HTTP_ERROR` si le corps n'est pas en multipart",
+    content: errorContent,
+  },
+  422: {
+    description:
+      "`INVALID_AUDIO` (illisible), `SOUND_TOO_LONG` (plus de 15 s), `SILENT_SOUND` (silence) ou `NO_ONSET` (aucune note détectée)",
+    content: errorContent,
+  },
+};
 
 const soundContent = { "application/json": { schema: soundSchema } };
 
@@ -22,11 +37,7 @@ export const addSoundRoute = createRoute({
       content: {
         "multipart/form-data": {
           schema: z.object({
-            file: z.file().openapi({
-              type: "string",
-              format: "binary",
-              description: "MP3, WAV, OGG ou FLAC, 15 s et 5 Mio maximum",
-            }),
+            file: soundFileSchema,
             name: nameSchema,
             aliases: z
               .string()
@@ -46,17 +57,7 @@ export const addSoundRoute = createRoute({
       description: "`NAME_TAKEN` : un son porte déjà ce nom (casse ignorée)",
       content: errorContent,
     },
-    413: { description: "`FILE_TOO_LARGE` : plus de 5 Mio", content: errorContent },
-    415: {
-      description:
-        "`UNSUPPORTED_FORMAT` : ni MP3, ni WAV, ni OGG, ni FLAC ; `HTTP_ERROR` si le corps n'est pas en multipart",
-      content: errorContent,
-    },
-    422: {
-      description:
-        "`INVALID_AUDIO` (illisible), `SOUND_TOO_LONG` (plus de 15 s), `SILENT_SOUND` (silence) ou `NO_ONSET` (aucune note détectée)",
-      content: errorContent,
-    },
+    ...soundFileResponses,
   },
 });
 

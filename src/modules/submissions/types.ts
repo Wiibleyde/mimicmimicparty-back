@@ -1,3 +1,4 @@
+import type { AnalysisError } from "../sounds/analysis";
 import type { AddSoundError } from "../sounds/types";
 
 export const SUBMISSION_STATUSES = ["PENDING", "NEEDS_CHANGES", "ACCEPTED", "REJECTED"] as const;
@@ -60,3 +61,14 @@ export type ReviewResult = { ok: true; submission: Submission } | { ok: false; c
 export type DeclineResult =
   | { ok: true; submission: Submission }
   | { ok: false; code: "SUBMISSION_NOT_FOUND" | "ALREADY_REVIEWED" };
+
+export type NewSubmission = Pick<
+  Submission,
+  "id" | "authorId" | "name" | "category" | "source" | "fileKey"
+>;
+
+export type SubmitInput = Pick<Submission, "name" | "category" | "source"> & { file: Blob };
+
+export type SubmitError = AnalysisError | "FILE_TOO_LARGE" | "TOO_MANY_PENDING";
+
+export type SubmitResult = { ok: true; submission: Submission } | { ok: false; code: SubmitError };

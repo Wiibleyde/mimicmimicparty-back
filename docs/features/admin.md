@@ -4,16 +4,16 @@ Epic SCRUM-129. Le back expose les routes `/admin/*` utilisées par l'interface 
 
 ## Code
 
-| Fichier ou dossier                 | Rôle                                                                                    |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
-| `src/modules/admin/permissions.ts` | Permissions par rôle et hiérarchie des rôles                                            |
-| `src/modules/admin/admin-auth.ts`  | Middleware `adminAuth(permission)` : session et rôle, ou `ADMIN_API_KEY`                |
-| `src/modules/audit/`               | Journal d'audit (`AuditLog`), `GET /admin/audit`                                        |
-| `src/modules/moderation/`          | Recherche et fiche des comptes, sanctions (`Sanction`), levée des restrictions          |
-| `src/modules/submissions/`         | File des sons proposés (`SoundSubmission`), acceptation, refus, demande de modification |
-| `src/modules/reports/`             | Signalements (`Report`) : création en partie, file et traitement                        |
-| `src/modules/packs/`               | Packs de sons (`Pack`, `PackSound`), publication, `GET /packs` public                   |
-| `src/ws/moderation-notices.ts`     | Notifications `/ws/account` et application d'un ban aux connexions et aux salles        |
+| Fichier ou dossier                 | Rôle                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| `src/modules/admin/permissions.ts` | Permissions par rôle et hiérarchie des rôles                                        |
+| `src/modules/admin/admin-auth.ts`  | Middleware `adminAuth(permission)` : session et rôle, ou `ADMIN_API_KEY`            |
+| `src/modules/audit/`               | Journal d'audit (`AuditLog`), `GET /admin/audit`                                    |
+| `src/modules/moderation/`          | Recherche et fiche des comptes, sanctions (`Sanction`), levée des restrictions      |
+| `src/modules/submissions/`         | Sons proposés (`SoundSubmission`) : envoi et suivi par l'auteur, file et traitement |
+| `src/modules/reports/`             | Signalements (`Report`) : création en partie, file et traitement                    |
+| `src/modules/packs/`               | Packs de sons (`Pack`, `PackSound`), publication, `GET /packs` public               |
+| `src/ws/moderation-notices.ts`     | Notifications `/ws/account` et application d'un ban aux connexions et aux salles    |
 
 ## Authentification et rôles (SCRUM-187, SCRUM-188)
 
@@ -56,9 +56,25 @@ Chaque action d'administration ou de modération écrit une ligne `AuditLog` : a
 
 Le ban et le mute sont recopiés sur `User` pour être lus sans jointure. Ils prennent fin d'eux-mêmes à leur date, comparée à chaque lecture, sans tâche planifiée. Un ban ne vise qu'un compte : la même personne peut encore jouer en invité.
 
-## Sons proposés (SCRUM-193, SCRUM-195)
+## Sons proposés (SCRUM-193, SCRUM-195, SCRUM-235)
 
-Une proposition (`SoundSubmission`) a un auteur, un nom, une catégorie, un fichier dans Garage (`fileKey`), une source facultative (lien d'origine) et un statut : `PENDING`, `NEEDS_CHANGES`, `ACCEPTED` ou `REJECTED`. L'envoi d'une proposition par un joueur relève de SCRUM-282.
+Une proposition (`SoundSubmission`) a un auteur, un nom, une catégorie, un fichier dans Garage (`fileKey`), une source facultative (lien d'origine) et un statut : `PENDING`, `NEEDS_CHANGES`, `ACCEPTED` ou `REJECTED`.
+
+### Envoi par un joueur (SCRUM-282)
+
+`POST /submissions`, authentifié par le cookie de session (401 `UNAUTHENTICATED` sinon), en `multipart/form-data` : `file` (MP3, WAV, OGG ou FLAC, 15 s et 5 Mio maximum), `name` (60 caractères), `category` facultative (40 caractères), `source` facultative (lien ou origine du son, 300 caractères, `limits.submissionSourceMaxLength`). Une catégorie ou une source vide est enregistrée comme absente. Réponse 201 avec la vue auteur de la proposition, en `PENDING`.
+
+- La session est vérifiée avant la limite de corps de 5 Mio (413 `FILE_TOO_LARGE`) : un client sans compte ne fait pas lire 5 Mio au serveur.
+- Débit : 10 envois par heure et par compte (`limits.submissionRate`), comptés même quand l'envoi est refusé, quelle que soit l'IP. Au-delà : 429 `TOO_MANY_REQUESTS` avec `Retry-After`. La limite globale par IP s'applique en plus.
+- Au plus 10 propositions `PENDING` par compte (`limits.pendingSubmissionsMax`) : au-delà, 409 `TOO_MANY_PENDING` jusqu'à ce que la modération en traite une.
+- Le fichier est conservé tel quel dans Garage, sous `submissions/<id>/original.<ext>`, avec l'extension et le `Content-Type` de son format réel. Il n'est pas réencodé à l'envoi : le MP3 de lecture (volume normalisé par `loudnorm`) n'est produit qu'à l'acceptation, par le même service que `POST /admin/sounds`. Le son ne subit ainsi qu'un seul encodage avec perte.
+- Si l'insertion en base échoue après l'envoi dans Garage, le fichier est supprimé.
+
+`GET /me/submissions?page=&pageSize=` : propositions du compte connecté, de la plus récente à la plus ancienne, avec `status`, `reviewComment` (motif du refus ou modification demandée), `reviewedAt` et `soundId`. Le modérateur (`reviewerId`) n'y figure pas.
+
+Une proposition renvoyée en `NEEDS_CHANGES` ne se modifie pas : l'auteur envoie une nouvelle proposition avec le fichier corrigé. L'ancienne reste dans son historique avec le motif.
+
+### Modération
 
 - `GET /admin/submissions?status=` : file, de la plus ancienne à la plus récente, avec `audioUrl` pour l'écoute (`GET /admin/submissions/{id}/audio`, fichier d'origine avec le `Content-Type` de son extension).
 - `POST /admin/submissions/{id}/accept` : `{ name?, category?, aliases? }`. Le fichier passe par le même service que `POST /admin/sounds` (analyse, features, MP3 de lecture), le son créé est lié à la proposition (`soundId`). Une erreur d'ajout (`NAME_TAKEN`, `SOUND_TOO_LONG`...) laisse la proposition en attente.

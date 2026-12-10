@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
+import { limits } from "../../lib/limits";
 import { moderationTextSchema } from "../moderation/schemas";
-import { aliasesSchema, categorySchema, nameSchema } from "../sounds/schemas";
+import { aliasesSchema, categorySchema, nameSchema, soundFileSchema } from "../sounds/schemas";
 import { SUBMISSION_STATUSES } from "./types";
 
 export const submissionSchema = z
@@ -36,3 +37,34 @@ export const declineSchema = z
     }),
   })
   .openapi("DeclineSubmission");
+
+export const submitSchema = z.object({
+  file: soundFileSchema,
+  name: nameSchema,
+  category: categorySchema.optional(),
+  source: z
+    .string()
+    .trim()
+    .max(limits.submissionSourceMaxLength)
+    .optional()
+    .openapi({ description: "Lien ou origine du son, 300 caractères maximum" }),
+});
+
+export const mySubmissionSchema = submissionSchema
+  .pick({
+    id: true,
+    name: true,
+    category: true,
+    source: true,
+    status: true,
+    reviewedAt: true,
+    soundId: true,
+    createdAt: true,
+  })
+  .extend({
+    reviewComment: z
+      .string()
+      .nullable()
+      .openapi({ description: "Motif du refus ou modification demandée" }),
+  })
+  .openapi("MySoundSubmission");

@@ -25,23 +25,27 @@ function clientIp(c: Context): string | undefined {
   return resolveClientIp(remoteAddress(c), headerValue);
 }
 
-export function rateLimit({ max, windowMs }: RateWindow): MiddlewareHandler {
+/** `key` regroupe les requêtes comptées ensemble ; sans clé, la requête n'est pas limitée. */
+export function rateLimit(
+  { max, windowMs }: RateWindow,
+  key: (c: Context) => string | undefined = clientIp,
+): MiddlewareHandler {
   const windows = new Map<string, Window>();
 
   setInterval(() => {
     const now = Date.now();
-    for (const [ip, window] of windows) if (window.resetAt <= now) windows.delete(ip);
+    for (const [id, window] of windows) if (window.resetAt <= now) windows.delete(id);
   }, windowMs).unref();
 
   return async (c, next) => {
-    const ip = clientIp(c);
-    if (!ip) return next();
+    const id = key(c);
+    if (!id) return next();
 
     const now = Date.now();
-    let window = windows.get(ip);
+    let window = windows.get(id);
     if (!window || window.resetAt <= now) {
       window = { count: 0, resetAt: now + windowMs };
-      windows.set(ip, window);
+      windows.set(id, window);
     }
     window.count++;
 

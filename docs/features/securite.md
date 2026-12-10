@@ -28,19 +28,20 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 | -------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------- |
 | Corps d'une requête HTTP                                       | 16 Kio                               | 413 `PAYLOAD_TOO_LARGE`                                  |
 | Ajout d'un son (`POST /admin/sounds`)                          | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                     |
+| Proposition d'un son (`POST /submissions`)                     | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                     |
 | Envoi d'une prise (`POST /rooms/{code}/rounds/{roundId}/take`) | 512 Kio, audio coupé à 16 s          | 413 `TAKE_TOO_LARGE`                                     |
 | Avatar (`POST /me/avatar`)                                     | 2 Mio, 4096 px de côté               | 413 `AVATAR_TOO_LARGE`, 422 `IMAGE_DIMENSIONS_TOO_LARGE` |
 | Message WebSocket                                              | 16 Kio (`maxPayloadLength`)          | Connexion coupée par Bun (le client voit le code 1006)   |
 
 16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal (le plus gros, `imitation_submitted` avec ses features, fait au plus 7,5 Kio à 20 ms, voir [`scoring.md`](scoring.md#features-venant-du-client)), elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
 
-L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)). L'envoi d'une prise y échappe aussi, avec sa propre limite de 512 Kio ; la session, le round et la phase sont vérifiés avant cette limite, donc avant toute lecture du corps, même en chunked. Au plus 4 conversions ffmpeg de prises tournent en même temps (`limits.takeTranscodesMax`), au-delà 503 `SERVER_BUSY` (voir [`takes.md`](takes.md)). L'avatar y échappe aussi : la session est vérifiée avant sa limite de 2 Mio (voir [`comptes.md`](comptes.md#avatar)).
+L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)). La proposition d'un son par un joueur aussi, après la vérification de la session (voir [`admin.md`](admin.md#envoi-par-un-joueur-scrum-282)). L'envoi d'une prise y échappe aussi, avec sa propre limite de 512 Kio ; la session, le round et la phase sont vérifiés avant cette limite, donc avant toute lecture du corps, même en chunked. Au plus 4 conversions ffmpeg de prises tournent en même temps (`limits.takeTranscodesMax`), au-delà 503 `SERVER_BUSY` (voir [`takes.md`](takes.md)). L'avatar y échappe aussi : la session est vérifiée avant sa limite de 2 Mio (voir [`comptes.md`](comptes.md#avatar)).
 
 ## Limite de débit HTTP
 
-Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mémoire par IP, sur une fenêtre fixe d'une minute. Au-delà du seuil, l'API répond 429 `TOO_MANY_REQUESTS` avec un en-tête `Retry-After` (en secondes).
+Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mémoire sur une fenêtre fixe, par IP par défaut. Une route peut compter par une autre clé (le compte connecté pour `POST /submissions`) ; une requête sans clé n'est pas limitée. Au-delà du seuil, l'API répond 429 `TOO_MANY_REQUESTS` avec un en-tête `Retry-After` (en secondes).
 
-| Routes                                            | Seuil par IP                                            |
+| Routes                                            | Seuil (par IP sauf mention)                             |
 | ------------------------------------------------- | ------------------------------------------------------- |
 | Toutes                                            | 300 requêtes / min                                      |
 | `POST /rooms/create`                              | 10 / min                                                |
@@ -53,6 +54,7 @@ Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mém
 | `POST` et `DELETE` de `/friends/*` et `/blocks/*` | 30 / min (compteur commun)                              |
 | `POST /rooms/{code}/invitations`                  | 20 / min                                                |
 | `POST /rooms/{code}/reports`                      | 10 / min                                                |
+| `POST /submissions`                               | 10 / heure par compte, quelle que soit l'IP             |
 
 Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances (un seul serveur, voir [ADR 0005](../adr/0005-deploiement-mono-serveur.md)).
 

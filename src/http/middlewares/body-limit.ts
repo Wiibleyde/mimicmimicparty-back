@@ -8,8 +8,9 @@ const globalBodyLimit = bodyLimit({
   onError: (c) => c.json(errorBody("PAYLOAD_TOO_LARGE", "Requête trop volumineuse"), 413),
 });
 
-// L'ajout d'un son (5 Mio, après la vérification de la clé admin), l'envoi d'une prise (512 Kio) et celui d'un avatar (2 Mio, après la vérification de la session) ont leur propre limite.
-const OWN_BODY_LIMIT = /^\/(admin\/sounds|rooms\/\d{5}\/rounds\/[^/]+\/take|me\/avatar)$/;
+// L'ajout d'un son (5 Mio, après la vérification de la clé admin), la proposition d'un son (5 Mio, après la vérification de la session), l'envoi d'une prise (512 Kio) et celui d'un avatar (2 Mio, après la vérification de la session) ont leur propre limite.
+const OWN_BODY_LIMIT =
+  /^\/(admin\/sounds|submissions|rooms\/\d{5}\/rounds\/[^/]+\/take|me\/avatar)$/;
 
 export const appBodyLimit: MiddlewareHandler = (c, next) =>
   c.req.method === "POST" && OWN_BODY_LIMIT.test(c.req.path) ? next() : globalBodyLimit(c, next);

@@ -2,34 +2,53 @@ import { paginate } from "../../lib/pagination";
 import type { SubmissionRepository } from "./repository";
 import { isReviewable, type Submission } from "./types";
 
+type SavedSubmission = Partial<Submission> & Pick<Submission, "authorId" | "name" | "fileKey">;
+
 export function createMemorySubmissionRepository(): SubmissionRepository & {
-  save(
-    submission: Partial<Submission> & Pick<Submission, "authorId" | "name" | "fileKey">,
-  ): Submission;
+  save(submission: SavedSubmission): Submission;
 } {
   const submissions = new Map<string, Submission>();
+
+  function save(input: SavedSubmission): Submission {
+    const submission: Submission = {
+      id: crypto.randomUUID(),
+      category: null,
+      source: null,
+      status: "PENDING",
+      reviewerId: null,
+      reviewedAt: null,
+      reviewComment: null,
+      soundId: null,
+      createdAt: new Date(),
+      ...input,
+    };
+    submissions.set(submission.id, submission);
+    return submission;
+  }
+
+  const all = () => [...submissions.values()];
+
   return {
-    save(input) {
-      const submission: Submission = {
-        id: crypto.randomUUID(),
-        category: null,
-        source: null,
-        status: "PENDING",
-        reviewerId: null,
-        reviewedAt: null,
-        reviewComment: null,
-        soundId: null,
-        createdAt: new Date(),
-        ...input,
-      };
-      submissions.set(submission.id, submission);
-      return submission;
+    save,
+    async create(submission) {
+      return { ...save(submission) };
     },
     async list(status, page) {
       return paginate(
-        [...submissions.values()].filter((s) => !status || s.status === status),
+        all().filter((s) => !status || s.status === status),
         page,
       );
+    },
+    async listByAuthor(authorId, page) {
+      return paginate(
+        all()
+          .filter((s) => s.authorId === authorId)
+          .reverse(),
+        page,
+      );
+    },
+    async countPending(authorId) {
+      return all().filter((s) => s.authorId === authorId && s.status === "PENDING").length;
     },
     async findById(id) {
       return submissions.get(id) ?? null;
