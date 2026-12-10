@@ -50,14 +50,15 @@ export function createSubmissionRoutes({
       return c.json(pageBody(list, { page, pageSize }, toBody), 200);
     })
     .openapi(submissionAudioRoute, async (c) => {
-      const file = await submissions.audio(c.req.valid("param").id);
-      if (!file)
+      const audio = await submissions.audio(c.req.valid("param").id);
+      if (!audio)
         return c.json(
           errorBody("SUBMISSION_NOT_FOUND", reviewErrors.SUBMISSION_NOT_FOUND.message),
           404,
         );
+      const { file, type } = audio;
       return sendRanged(c, file.slice(0, file.size), c.req.valid("header").range, {
-        "Content-Type": "audio/mpeg",
+        "Content-Type": type,
         "Cache-Control": "no-store",
       });
     })

@@ -132,6 +132,25 @@ describe("DELETE /admin/users/{id}/restrictions", () => {
     expect(setup.auditEntries[0]?.action).toBe("sanction.lift");
   });
 
+  test("refuse de lever ses propres restrictions ou celles d'un rôle égal", async () => {
+    const { router, moderator, admin, repository, moderation } = await moderationSetup();
+    await router.request(
+      `/admin/users/${moderator.id}/sanctions`,
+      postJson(admin.headers, { type: "MUTE", reason: "x", durationHours: 1 }),
+    );
+    const lift = (headers: Record<string, string>) =>
+      router.request(`/admin/users/${moderator.id}/restrictions`, { method: "DELETE", headers });
+    expect(await (await lift(moderator.headers)).json()).toMatchObject({
+      error: { code: "CANNOT_SANCTION_SELF" },
+    });
+    const otherModerator = { userId: crypto.randomUUID(), role: "MODERATOR" as const };
+    expect(await moderation.liftRestrictions(otherModerator, moderator.id)).toEqual({
+      ok: false,
+      code: "INSUFFICIENT_RANK",
+    });
+    expect(await repository.findUser(moderator.id)).not.toMatchObject({ mutedUntil: null });
+  });
+
   test("répond 404 pour un compte inconnu", async () => {
     const { router, admin } = await moderationSetup();
     const res = await router.request(`/admin/users/${crypto.randomUUID()}/restrictions`, {

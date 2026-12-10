@@ -34,6 +34,12 @@ export function createMemorySubmissionRepository(): SubmissionRepository & {
     async findById(id) {
       return submissions.get(id) ?? null;
     },
+    async update(id, fields) {
+      const submission = submissions.get(id);
+      if (!submission) throw new Error(`Submission ${id} not found`);
+      Object.assign(submission, fields);
+      return { ...submission };
+    },
     async review(id, review) {
       const submission = submissions.get(id);
       if (submission?.status !== "PENDING") return null;

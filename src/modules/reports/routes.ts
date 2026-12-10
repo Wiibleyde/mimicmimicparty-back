@@ -23,6 +23,7 @@ const createErrors = {
   PLAYER_NOT_FOUND: { status: 404, message: "Ce joueur n'est pas dans la salle" },
   CANNOT_REPORT_SELF: { status: 400, message: "Impossible de se signaler soi-même" },
   SOUND_NOT_IN_ROOM: { status: 404, message: "Ce son n'a pas été joué dans cette partie" },
+  ALREADY_REPORTED: { status: 409, message: "Tu as déjà signalé ce contenu" },
 } as const satisfies Record<CreateReportError, { status: number; message: string }>;
 
 const resolveErrors = {

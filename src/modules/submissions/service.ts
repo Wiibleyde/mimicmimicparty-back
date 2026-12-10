@@ -3,6 +3,7 @@ import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import type { PageQuery } from "../../lib/pagination";
 import type { AdminActor } from "../admin/admin-auth";
 import { type AuditLog, auditLog } from "../audit/service";
+import { audioTypeOfKey } from "../sounds/analysis";
 import { type SoundService, soundService } from "../sounds/service";
 import { type SubmissionEvents, submissionEvents } from "./events";
 import { createPrismaSubmissionRepository, type SubmissionRepository } from "./repository";
@@ -23,6 +24,14 @@ const ACTIONS: Record<ReviewStatus, string> = {
   REJECTED: "submission.reject",
   NEEDS_CHANGES: "submission.request_changes",
 };
+
+const REOPENED = {
+  status: "PENDING",
+  reviewerId: null,
+  reviewedAt: null,
+  reviewComment: null,
+  soundId: null,
+} as const;
 
 const wholeFile = (file: StoredFile) => file.slice(0, file.size);
 
@@ -48,31 +57,25 @@ export function createSubmissionService({
     return { ok: true, submission };
   }
 
-  async function review(
-    actor: AdminActor,
-    submission: Submission,
-    status: ReviewStatus,
-    comment: string | null,
-    soundId: string | null = null,
-  ): Promise<DeclineResult> {
-    const fields: Review = {
+  function reviewFields(actor: AdminActor, status: ReviewStatus, comment: string | null): Review {
+    return {
       status,
       reviewerId: actor.userId,
       reviewedAt: now(),
       reviewComment: comment,
-      soundId,
+      soundId: null,
     };
-    const reviewed = await repository.review(submission.id, fields);
-    if (!reviewed) return { ok: false, code: "ALREADY_REVIEWED" };
-    await audit.record(
-      actor,
-      ACTIONS[status],
-      { type: "submission", id: submission.id },
-      { comment, soundId },
-    );
-    const { id, authorId, name } = reviewed;
+  }
+
+  async function reviewed(
+    actor: AdminActor,
+    submission: Submission,
+    status: ReviewStatus,
+  ): Promise<DeclineResult> {
+    const { id, authorId, name, reviewComment: comment, soundId } = submission;
+    await audit.record(actor, ACTIONS[status], { type: "submission", id }, { comment, soundId });
     events.reviewed({ id, authorId, name, status, comment });
-    return { ok: true, submission: reviewed };
+    return { ok: true, submission };
   }
 
   return {
@@ -80,9 +83,10 @@ export function createSubmissionService({
       return repository.list(status, page);
     },
 
-    async audio(id: string): Promise<StoredFile | null> {
+    async audio(id: string): Promise<{ file: StoredFile; type: string } | null> {
       const submission = await repository.findById(id);
-      return submission && files.read(submission.fileKey);
+      const file = submission && (await files.read(submission.fileKey));
+      return file ? { file, type: audioTypeOfKey(submission.fileKey) } : null;
     },
 
     async accept(actor: AdminActor, id: string, overrides: AcceptOverrides): Promise<ReviewResult> {
@@ -91,14 +95,25 @@ export function createSubmissionService({
       const { submission } = found;
       const file = await files.read(submission.fileKey);
       if (!file) return { ok: false, code: "SUBMISSION_FILE_MISSING" };
-      const added = await sounds.add({
-        file: wholeFile(file),
-        name: overrides.name ?? submission.name,
-        aliases: overrides.aliases ?? [],
-        category: overrides.category === undefined ? submission.category : overrides.category,
-      });
-      if (!added.ok) return added;
-      return review(actor, submission, "ACCEPTED", null, added.sound.id);
+      if (!(await repository.review(id, reviewFields(actor, "ACCEPTED", null)))) {
+        return { ok: false, code: "ALREADY_REVIEWED" };
+      }
+      const added = await sounds
+        .add({
+          file: wholeFile(file),
+          name: overrides.name ?? submission.name,
+          aliases: overrides.aliases ?? [],
+          category: overrides.category === undefined ? submission.category : overrides.category,
+        })
+        .catch(async (error: unknown) => {
+          await repository.update(id, REOPENED);
+          throw error;
+        });
+      if (!added.ok) {
+        await repository.update(id, REOPENED);
+        return added;
+      }
+      return reviewed(actor, await repository.update(id, { soundId: added.sound.id }), "ACCEPTED");
     },
 
     async decline(
@@ -109,7 +124,9 @@ export function createSubmissionService({
     ): Promise<DeclineResult> {
       const found = await pending(id);
       if (!found.ok) return found;
-      return review(actor, found.submission, status, comment);
+      const declined = await repository.review(id, reviewFields(actor, status, comment));
+      if (!declined) return { ok: false, code: "ALREADY_REVIEWED" };
+      return reviewed(actor, declined, status);
     },
   };
 }

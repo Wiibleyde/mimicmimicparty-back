@@ -27,6 +27,19 @@ export function createMemoryReportRepository(): ReportRepository {
       const report = reports.get(id);
       return report ? { ...report } : null;
     },
+    async hasOpen(target) {
+      return [...reports.values()].some(
+        (r) =>
+          r.status === "OPEN" &&
+          Object.entries(target).every(([key, value]) => r[key as keyof Report] === value),
+      );
+    },
+    async update(id, fields) {
+      const report = reports.get(id);
+      if (!report) throw new Error(`Report ${id} not found`);
+      Object.assign(report, fields);
+      return { ...report };
+    },
     async handle(id, handling) {
       const report = reports.get(id);
       if (report?.status !== "OPEN") return null;

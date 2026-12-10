@@ -1,21 +1,14 @@
 import type { createRoomManager } from "../../game/runtime/room-manager";
 import { prisma } from "../../infra/prisma";
 import { type Storage, storage } from "../../infra/storage";
-import type { AdminActor } from "../admin/admin-auth";
 import { type AuditLog, auditLog } from "../audit/service";
 import { type ModerationService, moderationService } from "../moderation/service";
 import { roomManager } from "../rooms/manager";
 import { type SoundService, soundService } from "../sounds/service";
 import { type TakeService, takeService } from "../takes/service";
 import { createPrismaReportRepository, type ReportRepository } from "./repository";
-import type {
-  CreateReportInput,
-  CreateReportResult,
-  Report,
-  ReportAction,
-  ReportFilters,
-  ResolveResult,
-} from "./types";
+import { createReportResolution } from "./resolve";
+import type { CreateReportInput, CreateReportResult, NewReport, ReportFilters } from "./types";
 
 const REPORT_AUDIO_PREFIX = "reports/";
 
@@ -44,16 +37,44 @@ export function createReportService({
   newId?: () => string;
   now?: () => Date;
 }) {
-  async function deleteContent(report: Report): Promise<boolean> {
-    if (report.targetType === "SOUND" && report.soundId) {
-      return (await sounds.update(report.soundId, { active: false })).ok;
-    }
-    if (!report.audioKey) return false;
-    await files.delete(report.audioKey);
-    return true;
+  async function playerReport(
+    room: NonNullable<ReturnType<Rooms["get"]>>,
+    base: Omit<
+      NewReport,
+      "targetType" | "soundId" | "reportedUserId" | "reportedNickname" | "roundId"
+    >,
+    reporterId: string,
+    target: { playerId: string; roundId?: string },
+  ): Promise<CreateReportResult> {
+    const reported = room.players.find((p) => p.id === target.playerId);
+    if (!reported) return { ok: false, code: "PLAYER_NOT_FOUND" };
+    if (reported.id === reporterId) return { ok: false, code: "CANNOT_REPORT_SELF" };
+    const key = {
+      roomCode: base.roomCode,
+      reporterNickname: base.reporterNickname,
+      targetType: "PLAYER" as const,
+      reportedNickname: reported.nickname,
+      soundId: null,
+      roundId: target.roundId ?? null,
+    };
+    if (await repository.hasOpen(key)) return { ok: false, code: "ALREADY_REPORTED" };
+    const audio = target.roundId && takes.recording(room.code, target.roundId, reported.id);
+    const audioKey = audio ? `${REPORT_AUDIO_PREFIX}${base.id}.mp3` : null;
+    if (audio && audioKey) await files.upload(audioKey, audio, "audio/mpeg");
+    const report = await repository.create({
+      ...base,
+      ...key,
+      reportedUserId: reported.userId,
+      audioKey,
+    });
+    return { ok: true, report };
   }
 
+  const { resolve } = createReportResolution({ repository, files, sounds, moderation, audit, now });
+
   return {
+    resolve,
+
     async create({
       code,
       sessionToken,
@@ -75,33 +96,18 @@ export function createReportService({
         comment: comment ?? null,
         audioKey: null,
       };
-      if (target.type === "SOUND") {
-        if (!room.references.has(target.soundId)) return { ok: false, code: "SOUND_NOT_IN_ROOM" };
-        const report = await repository.create({
-          ...base,
-          targetType: "SOUND",
-          soundId: target.soundId,
-          reportedUserId: null,
-          reportedNickname: null,
-          roundId: null,
-        });
-        return { ok: true, report };
-      }
-      const reported = room.players.find((p) => p.id === target.playerId);
-      if (!reported) return { ok: false, code: "PLAYER_NOT_FOUND" };
-      if (reported.id === reporter.id) return { ok: false, code: "CANNOT_REPORT_SELF" };
-      const audio = target.roundId && takes.recording(code, target.roundId, reported.id);
-      const audioKey = audio ? `${REPORT_AUDIO_PREFIX}${base.id}.mp3` : null;
-      if (audio && audioKey) await files.upload(audioKey, audio, "audio/mpeg");
-      const report = await repository.create({
-        ...base,
-        targetType: "PLAYER",
-        soundId: null,
-        reportedUserId: reported.userId,
-        reportedNickname: reported.nickname,
-        roundId: target.roundId ?? null,
-        audioKey,
-      });
+      if (target.type === "PLAYER") return playerReport(room, base, reporter.id, target);
+      if (!room.references.has(target.soundId)) return { ok: false, code: "SOUND_NOT_IN_ROOM" };
+      const key = {
+        roomCode: code,
+        reporterNickname: reporter.nickname,
+        targetType: "SOUND" as const,
+        reportedNickname: null,
+        soundId: target.soundId,
+        roundId: null,
+      };
+      if (await repository.hasOpen(key)) return { ok: false, code: "ALREADY_REPORTED" };
+      const report = await repository.create({ ...base, ...key, reportedUserId: null });
       return { ok: true, report };
     },
 
@@ -112,33 +118,6 @@ export function createReportService({
     async audio(id: string) {
       const report = await repository.findById(id);
       return report?.audioKey ? files.read(report.audioKey) : null;
-    },
-
-    async resolve(actor: AdminActor, id: string, action: ReportAction): Promise<ResolveResult> {
-      const report = await repository.findById(id);
-      if (!report) return { ok: false, code: "REPORT_NOT_FOUND" };
-      if (report.status !== "OPEN") return { ok: false, code: "REPORT_ALREADY_HANDLED" };
-      let resolution: string = action.action;
-      if (action.action === "DELETE_CONTENT" && !(await deleteContent(report))) {
-        return { ok: false, code: "NOTHING_TO_DELETE" };
-      }
-      if (action.action === "SANCTION") {
-        if (!report.reportedUserId) return { ok: false, code: "TARGET_NOT_SANCTIONABLE" };
-        const sanctioned = await moderation.sanction(actor, report.reportedUserId, action.sanction);
-        if (!sanctioned.ok) return sanctioned;
-        resolution = `SANCTION:${sanctioned.sanction.id}`;
-      }
-      const handled = await repository.handle(id, {
-        status: action.action === "DISMISS" ? "DISMISSED" : "RESOLVED",
-        handledById: actor.userId,
-        handledAt: now(),
-        resolution,
-        ...(action.action === "DELETE_CONTENT" &&
-          report.targetType === "PLAYER" && { audioKey: null }),
-      });
-      if (!handled) return { ok: false, code: "REPORT_ALREADY_HANDLED" };
-      await audit.record(actor, "report.resolve", { type: "report", id }, { resolution });
-      return { ok: true, report: handled };
     },
   };
 }

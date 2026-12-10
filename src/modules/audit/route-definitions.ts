@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { errorContent } from "../../http/openapi";
+import { invalidRequest } from "../../http/openapi";
 import { pageQuerySchema, pageSchema } from "../../http/pagination";
+import { limits } from "../../lib/limits";
 import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
 
 const auditEntrySchema = z
@@ -22,9 +23,9 @@ export const listAuditRoute = createRoute({
   request: {
     query: pageQuerySchema.extend({
       actorId: z.uuid().optional(),
-      action: z.string().max(60).optional(),
-      targetType: z.string().max(30).optional(),
-      targetId: z.string().max(60).optional(),
+      action: z.string().max(limits.adminSearchMaxLength).optional(),
+      targetType: z.string().max(limits.adminSearchMaxLength).optional(),
+      targetId: z.string().max(limits.adminSearchMaxLength).optional(),
     }),
   },
   responses: {
@@ -32,7 +33,7 @@ export const listAuditRoute = createRoute({
       description: "Journal des actions d'administration, de la plus récente à la plus ancienne",
       content: { "application/json": { schema: pageSchema(auditEntrySchema) } },
     },
-    400: { description: "`INVALID_REQUEST`", content: errorContent },
+    400: invalidRequest,
     ...adminAuthResponses,
   },
 });

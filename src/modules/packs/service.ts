@@ -20,8 +20,9 @@ export function createPackService({
       return repository.list();
     },
 
-    listPublished() {
-      return repository.list({ published: true });
+    async listPublished() {
+      const published = await repository.list({ published: true });
+      return published.filter((pack) => pack.activeSoundCount > 0);
     },
 
     async get(id: string): Promise<PackResult<"PACK_NOT_FOUND">> {

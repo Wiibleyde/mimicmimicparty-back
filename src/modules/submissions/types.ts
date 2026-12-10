@@ -27,6 +27,10 @@ export type Review = {
   soundId: string | null;
 };
 
+export type SubmissionFields = Partial<
+  Pick<Submission, "status" | "reviewerId" | "reviewedAt" | "reviewComment" | "soundId">
+>;
+
 export type SubmissionReviewed = Pick<Submission, "id" | "authorId" | "name"> & {
   status: ReviewStatus;
   comment: string | null;

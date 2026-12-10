@@ -1,10 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  binarySchema,
   errorContent,
   idParams,
   invalidRequest,
   jsonContent,
-  mp3Content,
   rangeHeaders,
 } from "../../http/openapi";
 import { pageQuerySchema, pageSchema } from "../../http/pagination";
@@ -12,6 +12,7 @@ import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
 import { acceptSchema, declineSchema, submissionSchema } from "./schemas";
 import { SUBMISSION_STATUSES } from "./types";
 
+const originalAudio = { "audio/*": { schema: binarySchema } };
 const notFound = { description: "`SUBMISSION_NOT_FOUND`", content: errorContent };
 const alreadyReviewed = {
   description: "`ALREADY_REVIEWED` : la proposition n'est plus en attente",
@@ -39,8 +40,11 @@ export const submissionAudioRoute = createRoute({
   security: adminSecurity,
   request: { params: idParams, headers: rangeHeaders },
   responses: {
-    200: { description: "Fichier envoyé par l'auteur", content: mp3Content },
-    206: { description: "Plage demandée par `Range`", content: mp3Content },
+    200: {
+      description: "Fichier envoyé par l'auteur, dans son format d'origine (MP3, WAV, OGG ou FLAC)",
+      content: originalAudio,
+    },
+    206: { description: "Plage demandée par `Range`", content: originalAudio },
     400: invalidRequest,
     ...adminAuthResponses,
     404: notFound,

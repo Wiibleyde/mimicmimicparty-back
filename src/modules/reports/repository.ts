@@ -1,13 +1,15 @@
 import type { PrismaClient } from "../../generated/prisma/client";
 import { type Page, skipTake } from "../../lib/pagination";
-import type { NewReport, Report, ReportFilters, ReportHandling } from "./types";
+import type { NewReport, Report, ReportFilters, ReportHandling, ReportTargetKey } from "./types";
 
 export interface ReportRepository {
   create(report: NewReport): Promise<Report>;
   list(filters: ReportFilters): Promise<Page<Report>>;
   findById(id: string): Promise<Report | null>;
-  /** N'écrit que si le signalement est encore ouvert. */
+  hasOpen(target: ReportTargetKey): Promise<boolean>;
+  /** N'écrit que si le signalement est encore ouvert : réserve son traitement. */
   handle(id: string, handling: ReportHandling): Promise<Report | null>;
+  update(id: string, fields: Partial<ReportHandling> & { audioKey?: null }): Promise<Report>;
 }
 
 export function createPrismaReportRepository(prisma: PrismaClient): ReportRepository {
@@ -25,6 +27,12 @@ export function createPrismaReportRepository(prisma: PrismaClient): ReportReposi
     },
     findById(id) {
       return prisma.report.findUnique({ where: { id } });
+    },
+    async hasOpen(target) {
+      return (await prisma.report.count({ where: { ...target, status: "OPEN" } })) > 0;
+    },
+    update(id, fields) {
+      return prisma.report.update({ where: { id }, data: fields });
     },
     async handle(id, handling) {
       const { count } = await prisma.report.updateMany({

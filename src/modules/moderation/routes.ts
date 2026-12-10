@@ -76,8 +76,11 @@ export function createModerationRoutes({
       return c.json(sanctionBody(result.sanction), 201);
     })
     .openapi(liftRestrictionsRoute, async (c) => {
-      const lifted = await moderation.liftRestrictions(adminActor(c), c.req.valid("param").id);
-      if (!lifted) return c.json(userNotFound, 404);
+      const result = await moderation.liftRestrictions(adminActor(c), c.req.valid("param").id);
+      if (!result.ok) {
+        const { status, message } = sanctionErrors[result.code];
+        return c.json(errorBody(result.code, message), status);
+      }
       return c.body(null, 204);
     });
 }

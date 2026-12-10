@@ -5,6 +5,10 @@ const id = "00000000-0000-4000-8000-000000000001";
 
 test.each([
   ["GET", "/admin/sounds"],
+  ["GET", `/admin/sounds/${id}/features`],
+  ["GET", `/admin/packs/${id}`],
+  ["GET", `/admin/submissions/${id}/audio`],
+  ["GET", `/admin/reports/${id}/audio`],
   ["PATCH", `/admin/sounds/${id}`],
   ["GET", "/admin/packs"],
   ["POST", "/admin/packs"],

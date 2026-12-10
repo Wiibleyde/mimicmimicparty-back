@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { adminSetup, keyHeaders } from "../admin/admin-fixtures";
 import { createAuditRoutes } from "./routes";
+import { createAuditLog } from "./service";
 
 async function setup() {
   const admin = await adminSetup();
@@ -34,4 +35,17 @@ test("liste le journal du plus récent au plus ancien, filtré par action", asyn
 test("réserve le journal aux admins", async () => {
   const { router, moderator } = await setup();
   expect((await router.request("/admin/audit", { headers: moderator.headers })).status).toBe(403);
+});
+
+test("une écriture d'audit qui échoue ne fait pas échouer l'action", async () => {
+  const failing = createAuditLog({
+    create: async () => {
+      throw new Error("db down");
+    },
+    list: async () => ({ items: [], total: 0 }),
+  });
+  await failing.record({ userId: null, role: "ADMIN" }, "sound.create", {
+    type: "sound",
+    id: "s1",
+  });
 });

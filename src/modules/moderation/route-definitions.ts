@@ -10,6 +10,11 @@ import {
   userSummarySchema,
 } from "./schemas";
 
+const rankForbidden = {
+  description:
+    "`FORBIDDEN` (rôle), `CANNOT_SANCTION_SELF`, ou `INSUFFICIENT_RANK` : le compte visé a un rôle égal ou supérieur",
+  content: errorContent,
+};
 const userNotFound = { description: "`USER_NOT_FOUND`", content: errorContent };
 
 export const searchUsersRoute = createRoute({
@@ -68,11 +73,7 @@ export const sanctionRoute = createRoute({
     },
     400: invalidRequest,
     401: adminAuthResponses[401],
-    403: {
-      description:
-        "`FORBIDDEN` (rôle), `CANNOT_SANCTION_SELF`, ou `INSUFFICIENT_RANK` : le compte visé a un rôle égal ou supérieur",
-      content: errorContent,
-    },
+    403: rankForbidden,
     404: userNotFound,
   },
 });
@@ -85,7 +86,8 @@ export const liftRestrictionsRoute = createRoute({
   responses: {
     204: { description: "Ban et mute levés ; l'historique des sanctions est conservé" },
     400: invalidRequest,
-    ...adminAuthResponses,
+    401: adminAuthResponses[401],
+    403: rankForbidden,
     404: userNotFound,
   },
 });

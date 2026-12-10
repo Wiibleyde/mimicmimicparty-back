@@ -9,7 +9,7 @@ import { createReportService } from "./service";
 const ROUND = "00000000-0000-4000-8000-0000000000c1";
 const SOUND = "00000000-0000-4000-8000-0000000000d1";
 
-async function setup() {
+async function setup({ soundUpdateFails = false } = {}) {
   const moderation = await moderationSetup();
   const rooms = testRoomManager();
   const host = rooms.create("Alice", undefined, {
@@ -34,6 +34,7 @@ async function setup() {
     },
     sounds: {
       update: async (id) => {
+        if (soundUpdateFails) return { ok: false, code: "SOUND_NOT_FOUND" };
         deactivated.push(id);
         return { ok: true, sound: {} as never };
       },
@@ -88,6 +89,16 @@ describe("POST /rooms/{code}/reports", () => {
     expect(await res.json()).toMatchObject({ error: { code } });
   });
 
+  test("refuse un second signalement ouvert sur la même cible", async () => {
+    const ctx = await setup();
+    const body = { target: { type: "SOUND", soundId: SOUND }, reason: "OTHER" };
+    expect((await ctx.report(body)).status).toBe(201);
+    const again = await ctx.report(body);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ error: { code: "ALREADY_REPORTED" } });
+    expect((await ctx.report(body, ctx.host.sessionToken)).status).toBe(201);
+  });
+
   test("refuse de se signaler soi-même ou sans session", async () => {
     const ctx = await setup();
     const self = await ctx.report({
@@ -113,6 +124,44 @@ describe("POST /admin/reports/{id}/resolve", () => {
     expect(await res.json()).toMatchObject({ status: "DISMISSED", handledById: ctx.moderator.id });
     expect((await ctx.resolve(id, { action: "DISMISS" })).status).toBe(409);
     expect(ctx.auditEntries[0]).toMatchObject({ action: "report.resolve", targetId: id });
+  });
+
+  test("traite une seule fois deux résolutions simultanées", async () => {
+    const ctx = await setup();
+    const id = await created(
+      await ctx.report({
+        target: { type: "PLAYER", playerId: ctx.host.playerId },
+        reason: "CHEATING",
+      }),
+    );
+    const sanction = { action: "SANCTION", sanction: { type: "WARNING", reason: "Triche" } };
+    const statuses = await Promise.all([ctx.resolve(id, sanction), ctx.resolve(id, sanction)]);
+    expect(statuses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(ctx.sanctioned).toHaveLength(1);
+  });
+
+  test("rouvre le signalement si l'action échoue", async () => {
+    const ctx = await setup({ soundUpdateFails: true });
+    const id = await created(
+      await ctx.report({ target: { type: "SOUND", soundId: SOUND }, reason: "OTHER" }),
+    );
+    expect((await ctx.resolve(id, { action: "DELETE_CONTENT" })).status).toBe(422);
+    expect((await ctx.resolve(id, { action: "DISMISS" })).status).toBe(200);
+  });
+
+  test("supprime l'imitation conservée même en classant sans suite", async () => {
+    const ctx = await setup();
+    const id = await created(
+      await ctx.report({
+        target: { type: "PLAYER", playerId: ctx.host.playerId, roundId: ROUND },
+        reason: "OTHER",
+      }),
+    );
+    expect(await ctx.files.exists(`reports/${id}.mp3`)).toBe(true);
+    expect(await (await ctx.resolve(id, { action: "DISMISS" })).json()).toMatchObject({
+      audioUrl: null,
+    });
+    expect(await ctx.files.exists(`reports/${id}.mp3`)).toBe(false);
   });
 
   test("supprime l'imitation conservée", async () => {

@@ -31,9 +31,12 @@ export type NewReport = Omit<
   "status" | "handledById" | "handledAt" | "resolution" | "createdAt"
 >;
 
-export type ReportHandling = Pick<Report, "status" | "handledById" | "handledAt" | "resolution"> & {
-  audioKey?: null;
-};
+export type ReportHandling = Pick<Report, "status" | "handledById" | "handledAt" | "resolution">;
+
+export type ReportTargetKey = Pick<
+  Report,
+  "roomCode" | "reporterNickname" | "targetType" | "reportedNickname" | "soundId" | "roundId"
+>;
 
 type ReportTarget =
   | { type: "PLAYER"; playerId: string; roundId?: string }
@@ -52,7 +55,8 @@ export type CreateReportError =
   | "INVALID_SESSION"
   | "PLAYER_NOT_FOUND"
   | "CANNOT_REPORT_SELF"
-  | "SOUND_NOT_IN_ROOM";
+  | "SOUND_NOT_IN_ROOM"
+  | "ALREADY_REPORTED";
 
 export type CreateReportResult =
   | { ok: true; report: Report }

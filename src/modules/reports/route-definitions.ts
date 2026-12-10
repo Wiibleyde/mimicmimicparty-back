@@ -36,6 +36,10 @@ export const createReportRoute = createRoute({
         "`ROOM_NOT_FOUND`, `PLAYER_NOT_FOUND` ou `SOUND_NOT_IN_ROOM` (son absent de cette partie)",
       content: errorContent,
     },
+    409: {
+      description: "`ALREADY_REPORTED` : ce joueur a déjà un signalement ouvert sur cette cible",
+      content: errorContent,
+    },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });

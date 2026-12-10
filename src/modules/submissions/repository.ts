@@ -1,12 +1,13 @@
 import type { PrismaClient } from "../../generated/prisma/client";
 import { type Page, type PageQuery, skipTake } from "../../lib/pagination";
-import type { Review, Submission, SubmissionStatus } from "./types";
+import type { Review, Submission, SubmissionFields, SubmissionStatus } from "./types";
 
 export interface SubmissionRepository {
   list(status: SubmissionStatus | undefined, page: PageQuery): Promise<Page<Submission>>;
   findById(id: string): Promise<Submission | null>;
   /** N'écrit que si la proposition est encore en attente : deux modérateurs ne la traitent pas deux fois. */
   review(id: string, review: Review): Promise<Submission | null>;
+  update(id: string, fields: SubmissionFields): Promise<Submission>;
 }
 
 export function createPrismaSubmissionRepository(prisma: PrismaClient): SubmissionRepository {
@@ -25,6 +26,9 @@ export function createPrismaSubmissionRepository(prisma: PrismaClient): Submissi
     },
     findById(id) {
       return prisma.soundSubmission.findUnique({ where: { id } });
+    },
+    update(id, fields) {
+      return prisma.soundSubmission.update({ where: { id }, data: fields });
     },
     async review(id, review) {
       const { count } = await prisma.soundSubmission.updateMany({

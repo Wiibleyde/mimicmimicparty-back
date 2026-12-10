@@ -15,12 +15,12 @@ const SOUND_ID = "00000000-0000-4000-8000-0000000000b1";
 async function setup({ nameTaken = false } = {}) {
   const admin = await adminSetup();
   const files = createMemoryStorage();
-  await files.upload("submissions/chat.mp3", new Uint8Array([1, 2, 3]).buffer, "audio/mpeg");
+  await files.upload("submissions/chat.wav", new Uint8Array([1, 2, 3]).buffer, "audio/mpeg");
   const repository = createMemorySubmissionRepository();
   const submission = repository.save({
     authorId: AUTHOR,
     name: "Chat",
-    fileKey: "submissions/chat.mp3",
+    fileKey: "submissions/chat.wav",
   });
   const added: NewSoundInput[] = [];
   const reviewed: SubmissionReviewed[] = [];
@@ -52,6 +52,7 @@ describe("file des propositions", () => {
     const audioUrl = `/admin/submissions/${submission.id}/audio`;
     expect(await res.json()).toMatchObject({ total: 1, items: [{ name: "Chat", audioUrl }] });
     const audio = await router.request(audioUrl, { headers: moderator.headers });
+    expect(audio.headers.get("content-type")).toBe("audio/wav");
     expect(new Uint8Array(await audio.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
@@ -95,6 +96,19 @@ describe("POST /admin/submissions/{id}/accept", () => {
     );
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "NAME_TAKEN" } });
+    const list = await router.request("/admin/submissions?status=PENDING", {
+      headers: moderator.headers,
+    });
+    expect(await list.json()).toMatchObject({ total: 1, items: [{ reviewerId: null }] });
+  });
+
+  test("n'ajoute qu'un son pour deux acceptations simultanées", async () => {
+    const ctx = await setup();
+    const url = `/admin/submissions/${ctx.submission.id}/accept`;
+    const accept = () => ctx.router.request(url, postJson(ctx.moderator.headers, {}));
+    const statuses = await Promise.all([accept(), accept()]);
+    expect(statuses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(ctx.added).toHaveLength(1);
   });
 
   test("répond 404 pour une proposition inconnue", async () => {

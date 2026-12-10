@@ -33,3 +33,5 @@ export type SanctionInput = { type: SanctionType; reason: string; durationHours?
 export type SanctionError = "USER_NOT_FOUND" | "CANNOT_SANCTION_SELF" | "INSUFFICIENT_RANK";
 
 export type SanctionResult = { ok: true; sanction: Sanction } | { ok: false; code: SanctionError };
+
+export type LiftResult = { ok: true } | { ok: false; code: SanctionError };

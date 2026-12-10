@@ -25,7 +25,7 @@ async function setup() {
     const res = await send("POST", "/admin/packs", { name });
     return ((await res.json()) as { id: string }).id;
   };
-  return { ...admin, router, send, create };
+  return { ...admin, router, send, create, sounds };
 }
 
 describe("gestion des packs", () => {
@@ -83,6 +83,15 @@ describe("gestion des packs", () => {
     const { router, moderator } = await setup();
     expect((await router.request("/admin/packs", { headers: moderator.headers })).status).toBe(403);
   });
+});
+
+test("GET /packs cache un pack publié dont tous les sons ont été désactivés", async () => {
+  const { router, send, create, sounds } = await setup();
+  const id = await create();
+  await send("PUT", `/admin/packs/${id}/sounds`, { soundIds: [ACTIVE] });
+  await send("PATCH", `/admin/packs/${id}`, { published: true });
+  sounds.set(ACTIVE, { active: false });
+  expect(await (await router.request("/packs")).json()).toEqual({ packs: [] });
 });
 
 test("GET /packs ne liste que les packs publiés, sans authentification", async () => {

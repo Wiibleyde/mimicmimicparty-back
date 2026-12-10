@@ -5,7 +5,7 @@ import { outranks } from "../admin/permissions";
 import { type AuditLog, auditLog } from "../audit/service";
 import { type ModerationEvents, moderationEvents } from "./events";
 import { createPrismaModerationRepository, type ModerationRepository } from "./repository";
-import type { SanctionInput, SanctionResult } from "./types";
+import type { LiftResult, SanctionError, SanctionInput, SanctionResult } from "./types";
 
 const HOUR_MS = 60 * 60 * 1000;
 const USER_TARGET = "user";
@@ -23,6 +23,14 @@ export function createModerationService({
   events: ModerationEvents;
   now?: () => Date;
 }) {
+  async function checkTarget(actor: AdminActor, userId: string): Promise<SanctionError | null> {
+    const target = await repository.findUser(userId);
+    if (!target) return "USER_NOT_FOUND";
+    if (actor.userId === userId) return "CANNOT_SANCTION_SELF";
+    if (!outranks(actor.role, target.role)) return "INSUFFICIENT_RANK";
+    return null;
+  }
+
   return {
     searchUsers(query: string | undefined, page: PageQuery) {
       return repository.searchUsers(query, page);
@@ -38,10 +46,8 @@ export function createModerationService({
       userId: string,
       input: SanctionInput,
     ): Promise<SanctionResult> {
-      const target = await repository.findUser(userId);
-      if (!target) return { ok: false, code: "USER_NOT_FOUND" };
-      if (actor.userId === userId) return { ok: false, code: "CANNOT_SANCTION_SELF" };
-      if (!outranks(actor.role, target.role)) return { ok: false, code: "INSUFFICIENT_RANK" };
+      const denied = await checkTarget(actor, userId);
+      if (denied) return { ok: false, code: denied };
       const at = now();
       const expiresAt =
         input.type !== "WARNING" && input.durationHours
@@ -61,10 +67,13 @@ export function createModerationService({
       return { ok: true, sanction };
     },
 
-    async liftRestrictions(actor: AdminActor, userId: string): Promise<boolean> {
-      if (!(await repository.liftRestrictions(userId))) return false;
+    async liftRestrictions(actor: AdminActor, userId: string): Promise<LiftResult> {
+      const denied = await checkTarget(actor, userId);
+      if (denied) return { ok: false, code: denied };
+      if (!(await repository.liftRestrictions(userId)))
+        return { ok: false, code: "USER_NOT_FOUND" };
       await audit.record(actor, "sanction.lift", { type: USER_TARGET, id: userId });
-      return true;
+      return { ok: true };
     },
 
     async isMuted(userId: string): Promise<boolean> {
