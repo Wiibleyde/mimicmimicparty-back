@@ -7,7 +7,7 @@ describe("roomManager.start", () => {
     const rooms = testRoomManager();
     const { room, playerId } = rooms.create("Alice");
     expect(await rooms.start(room.code, playerId)).toEqual({ ok: true, room });
-    expect(room.game.phase).toBe("loading");
+    expect(room.game.phase).toBe("wheel");
     expect(await rooms.start(room.code, playerId)).toEqual({
       ok: false,
       code: "GAME_ALREADY_STARTED",

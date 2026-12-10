@@ -7,6 +7,7 @@ const freeMode: GameMode = {
   rounds: 3,
   uniqueSounds: false,
   durations: {
+    wheelMs: 1,
     listeningMs: 1,
     countdownMs: 0,
     imitatingMs: 1,

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, spyOn } from "bun:test";
 import { transition } from "../game/core/machine";
 import type { GameEvent, GameState } from "../game/core/types";
+import type { Room } from "../game/runtime/room";
 import type { SoundFeatures } from "../game/scoring/features";
 import { app } from "../http/app";
 import { roomManager } from "../modules/rooms/manager";
@@ -94,8 +95,14 @@ export function play(game: GameState, steps: (GameEvent | "tick")[]): GameState 
   );
 }
 
+export function instantWheel(room: Room) {
+  const { mode } = room.game;
+  room.game = { ...room.game, mode: { ...mode, durations: { ...mode.durations, wheelMs: 0 } } };
+}
+
 export const imitatingSteps = (ids: string[]): (GameEvent | "tick")[] => [
   { type: "start", playerIds: ids, soundIds: ["sound-a"] },
+  "tick",
   ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
   "tick",
 ];

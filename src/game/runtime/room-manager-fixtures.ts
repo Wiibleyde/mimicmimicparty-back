@@ -1,6 +1,8 @@
 import { waitFor } from "../../testing/wait-for";
+import type { GameMode } from "../core/types";
+import { classicMode } from "../modes/classic";
 import { MIN_ONSET_GAP_MS, type SoundFeatures } from "../scoring/features";
-import type { SoundCatalog } from "./room";
+import type { Room, SoundCatalog } from "./room";
 import { createRoomManager } from "./room-manager";
 
 export const reference: SoundFeatures = {
@@ -20,8 +22,22 @@ export const catalog: SoundCatalog = {
 
 export type TestOptions = Parameters<typeof createRoomManager>[1] & { soundCatalog?: SoundCatalog };
 
+const instantWheel: GameMode = {
+  ...classicMode,
+  durations: { ...classicMode.durations, wheelMs: 0 },
+};
+
 export function testRoomManager({ soundCatalog = catalog, ...options }: TestOptions = {}) {
-  return createRoomManager(soundCatalog, { random: () => 0, ...options });
+  return createRoomManager(soundCatalog, { random: () => 0, mode: instantWheel, ...options });
+}
+
+export async function startGame(
+  rooms: ReturnType<typeof testRoomManager>,
+  room: Room,
+  playerId: string,
+) {
+  await rooms.start(room.code, playerId);
+  await waitFor(() => room.game.phase === "loading");
 }
 
 export function worstCase(durationMs: number, hopMs: number, shift: number): SoundFeatures {
@@ -40,6 +56,7 @@ export const quickMode = {
   rounds: 1,
   uniqueSounds: false,
   durations: {
+    wheelMs: 5,
     listeningMs: 5,
     countdownMs: 0,
     imitatingMs: 5,
@@ -77,7 +94,7 @@ export async function revealingRoom(random: () => number) {
   const bob = rooms.join(room.code, "Bob");
   if (!bob.ok) throw new Error(bob.code);
   rooms.setLobbyReady(room.code, bob.playerId, true);
-  await rooms.start(room.code, aliceId);
+  await startGame(rooms, room, aliceId);
   const roundId = room.game.round?.id ?? "";
   for (const id of [aliceId, bob.playerId]) rooms.ready(room.code, id, roundId);
   await waitFor(() => room.game.phase === "imitating");

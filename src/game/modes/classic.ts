@@ -5,6 +5,7 @@ export const classicMode: GameMode = {
   rounds: 3,
   uniqueSounds: true,
   durations: {
+    wheelMs: 6_000,
     listeningMs: 10_000,
     countdownMs: 3_000,
     imitatingMs: 15_000,

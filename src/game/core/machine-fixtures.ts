@@ -6,6 +6,7 @@ export const mode: GameMode = {
   rounds: 2,
   uniqueSounds: false,
   durations: {
+    wheelMs: 40,
     listeningMs: 100,
     countdownMs: 0,
     imitatingMs: 200,
@@ -50,7 +51,7 @@ export const submit = (playerId: string, durationMs = 100, total = 50): GameEven
   score: { total, pitch: total, rhythm: null },
 });
 export const leave = (playerId: string): GameEvent => ({ type: "player_left", playerId });
-export const loaded: Step[] = [start, ready("a"), ready("b")];
+export const loaded: Step[] = [start, "tick", ready("a"), ready("b")];
 export const imitating: Step[] = [...loaded, "tick"];
 export const revealing: Step[] = [...imitating, submit("a", 120), submit("b", 80)];
 export const schedule = (state: GameState, delayMs: number) => ({

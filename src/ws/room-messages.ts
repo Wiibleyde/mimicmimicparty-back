@@ -1,6 +1,12 @@
 import { favoriteResults } from "../game/core/favorites";
 import { computeLeaderboard } from "../game/core/leaderboard";
-import { revealedPlayerId, revealedScore, visibleScores } from "../game/core/selectors";
+import {
+  revealedPlayerId,
+  revealedScore,
+  revealedTotal,
+  ruledScores,
+  visibleScores,
+} from "../game/core/selectors";
 import type { Room } from "../game/runtime/room";
 import { roundResults } from "../game/scoring/take";
 import { playbackPath } from "../modules/sounds/service";
@@ -22,6 +28,7 @@ function phaseChanged(room: Room): ServerMessage {
             id: round.id,
             index: round.index,
             total: rounds,
+            rule: round.rule,
             soundId: round.soundId,
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
@@ -30,6 +37,7 @@ function phaseChanged(room: Room): ServerMessage {
             revealedPlayerId: revealedPlayerId(round),
             takeUrl: takeService.revealedTakeUrl(room),
             revealedScore: revealedScore(room.game),
+            revealedTotal: revealedTotal(room.game),
             scores: visibleScores(room.game),
           }
         : null,
@@ -50,7 +58,7 @@ export function readyProgress({ game }: Room): ServerMessage | undefined {
 export function phaseMessages(room: Room): ServerMessage[] {
   const { phase, round, playerIds } = room.game;
   const messages: ServerMessage[] = [];
-  if (phase === "loading" && round?.index === 0) messages.push({ type: "game_started" });
+  if (phase === "wheel" && round?.index === 0) messages.push({ type: "game_started" });
   messages.push(phaseChanged(room));
   const progress = readyProgress(room);
   if (phase === "loading" && progress) messages.push(progress);
@@ -63,7 +71,7 @@ export function phaseMessages(room: Room): ServerMessage[] {
   if (phase === "results" && round) {
     messages.push({
       type: "round_results",
-      payload: roundResults(round.id, playerIds, round.scores),
+      payload: roundResults(round.id, playerIds, ruledScores(round)),
     });
   }
   if (phase === "results" || phase === "finished") {

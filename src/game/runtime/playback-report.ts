@@ -8,7 +8,12 @@ export function recordPlayback(
   playedAt: number,
 ): PlaybackResult {
   const round = room?.game.round;
-  if (!room || round?.id !== roundId || round.startAt === undefined) {
+  if (
+    !room ||
+    round?.id !== roundId ||
+    round.startAt === undefined ||
+    room.game.phase === "wheel"
+  ) {
     return { ok: false, code: "ROUND_NOT_FOUND" };
   }
   if (round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };

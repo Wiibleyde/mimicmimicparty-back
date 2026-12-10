@@ -1,4 +1,4 @@
-# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125, SCRUM-122, SCRUM-227)
+# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125, SCRUM-122, SCRUM-227, SCRUM-374)
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
@@ -9,6 +9,7 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 | `src/game/core/round-steps.ts`      | Entrée dans chaque phase d'un round (chargement, écoute, imitation, reveal) |
 | `src/game/core/selectors.ts`        | Lecture de l'état : joueur révélé, score révélé, scores visibles            |
 | `src/game/core/favorites.ts`        | Coups de cœur : vote autorisé, décompte de la manche, totaux de la partie   |
+| `src/game/core/wheel-rules.ts`      | Roue : catalogue des règles, tirage, effet sur le score                     |
 | `src/game/modes/classic.ts`         | Mode classique : nombre de rounds et durée des phases                       |
 | `src/game/runtime/room-dispatch.ts` | Exécute les effets : timer de phase, notification des changements           |
 | `src/ws/room-broadcast.ts`          | S'abonne aux changements de salle et diffuse les messages                   |
@@ -17,8 +18,8 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 ## Phases
 
 ```
-lobby -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> loading (round suivant)
-                                                                               \-> finished (dernier round) -> lobby (play_again)
+lobby -> wheel -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> wheel (round suivant)
+                                                                                        \-> finished (dernier round) -> lobby (play_again)
 ```
 
 Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
@@ -26,7 +27,8 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 | Phase       | Entrée                                                                                                             | Sortie                                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | `lobby`     | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                |
-| `loading`   | Lancement de la partie, ou fin des résultats                                                                       | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
+| `wheel`     | Lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier                                   | `deadline` = entrée + `wheelMs`                                                                                                   |
+| `loading`   | Fin de la roue                                                                                                     | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
 | `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                           |
 | `imitating` | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                   |
 | `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
@@ -43,6 +45,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 | ----------------- | ------ |
 | `rounds`          | 3      |
 | `uniqueSounds`    | oui    |
+| `wheelMs`         | 6 s    |
 | `listeningMs`     | 10 s   |
 | `countdownMs`     | 3 s    |
 | `imitatingMs`     | 15 s   |
@@ -71,6 +74,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
       "id": "...",
       "index": 0,
       "total": 3,
+      "rule": "echo",
       "soundId": "0b7e2429-9b5b-4844-83a1-ec353260dce0",
       "soundUrl": "/sounds/0b7e2429-9b5b-4844-83a1-ec353260dce0/playback.mp3",
       "startAt": 1761728400000,
@@ -88,7 +92,8 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 
 - `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
-- `startAt` : heure de lecture du son, `null` avant `listening`.
+- `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
+- `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#joueurs-exclus-scrum-87) du dépôt parent). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
 - `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
 - `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul). `revealedScore` : score détaillé `{ total, pitch, rhythm }` de ce joueur en `reveal`, `null` dans les autres phases.
@@ -96,7 +101,8 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
-- entrée en `loading` : `game_started` avant `phase_changed` pour le premier round, puis `ready_progress` ;
+- entrée en `wheel` : `game_started` avant `phase_changed` pour le premier round ;
+- entrée en `loading` : `ready_progress` ;
 - entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
 - entrée en `results` : `round_results`, `leaderboard` puis `favorites` ;
 - entrée en `finished` : `leaderboard` (classement final) puis `favorites`.
@@ -110,6 +116,29 @@ Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "pay
 | `ROUND_NOT_FOUND` | `roundId` différent du round en cours                   |
 | `INVALID_PHASE`   | `imitation_submitted` en dehors de la phase `imitating` |
 
+## Roue des règles (SCRUM-374)
+
+Avant chaque round, y compris le premier, la phase `wheel` tire une règle et la diffuse dans `phase_changed` (`round.rule`). La règle vaut pour tout le round, et le round suivant en tire une nouvelle (la même peut retomber).
+
+- Le tirage est fait par la machine avec `ctx.random` (le même aléatoire injectable que l'ordre de reveal), parmi les règles de `wheelRuleIds`, de façon uniforme.
+- La roue démarre dès l'entrée dans la phase : `startAt` = entrée, `deadline` = `startAt` + `wheelMs`. Contrairement à l'écoute, il n'y a pas de marge `ROUND_START_DELAY_MS` : un client qui reçoit le message en retard calcule la position de la roue à partir de `startAt` et de l'horloge serveur, et rattrape l'animation.
+- Le round (`id`, `soundId`, `rule`) est créé à l'entrée en `wheel`, puis passe en `loading` à la fin de la roue. Le front peut donc précharger le son pendant la roue, mais `ready` n'est pris en compte qu'en `loading` (ignoré en `wheel`).
+- `next` de l'hôte est refusé en `wheel` (`INVALID_PHASE`) : la roue va toujours au bout, pour que tous les joueurs voient la même règle.
+- `playback_started` est refusé en `wheel` (`ROUND_NOT_FOUND`, comme avant `listening`) : `startAt` y est le départ de la roue, pas celui de la lecture, et fausserait la mesure de synchro.
+
+| Règle (`rule`) | Effet                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `saturated`    | Sabotage : son original saturé pendant l'écoute (front)                                  |
+| `double`       | Score de chaque prise multiplié par 2                                                    |
+| `echo`         | Sabotage : écho sur le son original pendant l'écoute (front)                             |
+| `bonus`        | 50 points ajoutés au score de chaque prise scorée (pas à une prise sans pitch ni rythme) |
+| `transposed`   | Sabotage : son original transposé pendant l'écoute (front)                               |
+| `chopped`      | Sabotage : son original découpé pendant l'écoute (front)                                 |
+| `fart`         | Sabotage : bruit de pet par-dessus le son original pendant l'écoute (front)              |
+
+- Un sabotage ne change rien côté serveur : la prise est toujours comparée au son original, non modifié.
+- Les règles de score (`double`, `bonus`) s'appliquent au `total` de chaque prise (`applyRule`). L'état du round garde la note de la prise (`round.scores`, sur 100) ; la règle est appliquée là où les totaux sont dérivés (`ruledScores` et `revealedTotal` de `selectors.ts`). `revealedScore` reste la note de la prise, pour le verdict ; `revealedTotal`, `scores`, `round_results` et le classement portent le total modifié. Le front n'a donc pas à connaître les facteurs des règles. Un joueur qui n'a pas soumis garde 0, et `bonus` ne s'applique pas à une prise sans pitch ni rythme (prise muette, référence absente).
+
 ## Passer à la suite (SCRUM-125)
 
 En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "type": "next" }` : le serveur fait immédiatement la transition que ferait le timer (reveal suivant, `results`, round suivant ou `finished`), sans attendre la `deadline`. Sinon, l'étape se termine seule à sa `deadline`.
@@ -117,10 +146,10 @@ En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "ty
 - Chaque `next` avance d'une seule étape : deux `next` rapprochés passent deux étapes.
 - La nouvelle étape tire un nouveau `stepId` : le timer de l'étape abrégée est remplacé (ou périmé s'il n'y a plus de timer, en `finished`) et ne déclenche pas de seconde transition.
 
-| `error.code`    | Cas                                       |
-| --------------- | ----------------------------------------- |
-| `NOT_HOST`      | L'expéditeur n'est pas l'hôte             |
-| `INVALID_PHASE` | `next` en dehors de `reveal` et `results` |
+| `error.code`    | Cas                                                                |
+| --------------- | ------------------------------------------------------------------ |
+| `NOT_HOST`      | L'expéditeur n'est pas l'hôte                                      |
+| `INVALID_PHASE` | `next` en dehors de `reveal` et `results` (donc refusé en `wheel`) |
 
 ## Naviguer dans le reveal
 
@@ -228,7 +257,7 @@ Tout refus renvoie le code `INVALID_FAVORITE`, propre à ce message : le client 
 
 - Un seul timer par salle : chaque nouvelle phase remplace le précédent. Il est annulé quand la salle se vide.
 - Chaque entrée de phase minutée (et chaque reveal) tire un jeton `stepId`, porté par l'événement `timeout` : un timer périmé (étape déjà remplacée, même dans la même phase, ex. `reveal(X)` puis `reveal(Y)`) est ignoré.
-- Un joueur qui part est retiré de la partie : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Départ pendant `reveal` : voir ci-dessus. Dans les autres phases, son départ ne change rien.
+- Un joueur qui part est retiré de la partie (y compris pendant `wheel` : il n'est pas attendu au chargement) : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Départ pendant `reveal` : voir ci-dessus. Dans les autres phases, son départ ne change rien.
 - Une soumission répétée est ignorée.
 - Les effets `schedule` sont exécutés avant les notifications : un listener qui lève une exception est logué (`Game listener failed`) et remonté à Sentry, sans empêcher la phase suivante.
 - En `finished`, tous les événements sont ignorés sauf `play_again`.
