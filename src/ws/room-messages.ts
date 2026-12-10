@@ -22,6 +22,7 @@ function phaseChanged(room: Room): ServerMessage {
             id: round.id,
             index: round.index,
             total: rounds,
+            rule: round.rule,
             soundId: round.soundId,
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
             startAt: round.startAt ?? null,
@@ -50,7 +51,7 @@ export function readyProgress({ game }: Room): ServerMessage | undefined {
 export function phaseMessages(room: Room): ServerMessage[] {
   const { phase, round, playerIds } = room.game;
   const messages: ServerMessage[] = [];
-  if (phase === "loading" && round?.index === 0) messages.push({ type: "game_started" });
+  if (phase === "wheel" && round?.index === 0) messages.push({ type: "game_started" });
   messages.push(phaseChanged(room));
   const progress = readyProgress(room);
   if (phase === "loading" && progress) messages.push(progress);

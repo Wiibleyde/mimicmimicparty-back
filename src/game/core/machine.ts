@@ -6,6 +6,7 @@ import {
   load,
   results,
   reveal,
+  spin,
   startReveals,
   unchanged,
 } from "./round-steps";
@@ -18,6 +19,7 @@ import type {
   Transition,
   TransitionContext,
 } from "./types";
+import { applyRule } from "./wheel-rules";
 
 export function initialState(mode: GameMode): GameState {
   return {
@@ -39,6 +41,8 @@ const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
 
 function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
   switch (state.phase) {
+    case "wheel":
+      return load(state, round, ctx);
     case "loading": {
       const skippedIds = new Set(state.playerIds.filter((id) => !round.readyIds.has(id)));
       const next = { ...round, skippedIds };
@@ -52,7 +56,7 @@ function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): 
     case "reveal":
       return reveal(state, round, round.revealIndex + 1, ctx);
     case "results":
-      if (round.index + 1 < state.rounds) return load(state, round.index + 1, ctx);
+      if (round.index + 1 < state.rounds) return spin(state, round.index + 1, ctx);
       return enter(state, "finished", { ...round, deadline: undefined }, ctx);
     default:
       return unchanged(state);
@@ -95,7 +99,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       if (state.phase !== "lobby") return unchanged(state);
       const { playerIds, soundIds, rounds = state.mode.rounds } = event;
       const fresh = { ...state, playerIds, soundIds, rounds, roundTotals: [], roundFavorites: [] };
-      return load(fresh, 0, ctx);
+      return spin(fresh, 0, ctx);
     }
 
     case "ready": {
@@ -119,7 +123,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       const { imitatingMs } = state.mode.durations;
       const durationMs = Math.min(Math.max(0, event.durationMs), imitatingMs);
       const takeDurationsMs = new Map(round.takeDurationsMs).set(event.playerId, durationMs);
-      const scores = { ...round.scores, [event.playerId]: event.score };
+      const scores = { ...round.scores, [event.playerId]: applyRule(round.rule, event.score) };
       const next = { ...round, takeDurationsMs, scores };
       if (allSubmitted(next, state.playerIds)) return startReveals(state, next, ctx);
       return unchanged({ ...state, round: next });

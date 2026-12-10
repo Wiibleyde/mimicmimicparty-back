@@ -1,8 +1,10 @@
 import type { TakeScore } from "../scoring/take";
 import type { RoundTotals } from "./leaderboard";
+import type { WheelRuleId } from "./wheel-rules";
 
 export type Phase =
   | "lobby"
+  | "wheel"
   | "loading"
   | "listening"
   | "imitating"
@@ -15,6 +17,7 @@ export type GameMode = {
   rounds: number;
   uniqueSounds: boolean;
   durations: {
+    wheelMs: number;
     listeningMs: number;
     imitatingMs: number;
     submitGraceMs: number;
@@ -27,6 +30,7 @@ export type GameRound = {
   id: string;
   index: number;
   soundId: string | null;
+  rule: WheelRuleId;
   readyIds: ReadonlySet<string>;
   takeDurationsMs: ReadonlyMap<string, number>;
   skippedIds: ReadonlySet<string>;

@@ -19,29 +19,46 @@ import { revealedPlayerId } from "./selectors";
 import type { GameEvent } from "./types";
 
 describe("transition", () => {
-  test("passe du lobby au chargement du premier round avec un timer de chargement", () => {
+  test("passe du lobby à la roue du premier round, lancée tout de suite", () => {
     const { state, effects } = run([start]);
-    expect(state.phase).toBe("loading");
+    expect(state.phase).toBe("wheel");
     expect(state.round).toMatchObject({
       id: "id-0",
       index: 0,
       soundId: "sound-0",
+      rule: "fart",
       scores: {},
       revealOrder: [],
-      deadline: 1_050,
+      startAt: 1_000,
+      deadline: 1_040,
     });
     expect(effects).toEqual([
       { type: "phase_changed" },
       {
         type: "schedule",
+        delayMs: 40,
+        event: { type: "timeout", phase: "wheel", stepId: "id-1" },
+      },
+    ]);
+  });
+
+  test("après la roue, charge le même round avec un timer de chargement", () => {
+    const { state, effects } = run([start, "tick"]);
+    expect(state.phase).toBe("loading");
+    expect(state.round).toMatchObject({ id: "id-0", rule: "fart", deadline: 1_050 });
+    expect(state.round?.startAt).toBeUndefined();
+    expect(effects).toEqual([
+      { type: "phase_changed" },
+      {
+        type: "schedule",
         delayMs: 50,
-        event: { type: "timeout", phase: "loading", stepId: "id-1" },
+        event: { type: "timeout", phase: "loading", stepId: "id-2" },
       },
     ]);
   });
 
   test("démarre l'écoute quand tous les joueurs sont prêts, startAt et deadline fixés", () => {
-    const half = run([start, ready("a")]);
+    const half = run([start, "tick", ready("a")]);
     expect(half.state.phase).toBe("loading");
     expect(half.effects).toEqual([{ type: "ready_progress" }]);
 
@@ -90,7 +107,7 @@ describe("transition", () => {
   test("tire l'ordre de reveal au hasard parmi les joueurs qui ont soumis", () => {
     const three: GameEvent = { type: "start", playerIds: ["a", "b", "c"], soundIds: ["s"] };
     const { state } = run(
-      [three, ready("a"), ready("b"), ready("c"), "tick", submit("a"), submit("c"), "tick"],
+      [three, "tick", ready("a"), ready("b"), ready("c"), "tick", submit("a"), submit("c"), "tick"],
       context(1_000, () => 0),
     );
     expect(state).toMatchObject({ phase: "reveal", round: { revealOrder: ["c", "a"] } });
@@ -119,7 +136,9 @@ describe("transition", () => {
     const ctx = context();
     const first = run([...imitating, "tick"], ctx);
     const firstId = first.state.round?.id;
-    const second = run(["tick"], ctx, first.state);
+    const wheel = run(["tick"], ctx, first.state);
+    expect(wheel.state).toMatchObject({ phase: "wheel", round: { index: 1 } });
+    const second = run(["tick"], ctx, wheel.state);
     expect(second.state).toMatchObject({ phase: "loading", round: { index: 1 } });
     expect(second.state.round?.id).not.toBe(firstId);
     expect(second.state.round?.readyIds.size).toBe(0);
@@ -131,14 +150,24 @@ describe("transition", () => {
 
   test("revient au lobby avec un état initial quand on rejoue une partie terminée", () => {
     const ctx = context();
-    const once = [...imitating, "tick", "tick", ready("a"), ready("b"), "tick", "tick", "tick"];
+    const once = [
+      ...imitating,
+      "tick",
+      "tick",
+      "tick",
+      ready("a"),
+      ready("b"),
+      "tick",
+      "tick",
+      "tick",
+    ];
     const finished = run(once as Step[], ctx);
     expect(finished.state.phase).toBe("finished");
 
     const replayed = transition(finished.state, { type: "play_again" }, ctx);
     expect(replayed).toEqual({ state: initialState(mode), effects: [{ type: "phase_changed" }] });
     expect(run([start], ctx, replayed.state).state).toMatchObject({
-      phase: "loading",
+      phase: "wheel",
       round: { index: 0, soundId: "sound-0" },
     });
   });
@@ -155,8 +184,10 @@ describe("transition", () => {
     const ctx = context();
     const stale: GameEvent[] = [
       { type: "timeout", phase: "listening", stepId: state.round?.stepId ?? "" },
-      { type: "timeout", phase: "loading", stepId: "old" },
+      { type: "timeout", phase: "wheel", stepId: "old" },
+      ready("a"),
       submit("a"),
+      { type: "next" },
       start,
     ];
     for (const event of stale)
@@ -182,10 +213,10 @@ describe("transition", () => {
 
     const results = run([next], context(), second.state);
     expect(results.state.phase).toBe("results");
-    const loading = run([next], context(), results.state);
-    expect(loading.state).toMatchObject({ phase: "loading", round: { index: 1 } });
-    expect(transition(loading.state, next, context())).toEqual({
-      state: loading.state,
+    const wheel = run([next], context(), results.state);
+    expect(wheel.state).toMatchObject({ phase: "wheel", round: { index: 1 } });
+    expect(transition(wheel.state, next, context())).toEqual({
+      state: wheel.state,
       effects: [],
     });
   });
@@ -200,7 +231,7 @@ describe("transition", () => {
   test("joue le nombre de rounds choisi au lancement, sans toucher au mode", () => {
     expect(initialState(mode).rounds).toBe(2);
     const single: GameEvent = { ...start, rounds: 1 };
-    const { state } = run([single, ready("a"), ready("b"), "tick", "tick", "tick"]);
+    const { state } = run([single, "tick", ready("a"), ready("b"), "tick", "tick", "tick"]);
     expect(state).toMatchObject({ phase: "finished", rounds: 1, mode: { rounds: 2 } });
     const replay = transition(state, { type: "play_again" }, context()).state;
     expect(replay).toMatchObject({ phase: "lobby", rounds: 2 });
@@ -208,7 +239,7 @@ describe("transition", () => {
 
   test("ignore tout événement une fois la partie terminée", () => {
     const ctx = context();
-    const { state } = run([start, "tick", "tick", "tick", "tick"], ctx);
+    const { state } = run([start, "tick", "tick", "tick", "tick", "tick", "tick"], ctx);
     expect(state.phase).toBe("finished");
     for (const event of [start, ready("a"), submit("a"), tick(state)]) {
       expect(transition(state, event, ctx)).toEqual({ state, effects: [] });
@@ -222,7 +253,7 @@ describe("transition", () => {
   });
 
   test("au timeout de chargement, exclut du round les joueurs pas prêts", () => {
-    const listening = run([start, ready("a"), "tick"]);
+    const listening = run([start, "tick", ready("a"), "tick"]);
     expect(listening.state.phase).toBe("listening");
     expect([...(listening.state.round?.skippedIds ?? [])]).toEqual(["b"]);
 
@@ -233,14 +264,14 @@ describe("transition", () => {
   });
 
   test("sans aucun joueur prêt au timeout de chargement, passe directement aux résultats", () => {
-    const { state, effects } = run([start, "tick"]);
+    const { state, effects } = run([start, "tick", "tick"]);
     expect(state.phase).toBe("results");
     expect(state.round?.skippedIds.size).toBe(2);
     expect(effects).toContainEqual(schedule(state, 300));
   });
 
   test("le round suivant repart sans joueur exclu", () => {
-    const results = run([start, ready("a"), "tick", "tick", "tick"]);
+    const results = run([start, "tick", ready("a"), "tick", "tick", "tick"]);
     expect(results.state.phase).toBe("results");
     expect(results.state.round?.skippedIds.size).toBe(1);
     const next = run(["tick"], context(), results.state);

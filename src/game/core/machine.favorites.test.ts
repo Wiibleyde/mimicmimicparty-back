@@ -11,6 +11,7 @@ const start: GameEvent = {
 };
 const revealing: Step[] = [
   start,
+  "tick",
   ready("a"),
   ready("b"),
   ready("c"),
@@ -95,7 +96,7 @@ describe("coup de cœur", () => {
       "tick",
       "tick",
     ];
-    const { state } = run([...firstRound, "tick", ...secondRound]);
+    const { state } = run([...firstRound, "tick", "tick", ...secondRound]);
     expect(state.phase).toBe("results");
     expect(favoriteResults(state)).toMatchObject({ votes: { a: 1 }, totals: { a: 2 } });
 

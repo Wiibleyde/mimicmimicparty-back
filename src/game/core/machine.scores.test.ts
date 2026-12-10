@@ -36,7 +36,7 @@ describe("transition", () => {
     expect(first.phase).toBe("results");
     expect(first.roundTotals).toEqual([{ a: 50, b: 50 }]);
 
-    const skipped = run(["tick", "tick"], context(), first).state;
+    const skipped = run(["tick", "tick", "tick"], context(), first).state;
     expect(skipped.phase).toBe("results");
     expect(skipped.roundTotals).toEqual([{ a: 50, b: 50 }, {}]);
     const finished = run(["tick"], context(), skipped).state;

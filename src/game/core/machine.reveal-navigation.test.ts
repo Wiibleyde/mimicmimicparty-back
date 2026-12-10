@@ -12,6 +12,7 @@ const start: GameEvent = {
 };
 const revealing: Step[] = [
   start,
+  "tick",
   ready("a"),
   ready("b"),
   ready("c"),

@@ -1,6 +1,7 @@
 import { tallyFavorites } from "./favorites";
 import { revealedPlayerId } from "./selectors";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
+import { drawRule } from "./wheel-rules";
 
 export function unchanged(state: GameState): Transition {
   return { state, effects: [] };
@@ -27,11 +28,13 @@ export function enter(
   };
 }
 
-export function load(state: GameState, index: number, ctx: TransitionContext): Transition {
+export function spin(state: GameState, index: number, ctx: TransitionContext): Transition {
+  const { wheelMs } = state.mode.durations;
   const round: GameRound = {
     id: ctx.newId(),
     index,
     soundId: state.soundIds[index] ?? null,
+    rule: drawRule(ctx.random),
     readyIds: new Set(),
     takeDurationsMs: new Map(),
     skippedIds: new Set(),
@@ -40,9 +43,15 @@ export function load(state: GameState, index: number, ctx: TransitionContext): T
     maxRevealIndex: 0,
     favorites: new Map(),
     scores: {},
-    deadline: ctx.now + ctx.loadingTimeoutMs,
+    startAt: ctx.now,
+    deadline: ctx.now + wheelMs,
   };
-  return enter(state, "loading", round, ctx, ctx.loadingTimeoutMs);
+  return enter(state, "wheel", round, ctx, wheelMs);
+}
+
+export function load(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+  const next = { ...round, startAt: undefined, deadline: ctx.now + ctx.loadingTimeoutMs };
+  return enter(state, "loading", next, ctx, ctx.loadingTimeoutMs);
 }
 
 export function listen(state: GameState, round: GameRound, ctx: TransitionContext): Transition {

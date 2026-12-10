@@ -1,6 +1,7 @@
 import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { Phase } from "../game/core/types";
+import type { WheelRuleId } from "../game/core/wheel-rules";
 import type { Player } from "../game/runtime/room";
 import type { PlaybackReport } from "../game/runtime/room-results";
 import type { SoundFeatures } from "../game/scoring/features";
@@ -12,6 +13,7 @@ export type PhaseRound = {
   id: string;
   index: number;
   total: number;
+  rule: WheelRuleId;
   soundId: string | null;
   soundUrl: string | null;
   startAt: number | null;

@@ -13,6 +13,7 @@ const slowReveal: GameMode = {
   rounds: 1,
   uniqueSounds: false,
   durations: {
+    wheelMs: 5,
     listeningMs: 5,
     imitatingMs: 60_000,
     submitGraceMs: 0,
@@ -70,6 +71,7 @@ export async function imitating({
   const [guest] = guests;
   if (!guest) throw new Error("Aucun invité");
   await rooms.start(room.code, host.playerId);
+  await waitFor(() => room.game.phase === "loading");
   const roundId = room.game.round?.id ?? "";
   for (const { playerId } of [host, ...guests]) rooms.ready(room.code, playerId, roundId);
   await waitFor(() => room.game.phase === "imitating");
