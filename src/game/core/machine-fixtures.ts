@@ -8,6 +8,7 @@ export const mode: GameMode = {
   durations: {
     wheelMs: 40,
     listeningMs: 100,
+    countdownMs: 0,
     imitatingMs: 200,
     submitGraceMs: 20,
     revealPaddingMs: 30,

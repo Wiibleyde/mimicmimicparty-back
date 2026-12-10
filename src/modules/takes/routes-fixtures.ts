@@ -15,6 +15,7 @@ const slowReveal: GameMode = {
   durations: {
     wheelMs: 5,
     listeningMs: 5,
+    countdownMs: 0,
     imitatingMs: 60_000,
     submitGraceMs: 0,
     revealPaddingMs: 60_000,

@@ -19,6 +19,7 @@ export type GameMode = {
   durations: {
     wheelMs: number;
     listeningMs: number;
+    countdownMs: number;
     imitatingMs: number;
     submitGraceMs: number;
     revealPaddingMs: number;

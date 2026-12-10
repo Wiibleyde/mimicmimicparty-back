@@ -104,6 +104,18 @@ describe("transition", () => {
     expect(effects).toEqual([{ type: "phase_changed" }, schedule(state, 220)]);
   });
 
+  test("ajoute le compte à rebours à la deadline sans allonger la prise", () => {
+    const counted = { ...mode, durations: { ...mode.durations, countdownMs: 3_000 } };
+    const loading = run([start, "tick"], context(), initialState(counted));
+    const listening = run([ready("a"), ready("b")], context(), loading.state);
+    const { state, effects } = run(["tick"], context(), listening.state);
+    expect(state).toMatchObject({ phase: "imitating", round: { deadline: 4_200 } });
+    expect(effects).toEqual([{ type: "phase_changed" }, schedule(state, 3_220)]);
+
+    const submitted = run([submit("a", 10_000)], context(), state);
+    expect(submitted.state.round?.takeDurationsMs.get("a")).toBe(200);
+  });
+
   test("tire l'ordre de reveal au hasard parmi les joueurs qui ont soumis", () => {
     const three: GameEvent = { type: "start", playerIds: ["a", "b", "c"], soundIds: ["s"] };
     const { state } = run(

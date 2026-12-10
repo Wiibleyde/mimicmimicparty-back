@@ -210,6 +210,7 @@ describe("phases de la partie", () => {
     const slow = {
       wheelMs: 5,
       listeningMs: 5,
+      countdownMs: 0,
       imitatingMs: 5,
       submitGraceMs: 0,
       revealPaddingMs: 30,

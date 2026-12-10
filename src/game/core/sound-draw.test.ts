@@ -9,6 +9,7 @@ const freeMode: GameMode = {
   durations: {
     wheelMs: 1,
     listeningMs: 1,
+    countdownMs: 0,
     imitatingMs: 1,
     submitGraceMs: 1,
     revealPaddingMs: 1,
