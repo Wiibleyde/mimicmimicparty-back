@@ -64,7 +64,7 @@ describe("vote du plus drôle", () => {
 
   test("partage le titre en cas d'égalité", () => {
     const state = voting(vote("a", "b"), vote("b", "c"), vote("c", "a"));
-    expect(state.titles).toEqual([{ id: "funniest", playerIds: ["b", "c", "a"] }]);
+    expect(state.titles).toEqual([{ id: "funniest", playerIds: ["a", "b", "c"] }]);
   });
 
   test("clôture à l'échéance sans vote : pas de titre", () => {
@@ -77,6 +77,18 @@ describe("vote du plus drôle", () => {
   test("ne compte pas les votes d'un joueur parti, ni ceux reçus par lui", () => {
     const state = voting(vote("a", "b"), vote("c", "b"), leave("c"), leave("b"));
     expect(state.titles).toEqual([]);
+  });
+
+  test("ignore les votes visant un joueur parti sans clore le vote", () => {
+    const state = voting(vote("a", "c"), vote("b", "c"), leave("c"));
+    expect(state.phase).toBe("funny_vote");
+    expect(state.funnyVotes).toEqual(new Map());
+  });
+
+  test("clôt le vote sur next de l'hôte", () => {
+    const state = voting(vote("a", "b"), { type: "next" });
+    expect(state.phase).toBe("finished");
+    expect(state.titles).toEqual([{ id: "funniest", playerIds: ["b"] }]);
   });
 
   test("se ferme quand le dernier votant manquant part", () => {

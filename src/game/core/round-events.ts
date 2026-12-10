@@ -69,9 +69,16 @@ export function onPlayerLeft(
     return { state: { ...left, round: next }, effects: [{ type: "ready_progress" }] };
   }
   if (state.phase === "funny_vote") {
-    const voterIds = new Set(state.funnyVotes.keys());
-    if (playerIds.length < 2 || allIn(voterIds, playerIds)) return finish(left, round, ctx);
-    return unchanged({ ...left, round });
+    const funnyVotes = new Map(
+      [...state.funnyVotes].filter(
+        ([voterId, targetId]) => voterId !== playerId && targetId !== playerId,
+      ),
+    );
+    const next = { ...left, funnyVotes };
+    if (playerIds.length < 2 || allIn(new Set(funnyVotes.keys()), playerIds)) {
+      return finish(next, round, ctx);
+    }
+    return unchanged({ ...next, round });
   }
   if (state.phase === "imitating" && allSubmitted(round, playerIds)) {
     return startReveals(left, round, ctx);

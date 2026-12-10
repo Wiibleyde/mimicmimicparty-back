@@ -34,7 +34,7 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 | `imitating`  | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                   |
 | `reveal`     | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
 | `results`    | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
-| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 2 joueurs (sinon directement `finished`)                   | `deadline`, ou tous les joueurs présents ont voté, ou il reste moins de 2 joueurs                                                 |
+| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 2 joueurs (sinon directement `finished`)                   | `deadline`, `next` de l'hôte, tous les joueurs présents ont voté, ou il reste moins de 2 joueurs                                  |
 | `finished`   | Fin du vote du plus drôle                                                                                          | `play_again` de l'hôte : retour en `lobby`                                                                                        |
 
 `loading` est la phase de chargement du son décrite dans [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
@@ -150,10 +150,10 @@ En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "ty
 - Chaque `next` avance d'une seule étape : deux `next` rapprochés passent deux étapes.
 - La nouvelle étape tire un nouveau `stepId` : le timer de l'étape abrégée est remplacé (ou périmé s'il n'y a plus de timer, en `finished`) et ne déclenche pas de seconde transition.
 
-| `error.code`    | Cas                                                                |
-| --------------- | ------------------------------------------------------------------ |
-| `NOT_HOST`      | L'expéditeur n'est pas l'hôte                                      |
-| `INVALID_PHASE` | `next` en dehors de `reveal` et `results` (donc refusé en `wheel`) |
+| `error.code`    | Cas                                                                              |
+| --------------- | -------------------------------------------------------------------------------- |
+| `NOT_HOST`      | L'expéditeur n'est pas l'hôte                                                    |
+| `INVALID_PHASE` | `next` en dehors de `reveal`, `results` et `funny_vote` (donc refusé en `wheel`) |
 
 ## Naviguer dans le reveal
 
@@ -295,7 +295,7 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 
 ## Titres de fin de partie : le plus drôle (SCRUM-224)
 
-Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner l'imitation la plus drôle de la partie. Elle est sautée s'il reste moins de 2 joueurs.
+Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`). Elle est sautée s'il reste moins de 2 joueurs.
 
 Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 
@@ -306,8 +306,10 @@ Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 - `roundId` est celui du dernier round, toujours présent dans `phase_changed` en `funny_vote`.
 - Accepté seulement en `funny_vote`, pour un joueur présent et jamais pour soi. Un vote par joueur : un nouveau `favorite` remplace le précédent.
 - Pas de réponse en cas de succès, et pas de diffusion : les votes restent secrets jusqu'à `finished`.
-- Les refus utilisent `INVALID_FAVORITE` (`UNKNOWN_ROUND`, `INVALID_TARGET`). Hors `reveal` et `funny_vote`, c'est `VOTE_CLOSED`.
-- La phase se termine dès que tous les joueurs présents ont voté, à la `deadline`, ou quand un départ ne laisse plus qu'un joueur ou que tous les votants restants ont voté.
+- Les refus utilisent `INVALID_FAVORITE` (`UNKNOWN_ROUND`, `INVALID_FUNNY_TARGET` pour un vote pour soi ou pour un absent). Hors `reveal` et `funny_vote`, c'est `VOTE_CLOSED`.
+- L'hôte peut clore le vote avec `next` : le décompte se fait sur les votes déjà reçus.
+- La phase se termine dès que tous les joueurs présents ont voté, à la `deadline`, sur `next` de l'hôte, ou quand un départ ne laisse plus qu'un joueur.
+- Un joueur qui part retire son vote et ceux qui le visaient : leurs auteurs peuvent revoter, ou attendre la `deadline`.
 
 À l'entrée en `finished`, le serveur compte les votes (ceux de ou vers un joueur parti sont ignorés) et envoie :
 
@@ -315,6 +317,6 @@ Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 { "type": "titles", "payload": { "titles": [{ "id": "funniest", "playerIds": ["<joueur>"] }] } }
 ```
 
-- Le titre `funniest` va au joueur le plus voté. En cas d'égalité, il est partagé : `playerIds` contient tous les ex æquo.
+- Le titre `funniest` va au joueur le plus voté. En cas d'égalité, il est partagé : `playerIds` contient tous les ex æquo, dans l'ordre des joueurs de la partie.
 - Sans aucun vote valide, `titles` est vide.
 - `titles` est dans `GameState` (`src/game/core/titles.ts`), remis à zéro au lancement d'une partie.

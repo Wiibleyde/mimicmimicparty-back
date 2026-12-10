@@ -18,7 +18,7 @@ export function createFavoriteCommands({
       const { phase } = room.game;
       if (phase === "funny_vote") {
         if (!canVoteFunniest(room.game, playerId, targetId)) {
-          return { ok: false, reason: "INVALID_TARGET" };
+          return { ok: false, reason: "INVALID_FUNNY_TARGET" };
         }
         dispatch(room, { type: "funny_vote", playerId, targetId });
         return { ok: true };

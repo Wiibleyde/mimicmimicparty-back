@@ -26,6 +26,6 @@ export function awardTitles(
   }
   const best = Math.max(0, ...counts.values());
   if (best === 0) return [];
-  const winners = [...counts].filter(([, count]) => count === best).map(([id]) => id);
+  const winners = playerIds.filter((id) => counts.get(id) === best);
   return [{ id: "funniest", playerIds: winners }];
 }

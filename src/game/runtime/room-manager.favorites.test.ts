@@ -48,13 +48,13 @@ test("favorite enregistre le vote du plus drôle en funny_vote et refuse un vote
 
   expect(rooms.favorite(room.code, aliceId, roundId, aliceId)).toEqual({
     ok: false,
-    reason: "INVALID_TARGET",
+    reason: "INVALID_FUNNY_TARGET",
   });
   expect(rooms.favorite(room.code, aliceId, roundId, bobId)).toEqual({ ok: true });
   expect(room.game.phase).toBe("funny_vote");
   expect(rooms.favorite(room.code, bobId, roundId, aliceId)).toEqual({ ok: true });
   expect(room.game.phase).toBe("finished");
-  expect(room.game.titles).toEqual([{ id: "funniest", playerIds: [bobId, aliceId] }]);
+  expect(room.game.titles).toEqual([{ id: "funniest", playerIds: [aliceId, bobId] }]);
   rooms.leave(room.code, bobId);
   rooms.leave(room.code, aliceId);
 });

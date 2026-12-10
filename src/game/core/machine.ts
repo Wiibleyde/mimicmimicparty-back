@@ -4,7 +4,9 @@ import { allIn, allSubmitted, onPlayerLeft, onTimeout } from "./round-events";
 import { finish, listen, reveal, spin, startReveals, takeDuration, unchanged } from "./round-steps";
 import { reachableRevealIndex } from "./selectors";
 import { canVoteFunniest } from "./titles";
-import type { GameEvent, GameMode, GameState, Transition, TransitionContext } from "./types";
+import type { GameEvent, GameMode, GameState, Phase, Transition, TransitionContext } from "./types";
+
+const NEXT_PHASES: readonly Phase[] = ["reveal", "results", "funny_vote"];
 
 export function initialState(mode: GameMode): GameState {
   return {
@@ -75,7 +77,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       return { state: initialState(state.mode), effects: [{ type: "phase_changed" }] };
 
     case "next":
-      if (!round || (state.phase !== "reveal" && state.phase !== "results")) {
+      if (!round || !NEXT_PHASES.includes(state.phase)) {
         return unchanged(state);
       }
       return onTimeout(state, round, ctx);
