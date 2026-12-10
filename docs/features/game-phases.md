@@ -196,16 +196,19 @@ Pendant les reveals d'une manche, chaque joueur désigne sa prise préférée, s
 { "type": "favorite", "payload": { "roundId": "...", "playerId": "<joueur choisi>" } }
 ```
 
-- Accepté seulement en `reveal`, pour une prise déjà révélée (position dans `revealOrder` au plus `maxRevealIndex`, donc aussi un joueur revu après une [navigation arrière](#naviguer-dans-le-reveal)), et jamais pour soi.
+- Accepté seulement en `reveal`, pour la prise déjà révélée d'un joueur encore présent (position dans `revealOrder` au plus `maxRevealIndex`, donc aussi un joueur revu après une [navigation arrière](#naviguer-dans-le-reveal)), et jamais pour soi. Un joueur exclu de la manche (`skippedIds`) peut voter : il écoute les prises comme les autres.
 - Un vote par joueur et par manche : un nouveau `favorite` remplace le précédent. Le vote se ferme à l'entrée en `results`.
 - Pas de réponse en cas de succès, et pas de diffusion : les votes restent secrets jusqu'aux résultats. Le client garde son choix ; après un rechargement de page, il ne le connaît plus mais peut revoter.
-- Les votes d'un joueur parti, et ceux pour lui, ne comptent pas.
+- Chaque manche est figée à l'entrée en `results` : les votes d'un joueur parti avant cette entrée ne comptent pas. Ceux qu'il a donnés dans une manche déjà terminée restent comptés.
+- Un joueur parti n'apparaît plus dans `votes` ni dans `totals` : les votes reçus par lui disparaissent des résultats, y compris ceux des manches précédentes.
 
-| `code`             | Cas                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------ |
-| `ROUND_NOT_FOUND`  | `roundId` n'est pas le round en cours                                                |
-| `INVALID_PHASE`    | Hors `reveal`                                                                        |
-| `INVALID_FAVORITE` | Vote pour soi, pour une prise pas encore révélée, ou pour un joueur absent du reveal |
+Tout refus renvoie le code `INVALID_FAVORITE`, propre à ce message : le client sait que c'est son vote qui est refusé, même s'il arrive après le passage en `results`. Le texte (`favoriteErrors` de `src/ws/error-messages.ts`) précise le cas :
+
+| Cas (`reason`)   | Quand                                                                    |
+| ---------------- | ------------------------------------------------------------------------ |
+| `UNKNOWN_ROUND`  | `roundId` n'est pas le round en cours                                    |
+| `VOTE_CLOSED`    | Hors `reveal`                                                            |
+| `INVALID_TARGET` | Vote pour soi, pour une prise pas encore révélée ou pour un joueur parti |
 
 À l'entrée en `results`, le décompte de la manche est ajouté à `roundFavorites` (un objet `{ playerId: votes }` par manche, comme `roundTotals`). Le message `favorites` suit `leaderboard` :
 
@@ -216,7 +219,7 @@ Pendant les reveals d'une manche, chaque joueur désigne sa prise préférée, s
 }
 ```
 
-- `votes` : coups de cœur reçus pendant la manche ; `totals` : cumul de la partie, pour le classement « coup de cœur du public » et les titres (SCRUM-224). Un joueur sans vote est absent des deux objets.
+- `votes` : coups de cœur reçus pendant la manche, tels que figés à son entrée en `results` ; `totals` : cumul de la partie, pour le classement « coup de cœur du public » et les titres (SCRUM-224). Un joueur sans vote est absent des deux objets.
 - En `finished`, le message reprend la dernière manche et le cumul final.
 - `play_again` et `start` remettent `roundFavorites` à zéro.
 
