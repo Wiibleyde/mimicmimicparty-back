@@ -95,6 +95,19 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse un favorite et refuse un roundId manquant", () => {
+    expect(
+      parseClientMessage('{"type":"favorite","payload":{"roundId":"r1","playerId":"p1"}}'),
+    ).toEqual({
+      ok: true,
+      message: { type: "favorite", payload: { roundId: "r1", playerId: "p1" } },
+    });
+    expect(parseClientMessage('{"type":"favorite","payload":{"playerId":"p1"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("rejette un lobby_ready sans booléen", () => {
     expect(parseClientMessage('{"type":"lobby_ready","payload":{"ready":"yes"}}')).toMatchObject({
       ok: false,

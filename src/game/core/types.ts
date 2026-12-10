@@ -33,6 +33,7 @@ export type GameRound = {
   revealOrder: readonly string[];
   revealIndex: number;
   maxRevealIndex: number;
+  favorites: ReadonlyMap<string, string>;
   stepId?: string;
   startAt?: number;
   deadline?: number;
@@ -46,6 +47,7 @@ export type GameState = {
   playerIds: readonly string[];
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
+  roundFavorites: readonly RoundTotals[];
   round?: GameRound;
 };
 
@@ -57,6 +59,7 @@ export type GameEvent =
   | { type: "play_again" }
   | { type: "next" }
   | { type: "reveal_player"; playerId: string }
+  | { type: "favorite"; playerId: string; targetId: string }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 type Effect =

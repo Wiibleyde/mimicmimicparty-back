@@ -1,3 +1,4 @@
+import { favoriteResults } from "../game/core/favorites";
 import { computeLeaderboard } from "../game/core/leaderboard";
 import { revealedPlayerId, revealedScore, visibleScores } from "../game/core/selectors";
 import type { Room } from "../game/runtime/room";
@@ -68,6 +69,8 @@ export function phaseMessages(room: Room): ServerMessage[] {
   if (phase === "results" || phase === "finished") {
     const entries = computeLeaderboard(room.game.roundTotals, playerIds);
     messages.push({ type: "leaderboard", payload: { entries } });
+    const favorites = favoriteResults(room.game);
+    if (favorites) messages.push({ type: "favorites", payload: favorites });
   }
   return messages;
 }

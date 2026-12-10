@@ -1,3 +1,4 @@
+import { tallyFavorites } from "./favorites";
 import { revealedPlayerId } from "./selectors";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
 
@@ -37,6 +38,7 @@ export function load(state: GameState, index: number, ctx: TransitionContext): T
     revealOrder: [],
     revealIndex: 0,
     maxRevealIndex: 0,
+    favorites: new Map(),
     scores: {},
     deadline: ctx.now + ctx.loadingTimeoutMs,
   };
@@ -58,7 +60,11 @@ export function imitate(state: GameState, round: GameRound, ctx: TransitionConte
 export function results(state: GameState, round: GameRound, ctx: TransitionContext) {
   const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
   const { resultsMs } = state.mode.durations;
-  const next = { ...state, roundTotals: [...state.roundTotals, totals] };
+  const next = {
+    ...state,
+    roundTotals: [...state.roundTotals, totals],
+    roundFavorites: [...state.roundFavorites, tallyFavorites(round, state.playerIds)],
+  };
   return enter(next, "results", { ...round, deadline: ctx.now + resultsMs }, ctx, resultsMs);
 }
 

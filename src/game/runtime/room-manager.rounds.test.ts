@@ -269,6 +269,7 @@ describe("phases de la partie", () => {
       playerIds: [],
       soundIds: [],
       roundTotals: [],
+      roundFavorites: [],
     });
     expect(room.references.size).toBe(0);
     expect(room.hostId).toBe(aliceId);

@@ -1,3 +1,4 @@
+import { canFavorite } from "./favorites";
 import {
   enter,
   imitate,
@@ -26,6 +27,7 @@ export function initialState(mode: GameMode): GameState {
     playerIds: [],
     soundIds: [],
     roundTotals: [],
+    roundFavorites: [],
   };
 }
 
@@ -92,7 +94,8 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
       const { playerIds, soundIds, rounds = state.mode.rounds } = event;
-      return load({ ...state, playerIds, soundIds, rounds, roundTotals: [] }, 0, ctx);
+      const fresh = { ...state, playerIds, soundIds, rounds, roundTotals: [], roundFavorites: [] };
+      return load(fresh, 0, ctx);
     }
 
     case "ready": {
@@ -139,6 +142,12 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       const index = reachableRevealIndex(state, event.playerId);
       if (state.phase !== "reveal" || !round || index === null) return unchanged(state);
       return reveal(state, round, index, ctx);
+    }
+
+    case "favorite": {
+      if (!round || !canFavorite(state, event.playerId, event.targetId)) return unchanged(state);
+      const favorites = new Map(round.favorites).set(event.playerId, event.targetId);
+      return unchanged({ ...state, round: { ...round, favorites } });
     }
 
     case "timeout":

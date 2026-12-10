@@ -1,6 +1,7 @@
 import { env } from "../../lib/env";
 import type { GameMode } from "../core/types";
 import { classicMode } from "../modes/classic";
+import { createFavoriteCommands } from "./favorite-commands";
 import { createGameCommands } from "./game-commands";
 import type { Room, SoundCatalog } from "./room";
 import { createDispatch } from "./room-dispatch";
@@ -34,6 +35,7 @@ export function createRoomManager(
   return {
     ...createRoomMembership({ rooms, events, sessions, dispatch, settings }),
     ...createGameCommands({ rooms, events, dispatch, soundCatalog, random }),
+    ...createFavoriteCommands({ rooms, dispatch }),
     ...events.subscribe,
 
     get(code: string): Room | undefined {
