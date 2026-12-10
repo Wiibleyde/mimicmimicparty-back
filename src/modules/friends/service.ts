@@ -39,9 +39,17 @@ export function createFriendService({
     return (await repository.find(userId, otherId))?.status === "ACCEPTED";
   }
 
-  async function pendingFrom(requesterId: string, otherId: string) {
-    const friendship = await repository.find(requesterId, otherId);
-    return friendship?.status === "PENDING" && friendship.requesterId === requesterId;
+  async function linkWith(
+    userId: string,
+    targetId: string,
+  ): Promise<RequestError | "RACED" | null> {
+    const existing = await repository.find(userId, targetId);
+    if (existing?.status === "ACCEPTED") return "ALREADY_FRIENDS";
+    if (existing?.requesterId === userId) return "REQUEST_ALREADY_SENT";
+    const linked = existing
+      ? await repository.acceptRequest(targetId, userId)
+      : await repository.request(userId, targetId);
+    return linked ? null : "RACED";
   }
 
   return {
@@ -52,19 +60,18 @@ export function createFriendService({
       }
       if (target.id === userId) return { ok: false, code: "CANNOT_FRIEND_SELF" };
       if (await repository.isBlocked(userId, target.id)) return { ok: false, code: "USER_BLOCKED" };
-      const existing = await repository.find(userId, target.id);
-      if (existing?.status === "ACCEPTED") return { ok: false, code: "ALREADY_FRIENDS" };
-      if (existing?.requesterId === userId) return { ok: false, code: "REQUEST_ALREADY_SENT" };
-      if (existing) await repository.accept(userId, target.id);
-      else await repository.request(userId, target.id);
+      let failure = await linkWith(userId, target.id);
+      if (failure === "RACED") failure = await linkWith(userId, target.id);
+      if (failure === "RACED") throw new Error("Friend request kept racing with another write");
+      if (failure) return { ok: false, code: failure };
       events.friendsChanged([userId, target.id]);
       return { ok: true };
     },
 
     async accept(userId: string, requesterId: string): Promise<FriendResult<"REQUEST_NOT_FOUND">> {
-      if (!(await pendingFrom(requesterId, userId)))
+      if (!(await repository.acceptRequest(requesterId, userId))) {
         return { ok: false, code: "REQUEST_NOT_FOUND" };
-      await repository.accept(userId, requesterId);
+      }
       events.friendsChanged([userId, requesterId]);
       return { ok: true };
     },

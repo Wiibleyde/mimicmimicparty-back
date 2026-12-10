@@ -1,11 +1,12 @@
 import type { PrismaClient } from "../../generated/prisma/client";
+import { isUniqueViolation } from "../../infra/prisma-errors";
 import type { Friendship, FriendshipStatus } from "./types";
 
 export interface FriendRepository {
   find(userId: string, otherId: string): Promise<Friendship | null>;
   listFor(userId: string): Promise<Friendship[]>;
-  request(requesterId: string, otherId: string): Promise<void>;
-  accept(userId: string, otherId: string): Promise<void>;
+  request(requesterId: string, otherId: string): Promise<boolean>;
+  acceptRequest(requesterId: string, otherId: string): Promise<boolean>;
   remove(userId: string, otherId: string): Promise<void>;
   block(blockerId: string, blockedId: string): Promise<void>;
   unblock(blockerId: string, blockedId: string): Promise<void>;
@@ -41,15 +42,22 @@ export function createPrismaFriendRepository(prisma: PrismaClient): FriendReposi
       return rows.map((row) => toFriendship(userId, row));
     },
     async request(requesterId, otherId) {
-      await prisma.friendship.create({
-        data: { ...orderedPair(requesterId, otherId), requesterId },
-      });
+      try {
+        await prisma.friendship.create({
+          data: { ...orderedPair(requesterId, otherId), requesterId },
+        });
+        return true;
+      } catch (err) {
+        if (isUniqueViolation(err)) return false;
+        throw err;
+      }
     },
-    async accept(userId, otherId) {
-      await prisma.friendship.update({
-        where: { userAId_userBId: orderedPair(userId, otherId) },
+    async acceptRequest(requesterId, otherId) {
+      const { count } = await prisma.friendship.updateMany({
+        where: { ...orderedPair(requesterId, otherId), requesterId, status: "PENDING" },
         data: { status: "ACCEPTED" },
       });
+      return count > 0;
     },
     async remove(userId, otherId) {
       await prisma.friendship.deleteMany({ where: orderedPair(userId, otherId) });

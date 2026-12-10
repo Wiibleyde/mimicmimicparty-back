@@ -1,4 +1,5 @@
-import { Prisma, type PrismaClient } from "../../generated/prisma/client";
+import type { PrismaClient } from "../../generated/prisma/client";
+import { isUniqueViolation } from "../../infra/prisma-errors";
 import type { Account, Role } from "./types";
 
 type NewAccount = { email: string; pseudo: string; passwordHash: string };
@@ -32,9 +33,6 @@ const accountFields = {
   bannedAt: true,
   bannedUntil: true,
 } as const;
-
-const isUniqueViolation = (err: unknown) =>
-  err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 
 async function orConflict(write: () => Promise<Account>): Promise<Account | "CONFLICT"> {
   try {
