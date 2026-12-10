@@ -53,9 +53,9 @@ export function listen(state: GameState, round: GameRound, ctx: TransitionContex
 
 export function imitate(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
   const { countdownMs, imitatingMs, submitGraceMs } = state.mode.durations;
-  const takeMs = countdownMs + imitatingMs;
-  const deadline = ctx.now + takeMs;
-  return enter(state, "imitating", { ...round, deadline }, ctx, takeMs + submitGraceMs);
+  const phaseMs = countdownMs + imitatingMs;
+  const deadline = ctx.now + phaseMs;
+  return enter(state, "imitating", { ...round, deadline }, ctx, phaseMs + submitGraceMs);
 }
 
 export function results(state: GameState, round: GameRound, ctx: TransitionContext) {
