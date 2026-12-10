@@ -20,8 +20,9 @@ async function setup({ soundUpdateFails = false } = {}) {
   host.room.references = new Map([[SOUND, reference]]);
   const files = createMemoryStorage();
   const deactivated: string[] = [];
+  const repository = createMemoryReportRepository();
   const service = createReportService({
-    repository: createMemoryReportRepository(),
+    repository,
     rooms,
     files,
     audit: moderation.audit,
@@ -48,7 +49,18 @@ async function setup({ soundUpdateFails = false } = {}) {
     );
   const resolve = (id: string, body: unknown, headers = moderation.moderator.headers) =>
     router.request(`/admin/reports/${id}/resolve`, postJson(headers, body));
-  return { ...moderation, rooms, host, guest, router, report, resolve, files, deactivated };
+  return {
+    ...moderation,
+    rooms,
+    host,
+    guest,
+    router,
+    report,
+    resolve,
+    files,
+    deactivated,
+    repository,
+  };
 }
 
 const created = async (res: Response) => ((await res.json()) as { id: string }).id;
@@ -138,6 +150,21 @@ describe("POST /admin/reports/{id}/resolve", () => {
     const statuses = await Promise.all([ctx.resolve(id, sanction), ctx.resolve(id, sanction)]);
     expect(statuses.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(ctx.sanctioned).toHaveLength(1);
+  });
+
+  test("reprend un traitement interrompu, mais pas un traitement en cours", async () => {
+    const ctx = await setup();
+    const id = await created(
+      await ctx.report({ target: { type: "SOUND", soundId: SOUND }, reason: "OTHER" }),
+    );
+    const claim = { status: "RESOLVED", handledById: ctx.admin.id, resolution: null } as const;
+    await ctx.repository.update(id, { ...claim, handledAt: new Date() });
+    expect((await ctx.resolve(id, { action: "DISMISS" })).status).toBe(409);
+    await ctx.repository.update(id, { ...claim, handledAt: new Date(0) });
+    expect(await (await ctx.resolve(id, { action: "DISMISS" })).json()).toMatchObject({
+      status: "DISMISSED",
+      resolution: "DISMISS",
+    });
   });
 
   test("rouvre le signalement si l'action échoue", async () => {

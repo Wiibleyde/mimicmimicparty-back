@@ -1,10 +1,17 @@
 import type { Storage } from "../../infra/storage";
+import { limits } from "../../lib/limits";
 import type { AdminActor } from "../admin/admin-auth";
 import type { AuditLog } from "../audit/service";
 import type { ModerationService } from "../moderation/service";
 import type { SoundService } from "../sounds/service";
 import type { ReportRepository } from "./repository";
-import type { Report, ReportAction, ResolveError, ResolveResult } from "./types";
+import {
+  isHandleable,
+  type Report,
+  type ReportAction,
+  type ResolveError,
+  type ResolveResult,
+} from "./types";
 
 const REOPENED = { status: "OPEN", handledById: null, handledAt: null, resolution: null } as const;
 
@@ -58,15 +65,20 @@ export function createReportResolution({
   ): Promise<ResolveResult> {
     const report = await repository.findById(id);
     if (!report) return { ok: false, code: "REPORT_NOT_FOUND" };
-    if (report.status !== "OPEN") return { ok: false, code: "REPORT_ALREADY_HANDLED" };
+    const staleBefore = new Date(now().getTime() - limits.reviewClaimTimeoutMs);
+    if (!isHandleable(report, staleBefore)) return { ok: false, code: "REPORT_ALREADY_HANDLED" };
     const invalid = precheck(report, action);
     if (invalid) return { ok: false, code: invalid };
-    const claimed = await repository.handle(id, {
-      status: action.action === "DISMISS" ? "DISMISSED" : "RESOLVED",
-      handledById: actor.userId,
-      handledAt: now(),
-      resolution: action.action,
-    });
+    const claimed = await repository.handle(
+      id,
+      {
+        status: action.action === "DISMISS" ? "DISMISSED" : "RESOLVED",
+        handledById: actor.userId,
+        handledAt: now(),
+        resolution: null,
+      },
+      staleBefore,
+    );
     if (!claimed) return { ok: false, code: "REPORT_ALREADY_HANDLED" };
     const applied = await applyAction(actor, report, action);
     if (!applied.ok) {

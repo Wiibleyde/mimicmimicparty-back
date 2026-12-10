@@ -40,7 +40,7 @@ async function setup({ nameTaken = false } = {}) {
     },
   });
   const router = createSubmissionRoutes({ submissions: service, auth: admin.auth });
-  return { ...admin, router, submission, added, reviewed };
+  return { ...admin, router, submission, added, reviewed, repository };
 }
 
 describe("file des propositions", () => {
@@ -100,6 +100,17 @@ describe("POST /admin/submissions/{id}/accept", () => {
       headers: moderator.headers,
     });
     expect(await list.json()).toMatchObject({ total: 1, items: [{ reviewerId: null }] });
+  });
+
+  test("reprend une acceptation interrompue, mais pas une acceptation en cours", async () => {
+    const ctx = await setup();
+    const url = `/admin/submissions/${ctx.submission.id}/accept`;
+    const claim = { status: "ACCEPTED", soundId: null, reviewerId: ctx.admin.id } as const;
+    await ctx.repository.update(ctx.submission.id, { ...claim, reviewedAt: new Date() });
+    expect((await ctx.router.request(url, postJson(ctx.moderator.headers, {}))).status).toBe(409);
+    await ctx.repository.update(ctx.submission.id, { ...claim, reviewedAt: new Date(0) });
+    const res = await ctx.router.request(url, postJson(ctx.moderator.headers, {}));
+    expect(await res.json()).toMatchObject({ status: "ACCEPTED", soundId: SOUND_ID });
   });
 
   test("n'ajoute qu'un son pour deux acceptations simultanées", async () => {

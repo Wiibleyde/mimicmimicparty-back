@@ -1,5 +1,6 @@
 import { prisma } from "../../infra/prisma";
 import { type Storage, type StoredFile, storage } from "../../infra/storage";
+import { limits } from "../../lib/limits";
 import type { PageQuery } from "../../lib/pagination";
 import type { AdminActor } from "../admin/admin-auth";
 import { type AuditLog, auditLog } from "../audit/service";
@@ -7,14 +8,15 @@ import { audioTypeOfKey } from "../sounds/analysis";
 import { type SoundService, soundService } from "../sounds/service";
 import { type SubmissionEvents, submissionEvents } from "./events";
 import { createPrismaSubmissionRepository, type SubmissionRepository } from "./repository";
-import type {
-  AcceptOverrides,
-  DeclineResult,
-  Review,
-  ReviewResult,
-  ReviewStatus,
-  Submission,
-  SubmissionStatus,
+import {
+  type AcceptOverrides,
+  type DeclineResult,
+  isReviewable,
+  type Review,
+  type ReviewResult,
+  type ReviewStatus,
+  type Submission,
+  type SubmissionStatus,
 } from "./types";
 
 export type SubmissionService = ReturnType<typeof createSubmissionService>;
@@ -50,10 +52,12 @@ export function createSubmissionService({
   events: SubmissionEvents;
   now?: () => Date;
 }) {
+  const staleBefore = () => new Date(now().getTime() - limits.reviewClaimTimeoutMs);
+
   async function pending(id: string): Promise<DeclineResult> {
     const submission = await repository.findById(id);
     if (!submission) return { ok: false, code: "SUBMISSION_NOT_FOUND" };
-    if (submission.status !== "PENDING") return { ok: false, code: "ALREADY_REVIEWED" };
+    if (!isReviewable(submission, staleBefore())) return { ok: false, code: "ALREADY_REVIEWED" };
     return { ok: true, submission };
   }
 
@@ -95,7 +99,7 @@ export function createSubmissionService({
       const { submission } = found;
       const file = await files.read(submission.fileKey);
       if (!file) return { ok: false, code: "SUBMISSION_FILE_MISSING" };
-      if (!(await repository.review(id, reviewFields(actor, "ACCEPTED", null)))) {
+      if (!(await repository.review(id, reviewFields(actor, "ACCEPTED", null), staleBefore()))) {
         return { ok: false, code: "ALREADY_REVIEWED" };
       }
       const added = await sounds
@@ -124,7 +128,11 @@ export function createSubmissionService({
     ): Promise<DeclineResult> {
       const found = await pending(id);
       if (!found.ok) return found;
-      const declined = await repository.review(id, reviewFields(actor, status, comment));
+      const declined = await repository.review(
+        id,
+        reviewFields(actor, status, comment),
+        staleBefore(),
+      );
       if (!declined) return { ok: false, code: "ALREADY_REVIEWED" };
       return reviewed(actor, declined, status);
     },

@@ -33,6 +33,14 @@ export type NewReport = Omit<
 
 export type ReportHandling = Pick<Report, "status" | "handledById" | "handledAt" | "resolution">;
 
+/** Un traitement réservé mais jamais terminé (crash) garde `resolution` à null et se reprend après `staleBefore`. */
+export const isHandleable = (
+  report: Pick<Report, "status" | "resolution" | "handledAt">,
+  staleBefore: Date,
+) =>
+  report.status === "OPEN" ||
+  (report.resolution === null && report.handledAt !== null && report.handledAt < staleBefore);
+
 export type ReportTargetKey = Pick<
   Report,
   "roomCode" | "reporterNickname" | "targetType" | "reportedNickname" | "soundId" | "roundId"

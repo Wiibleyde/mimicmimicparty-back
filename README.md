@@ -77,6 +77,8 @@ variables `S3_*` du `.env`.
   `createMemoryStorage()` fournit une implémentation en mémoire.
 - Les tests d'intégration S3 de `src/infra/storage.test.ts` ne tournent qu'avec `S3_INTEGRATION=1`
   (`bun run test:s3`, Garage démarré et initialisé). `bun test` seul ne les lance pas ; le job `s3` de la CI les exécute.
+- Les tests des repositories Prisma (`*.db.test.ts`) ne tournent qu'avec `DB_INTEGRATION=1` (`bun run test:db`,
+  PostgreSQL démarré et migré). Le job `migrations` de la CI les exécute.
 
 Pour repartir d'un stockage vide : `docker compose down -v` puis relancer le script d'init.
 Choix de Garage : [`docs/adr/0002-stockage-garage.md`](docs/adr/0002-stockage-garage.md).
@@ -123,6 +125,7 @@ En-têtes de sécurité, limites de taille (413) et de débit (429), quota WebSo
 | `bun start`                             | Lance le serveur                                           |
 | `bun test`                              | Lance les tests                                            |
 | `bun run test:s3`                       | Lance les tests, y compris l'intégration S3                |
+| `bun run test:db`                       | Lance les tests des repositories Prisma sur PostgreSQL     |
 | `bun run quality`                       | Analyses de qualité et quality gate (Docker requis)        |
 | `bun run typecheck`                     | Vérification des types (`tsc --noEmit`)                    |
 | `bun run lint`                          | Lint avec Biome                                            |

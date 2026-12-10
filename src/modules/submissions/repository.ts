@@ -5,8 +5,8 @@ import type { Review, Submission, SubmissionFields, SubmissionStatus } from "./t
 export interface SubmissionRepository {
   list(status: SubmissionStatus | undefined, page: PageQuery): Promise<Page<Submission>>;
   findById(id: string): Promise<Submission | null>;
-  /** N'écrit que si la proposition est encore en attente : deux modérateurs ne la traitent pas deux fois. */
-  review(id: string, review: Review): Promise<Submission | null>;
+  /** N'écrit que si la proposition est encore à traiter : deux modérateurs ne la traitent pas deux fois. */
+  review(id: string, review: Review, staleBefore: Date): Promise<Submission | null>;
   update(id: string, fields: SubmissionFields): Promise<Submission>;
 }
 
@@ -30,9 +30,15 @@ export function createPrismaSubmissionRepository(prisma: PrismaClient): Submissi
     update(id, fields) {
       return prisma.soundSubmission.update({ where: { id }, data: fields });
     },
-    async review(id, review) {
+    async review(id, review, staleBefore) {
       const { count } = await prisma.soundSubmission.updateMany({
-        where: { id, status: "PENDING" },
+        where: {
+          id,
+          OR: [
+            { status: "PENDING" },
+            { status: "ACCEPTED", soundId: null, reviewedAt: { lt: staleBefore } },
+          ],
+        },
         data: review,
       });
       return count === 0 ? null : prisma.soundSubmission.findUnique({ where: { id } });

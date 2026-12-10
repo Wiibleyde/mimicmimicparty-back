@@ -27,6 +27,17 @@ export type Review = {
   soundId: string | null;
 };
 
+/** Une acceptation réservée mais jamais terminée (crash) se reprend après `staleBefore`. */
+export const isReviewable = (
+  submission: Pick<Submission, "status" | "soundId" | "reviewedAt">,
+  staleBefore: Date,
+) =>
+  submission.status === "PENDING" ||
+  (submission.status === "ACCEPTED" &&
+    submission.soundId === null &&
+    submission.reviewedAt !== null &&
+    submission.reviewedAt < staleBefore);
+
 export type SubmissionFields = Partial<
   Pick<Submission, "status" | "reviewerId" | "reviewedAt" | "reviewComment" | "soundId">
 >;

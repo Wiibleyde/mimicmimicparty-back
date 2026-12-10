@@ -7,8 +7,8 @@ export interface ReportRepository {
   list(filters: ReportFilters): Promise<Page<Report>>;
   findById(id: string): Promise<Report | null>;
   hasOpen(target: ReportTargetKey): Promise<boolean>;
-  /** N'écrit que si le signalement est encore ouvert : réserve son traitement. */
-  handle(id: string, handling: ReportHandling): Promise<Report | null>;
+  /** N'écrit que si le signalement est encore à traiter : réserve son traitement. */
+  handle(id: string, handling: ReportHandling, staleBefore: Date): Promise<Report | null>;
   update(id: string, fields: Partial<ReportHandling> & { audioKey?: null }): Promise<Report>;
 }
 
@@ -34,9 +34,12 @@ export function createPrismaReportRepository(prisma: PrismaClient): ReportReposi
     update(id, fields) {
       return prisma.report.update({ where: { id }, data: fields });
     },
-    async handle(id, handling) {
+    async handle(id, handling, staleBefore) {
       const { count } = await prisma.report.updateMany({
-        where: { id, status: "OPEN" },
+        where: {
+          id,
+          OR: [{ status: "OPEN" }, { resolution: null, handledAt: { lt: staleBefore } }],
+        },
         data: handling,
       });
       return count === 0 ? null : prisma.report.findUnique({ where: { id } });

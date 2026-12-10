@@ -1,6 +1,6 @@
 import { paginate } from "../../lib/pagination";
 import type { SubmissionRepository } from "./repository";
-import type { Submission } from "./types";
+import { isReviewable, type Submission } from "./types";
 
 export function createMemorySubmissionRepository(): SubmissionRepository & {
   save(
@@ -40,9 +40,9 @@ export function createMemorySubmissionRepository(): SubmissionRepository & {
       Object.assign(submission, fields);
       return { ...submission };
     },
-    async review(id, review) {
+    async review(id, review, staleBefore) {
       const submission = submissions.get(id);
-      if (submission?.status !== "PENDING") return null;
+      if (!submission || !isReviewable(submission, staleBefore)) return null;
       Object.assign(submission, review);
       return { ...submission };
     },

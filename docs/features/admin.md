@@ -43,7 +43,7 @@ Chaque action d'administration ou de modération écrit une ligne `AuditLog` : a
 
 ## Comptes et sanctions (SCRUM-196, SCRUM-197)
 
-- `GET /admin/users?query=` cherche une partie du pseudo ou de l'e-mail, sans tenir compte de la casse, ou un id exact.
+- `GET /admin/users?query=` cherche une partie du pseudo ou de l'e-mail, sans tenir compte de la casse, ou un id exact. L'e-mail est visible des modérateurs, pour identifier un compte qui a changé de pseudo.
 - `GET /admin/users/{id}` : fiche du compte, nombre de signalements reçus, historique des sanctions.
 - `POST /admin/users/{id}/sanctions` : `{ type, reason, durationHours? }`.
 - `DELETE /admin/users/{id}/restrictions` lève le ban et le mute en cours. L'historique reste.
@@ -64,7 +64,7 @@ Une proposition (`SoundSubmission`) a un auteur, un nom, une catégorie, un fich
 - `POST /admin/submissions/{id}/accept` : `{ name?, category?, aliases? }`. Le fichier passe par le même service que `POST /admin/sounds` (analyse, features, MP3 de lecture), le son créé est lié à la proposition (`soundId`). Une erreur d'ajout (`NAME_TAKEN`, `SOUND_TOO_LONG`...) laisse la proposition en attente.
 - `POST /admin/submissions/{id}/decline` : `{ status: "REJECTED" | "NEEDS_CHANGES", comment }`.
 
-Seule une proposition `PENDING` se traite. Elle est d'abord réservée par une mise à jour conditionnée sur ce statut, puis le son est créé : deux modérateurs ne la traitent donc pas deux fois (409 `ALREADY_REVIEWED`) et ne créent pas deux sons. Si l'ajout du son échoue, la proposition repasse en `PENDING`. L'auteur reçoit `submission_reviewed` sur `/ws/account` s'il est connecté.
+Seule une proposition `PENDING` se traite. Elle est d'abord réservée par une mise à jour conditionnée sur ce statut, puis le son est créé : deux modérateurs ne la traitent donc pas deux fois (409 `ALREADY_REVIEWED`) et ne créent pas deux sons. Si l'ajout du son échoue, la proposition repasse en `PENDING`. Si le serveur s'arrête entre la réservation et la création du son, la proposition reste `ACCEPTED` sans `soundId` : passé 5 minutes (`limits.reviewClaimTimeoutMs`), elle peut être traitée de nouveau. L'auteur reçoit `submission_reviewed` sur `/ws/account` s'il est connecté.
 
 ## Signalements (SCRUM-199, SCRUM-201)
 
@@ -83,7 +83,7 @@ Motifs : `OFFENSIVE_AUDIO`, `OFFENSIVE_NAME`, `CHEATING`, `OTHER`. Le signaleur 
 - `{ action: "DELETE_CONTENT" }` : supprime l'imitation conservée, ou désactive le son signalé (`RESOLVED`). Sans contenu : 422 `NOTHING_TO_DELETE` ;
 - `{ action: "SANCTION", sanction }` : sanctionne le compte signalé, avec les règles ci-dessus. Un invité ou un son : 422 `TARGET_NOT_SANCTIONABLE`.
 
-Le signalement est réservé (passage à son statut final, conditionné sur `OPEN`) avant l'action : deux modérateurs ne sanctionnent pas deux fois. Si l'action échoue (rang insuffisant, son introuvable), il repasse en `OPEN`. Quelle que soit l'action, l'imitation conservée est supprimée de Garage une fois le signalement traité.
+Le signalement est réservé (passage à son statut final, conditionné sur `OPEN`) avant l'action : deux modérateurs ne sanctionnent pas deux fois. Si l'action échoue (rang insuffisant, son introuvable), il repasse en `OPEN`. Tant que l'action n'est pas terminée, `resolution` reste à `null` : un traitement interrompu par un arrêt du serveur se reprend après 5 minutes. Quelle que soit l'action, l'imitation conservée est supprimée de Garage une fois le signalement traité.
 
 ## Packs (SCRUM-202, SCRUM-204)
 

@@ -1,6 +1,6 @@
 import { paginate } from "../../lib/pagination";
 import type { ReportRepository } from "./repository";
-import type { Report } from "./types";
+import { isHandleable, type Report } from "./types";
 
 export function createMemoryReportRepository(): ReportRepository {
   const reports = new Map<string, Report>();
@@ -40,9 +40,9 @@ export function createMemoryReportRepository(): ReportRepository {
       Object.assign(report, fields);
       return { ...report };
     },
-    async handle(id, handling) {
+    async handle(id, handling, staleBefore) {
       const report = reports.get(id);
-      if (report?.status !== "OPEN") return null;
+      if (!report || !isHandleable(report, staleBefore)) return null;
       Object.assign(report, handling);
       return { ...report };
     },

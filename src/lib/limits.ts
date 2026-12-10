@@ -40,4 +40,5 @@ export const limits = {
   reportRate: { max: 10, windowMs: MINUTE_MS },
   packNameMaxLength: 60,
   packSoundsMax: 200,
+  reviewClaimTimeoutMs: 5 * MINUTE_MS,
 } satisfies Record<string, number | RateWindow>;
