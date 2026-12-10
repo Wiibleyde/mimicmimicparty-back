@@ -27,12 +27,21 @@ export async function friendsSetup() {
     });
     if (!result.ok) throw new Error(result.code);
     const headers = sessionCookie(result.token);
-    const call = async (method: string, path: string, body?: unknown): Promise<Response> =>
-      router.request(path, {
-        method,
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
+    const call = async (
+      method: string,
+      path: string,
+      body?: unknown,
+      bindings?: object,
+    ): Promise<Response> =>
+      router.request(
+        path,
+        {
+          method,
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+        bindings,
+      );
     return { id: result.account.id, call };
   }
 

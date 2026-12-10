@@ -34,10 +34,9 @@ export function createFriendRoutes({
   accounts: Pick<AccountService, "authenticate">;
 }) {
   const router = createRouter();
-  const session = [loadAccount(accounts), requireAccount] as const;
-  for (const path of ["/friends/*", "/blocks/*"]) router.use(path, ...session);
-  router.post("/friends/*", rateLimit(limits.friendsRate));
-  router.post("/blocks/*", rateLimit(limits.friendsRate));
+  const paths = ["/friends/*", "/blocks/*"];
+  router.on(["POST", "DELETE"], paths, rateLimit(limits.friendsRate));
+  for (const path of paths) router.use(path, loadAccount(accounts), requireAccount);
 
   const fail = (code: keyof typeof errors) => errorBody(code, errors[code].message);
 

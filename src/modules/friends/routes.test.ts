@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { limits } from "../../lib/limits";
 import { friendsOf, friendsSetup } from "./routes-fixtures";
 
 async function twoPlayers() {
@@ -68,6 +69,18 @@ describe("demandes d'ami", () => {
     expect((await bob.call("DELETE", `/friends/requests/${alice.id}`)).status).toBe(204);
     expect((await friendsOf(alice)).outgoing).toEqual([]);
     expect((await bob.call("DELETE", `/friends/requests/${alice.id}`)).status).toBe(404);
+  });
+});
+
+describe("limite de débit", () => {
+  test("les POST et les DELETE partagent la même limite", async () => {
+    const { alice, bob } = await twoPlayers();
+    const fromIp = { server: { requestIP: () => ({ address: "10.0.0.9", family: "IPv4" }) } };
+    for (let i = 0; i < limits.friendsRate.max; i++) {
+      await alice.call("DELETE", `/blocks/${bob.id}`, undefined, fromIp);
+    }
+    expect((await alice.call("POST", `/blocks/${bob.id}`, undefined, fromIp)).status).toBe(429);
+    expect((await alice.call("DELETE", `/friends/${bob.id}`, undefined, fromIp)).status).toBe(429);
   });
 });
 

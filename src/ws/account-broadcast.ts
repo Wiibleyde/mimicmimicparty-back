@@ -19,7 +19,9 @@ const invitationReceived = ({
 });
 
 async function announce(userId: string, online: boolean) {
-  for (const friendId of await friendService.friendIds(userId)) {
+  const friendIds = await friendService.friendIds(userId);
+  if (presence.isOnline(userId) !== online) return;
+  for (const friendId of friendIds) {
     sendToAccount(friendId, { type: "friend_presence", payload: { userId, online } });
   }
 }
