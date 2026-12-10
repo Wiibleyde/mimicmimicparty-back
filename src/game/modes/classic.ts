@@ -6,6 +6,7 @@ export const classicMode: GameMode = {
   uniqueSounds: true,
   durations: {
     listeningMs: 10_000,
+    countdownMs: 3_000,
     imitatingMs: 15_000,
     submitGraceMs: 2_000,
     revealPaddingMs: 3_000,

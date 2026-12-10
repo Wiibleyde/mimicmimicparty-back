@@ -199,6 +199,7 @@ describe("phases de la partie", () => {
   test("next de l'hôte enchaîne sans double transition par l'ancien timer", async () => {
     const slow = {
       listeningMs: 5,
+      countdownMs: 0,
       imitatingMs: 5,
       submitGraceMs: 0,
       revealPaddingMs: 30,
