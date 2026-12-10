@@ -8,7 +8,9 @@ import { FfmpegError } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 
-const FORMATS: Record<string, { extension: string; type: string }> = {
+type SoundFormat = { extension: string; type: string };
+
+const FORMATS: Record<string, SoundFormat> = {
   mp3: { extension: "mp3", type: "audio/mpeg" },
   wav: { extension: "wav", type: "audio/wav" },
   ogg: { extension: "ogg", type: "audio/ogg" },
@@ -28,14 +30,16 @@ export type AnalysisError =
   | "SILENT_SOUND"
   | "NO_ONSET";
 
-export type SoundAnalysis =
-  | {
-      ok: true;
-      format: { extension: string; type: string };
-      features: SoundFeatures;
-      playback: ArrayBuffer;
-    }
+type SoundCheck =
+  | { ok: true; format: SoundFormat; features: SoundFeatures }
   | { ok: false; code: AnalysisError };
+
+export type SoundAnalysis =
+  | { ok: true; format: SoundFormat; features: SoundFeatures; playback: ArrayBuffer }
+  | { ok: false; code: AnalysisError };
+
+// L'en-tête peut mentir sur la durée (MP3) : le décodage est coupé, puis la durée réelle vérifiée.
+const DECODE_MAX_DURATION_MS = limits.soundMaxDurationMs + 2 * DURATION_TOLERANCE_MS;
 
 async function orInvalid<T>(step: string, result: Promise<T>): Promise<T | null> {
   try {
@@ -53,16 +57,14 @@ function peak(samples: Float32Array): number {
   return max;
 }
 
-export async function analyzeSound(audio: AudioProcessor, path: string): Promise<SoundAnalysis> {
+export async function checkSound(audio: AudioProcessor, path: string): Promise<SoundCheck> {
   const probe = await audio.probe(path);
   if (!probe) return { ok: false, code: "INVALID_AUDIO" };
   const format = FORMATS[probe.format];
   if (!format) return { ok: false, code: "UNSUPPORTED_FORMAT" };
   if (probe.durationMs > limits.soundMaxDurationMs) return { ok: false, code: "SOUND_TOO_LONG" };
 
-  // L'en-tête peut mentir sur la durée (MP3) : le décodage est coupé, puis la durée réelle vérifiée.
-  const maxDurationMs = limits.soundMaxDurationMs + 2 * DURATION_TOLERANCE_MS;
-  const samples = await orInvalid("decode", audio.decodeToPcm(path, maxDurationMs));
+  const samples = await orInvalid("decode", audio.decodeToPcm(path, DECODE_MAX_DURATION_MS));
   if (!samples) return { ok: false, code: "INVALID_AUDIO" };
   // Avant le transcodage : sur un silence numérique, loudnorm fait planter l'encodeur MP3.
   if (peak(samples) < SILENCE_PEAK) return { ok: false, code: "SILENT_SOUND" };
@@ -71,7 +73,16 @@ export async function analyzeSound(audio: AudioProcessor, path: string): Promise
     return { ok: false, code: "SOUND_TOO_LONG" };
   }
   if (features.onsets.length === 0) return { ok: false, code: "NO_ONSET" };
-  const playback = await orInvalid("transcode", audio.transcodeForPlayback(path, maxDurationMs));
+  return { ok: true, format, features };
+}
+
+export async function analyzeSound(audio: AudioProcessor, path: string): Promise<SoundAnalysis> {
+  const check = await checkSound(audio, path);
+  if (!check.ok) return check;
+  const playback = await orInvalid(
+    "transcode",
+    audio.transcodeForPlayback(path, DECODE_MAX_DURATION_MS),
+  );
   if (!playback) return { ok: false, code: "INVALID_AUDIO" };
-  return { ok: true, format, features, playback };
+  return { ...check, playback };
 }

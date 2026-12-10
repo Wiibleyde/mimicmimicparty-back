@@ -1,6 +1,7 @@
 export type RateWindow = { max: number; windowMs: number };
 
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 export const limits = {
   bodyMaxBytes: 16 * 1024,
@@ -41,4 +42,7 @@ export const limits = {
   packNameMaxLength: 60,
   packSoundsMax: 200,
   reviewClaimTimeoutMs: 5 * MINUTE_MS,
+  submissionRate: { max: 10, windowMs: HOUR_MS },
+  pendingSubmissionsMax: 10,
+  submissionSourceMaxLength: 300,
 } satisfies Record<string, number | RateWindow>;

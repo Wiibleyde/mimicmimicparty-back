@@ -44,7 +44,14 @@ describe("sound service", () => {
     await service.add(input);
     const features = repository.features("sound-1");
     if (!features) throw new Error("missing features");
-    const stored = { name: "x", aliases: [], category: null, originalKey: "o", playbackKey: "p" };
+    const stored = {
+      name: "x",
+      aliases: [],
+      category: null,
+      originalKey: "o",
+      playbackKey: "p",
+      fileHash: "h",
+    };
     await repository.create({
       ...stored,
       id: "corrupted",

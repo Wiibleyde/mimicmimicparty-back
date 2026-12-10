@@ -26,7 +26,7 @@ const declineErrors = {
   ALREADY_REVIEWED: reviewErrors.ALREADY_REVIEWED,
 } as const;
 
-const toBody = ({ createdAt, reviewedAt, fileKey, ...submission }: Submission) => ({
+const toBody = ({ createdAt, reviewedAt, fileKey, fileHash, ...submission }: Submission) => ({
   ...submission,
   createdAt: createdAt.toISOString(),
   reviewedAt: reviewedAt?.toISOString() ?? null,

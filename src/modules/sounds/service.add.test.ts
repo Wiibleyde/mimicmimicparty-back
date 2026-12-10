@@ -18,6 +18,14 @@ describe("sound service : ajout", () => {
     expect(await storage.exists("sounds/sound-1/original.flac")).toBe(true);
   });
 
+  test("enregistre l'empreinte SHA-256 du fichier", async () => {
+    const { service } = setup();
+    await service.add(input);
+    const riffSha256 = "a40ff3d5900fb7698b8c865041347cb49eccedc8f93945f89629ad104aaecce4";
+    expect(await service.hasFileHash(riffSha256)).toBe(true);
+    expect(await service.hasFileHash("0".repeat(64))).toBe(false);
+  });
+
   test("refuse un fichier de plus de 5 Mio sans l'analyser", async () => {
     let probed = false;
     const { service } = setup(

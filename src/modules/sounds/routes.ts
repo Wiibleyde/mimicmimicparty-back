@@ -32,6 +32,11 @@ export const addSoundErrors = {
   NAME_TAKEN: { status: 409, message: "Un son porte déjà ce nom" },
 } as const satisfies Record<AddSoundError, { status: number; message: string }>;
 
+export const soundBodyLimit = bodyLimit({
+  maxSize: limits.soundMaxBytes + MULTIPART_OVERHEAD_BYTES,
+  onError: (c) => c.json(errorBody("FILE_TOO_LARGE", addSoundErrors.FILE_TOO_LARGE.message), 413),
+});
+
 function toBody({ createdAt, updatedAt, ...sound }: SoundView) {
   return { ...sound, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
 }
@@ -54,14 +59,7 @@ export function createSoundRoutes({
     description: "Valeur de `ADMIN_API_KEY`",
   });
   router.use("/admin/sounds/*", ...adminAuth("sounds", auth));
-  router.post(
-    "/admin/sounds",
-    bodyLimit({
-      maxSize: limits.soundMaxBytes + MULTIPART_OVERHEAD_BYTES,
-      onError: (c) =>
-        c.json(errorBody("FILE_TOO_LARGE", addSoundErrors.FILE_TOO_LARGE.message), 413),
-    }),
-  );
+  router.post("/admin/sounds", soundBodyLimit);
 
   return router
     .openapi(addSoundRoute, async (c) => {

@@ -16,8 +16,9 @@ export function createMemorySoundRepository(): SoundRepository & {
   features(id: string): SoundFeatures | undefined;
   setPacks(id: string, packs: SoundSummary["packs"]): void;
 } {
-  const sounds = new Map<string, SoundSummary & { features: SoundFeatures }>();
-  const summary = ({ features, ...sound }: SoundSummary & { features: SoundFeatures }) => sound;
+  type StoredSound = SoundSummary & { features: SoundFeatures; fileHash: string };
+  const sounds = new Map<string, StoredSound>();
+  const summary = ({ features, fileHash, ...sound }: StoredSound): SoundSummary => sound;
   return {
     async create(sound) {
       const now = new Date();
@@ -55,6 +56,9 @@ export function createMemorySoundRepository(): SoundRepository & {
         (sound) => sound.name.toLowerCase() === name.toLowerCase(),
       );
       return found ? summary(found) : null;
+    },
+    async hasFileHash(fileHash) {
+      return [...sounds.values()].some((sound) => sound.fileHash === fileHash);
     },
     async update(id, patch) {
       const sound = sounds.get(id);
