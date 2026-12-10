@@ -1,5 +1,6 @@
 import type { WSContext } from "hono/ws";
 import type { Session } from "../game/runtime/room";
+import type { StartOptions } from "../game/runtime/room-results";
 import type { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
 import {
@@ -20,13 +21,13 @@ type Log = typeof logger;
 function startGame(
   ws: WSContext,
   { code, playerId }: Session,
-  rounds: number | undefined,
+  options: StartOptions | undefined,
   log: Log,
 ): Promise<void> {
-  return roomManager.start(code, playerId, rounds).then((started) => {
+  return roomManager.start(code, playerId, options).then((started) => {
     if (!started.ok) {
       log.warn({ errorCode: started.code }, "Game start refused");
-      sendError(ws, started.code, startErrorMessage(started));
+      sendError(ws, started.code, startErrorMessage(started, options?.packIds !== undefined));
       return;
     }
     log.info("Game started");
@@ -49,7 +50,7 @@ export function dispatchCommand(
       send(ws, { type: "echo", payload: { text: message.payload.text } });
       break;
     case "start_game":
-      return startGame(ws, session, message.payload?.rounds, log);
+      return startGame(ws, session, message.payload, log);
     case "next": {
       const next = roomManager.next(code, playerId);
       if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);

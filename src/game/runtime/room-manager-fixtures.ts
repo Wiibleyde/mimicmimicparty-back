@@ -16,7 +16,7 @@ export const reference: SoundFeatures = {
 export const take: SoundFeatures = { ...reference, onsets: [0, 300] };
 
 export const catalog: SoundCatalog = {
-  activeSoundIds: async () => ["sound-a", "sound-b", "sound-c"],
+  soundPool: async () => ({ ok: true, soundIds: ["sound-a", "sound-b", "sound-c"] }),
   referenceFeatures: async (ids) => new Map(ids.map((id) => [id, reference])),
 };
 

@@ -122,6 +122,7 @@ Un pack a un nom unique, un type d'accès (`FREE` ou `SHOP`), un état publié, 
 - `GET`, `POST /admin/packs`, `GET`, `PATCH`, `DELETE /admin/packs/{id}`, `PUT /admin/packs/{id}/sounds` (`{ soundIds }`, dans l'ordre, sans doublon).
 - Publier exige au moins un son actif (422 `PACK_EMPTY`), et un pack publié ne peut pas être vidé de ses sons actifs.
 - `GET /packs`, public : packs publiés qui ont encore au moins un son actif, avec ce nombre. Un son désactivé ou supprimé ailleurs (`/admin/sounds`, traitement d'un signalement) peut vider un pack publié : il disparaît alors de la liste sans être dépublié. Les règles d'achat d'un pack `SHOP` dépendent de la boutique (SCRUM-279).
+- Dans le lobby, l'hôte choisit des packs au lancement (`start_game { packIds }`, voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232)) : seuls les packs `FREE` publiés sont jouables, un pack `SHOP` est refusé (`PACK_LOCKED`) jusqu'à SCRUM-279. Dépublier ou supprimer un pack ne touche pas une partie déjà lancée, mais refuse le lancement d'une salle qui l'avait choisi (`PACK_UNAVAILABLE`).
 
 ## Limites connues
 

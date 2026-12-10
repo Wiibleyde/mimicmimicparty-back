@@ -14,6 +14,7 @@ import type {
   PlaybackResult,
   ReadyResult,
   RevealPlayerResult,
+  StartOptions,
   StartRefusal,
   StartResult,
   SubmitResult,
@@ -45,13 +46,19 @@ export function createGameCommands({
   }
 
   return {
-    async start(code: string, playerId: string, rounds?: number): Promise<StartResult> {
+    async start(
+      code: string,
+      playerId: string,
+      { rounds, packIds }: StartOptions = {},
+    ): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
-      const pool = await soundCatalog.activeSoundIds();
+      const resolved = await soundCatalog.soundPool(packIds);
       // La salle a pu changer pendant chaque lecture du catalogue (départ, second start_game).
       const afterPool = startable(code, playerId);
       if (!afterPool.ok) return afterPool;
+      if (!resolved.ok) return resolved;
+      const pool = resolved.soundIds;
       const mode = {
         ...afterPool.room.game.mode,
         rounds: rounds ?? afterPool.room.game.mode.rounds,

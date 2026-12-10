@@ -65,6 +65,26 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse les packs de start_game", () => {
+    expect(
+      parseClientMessage(
+        JSON.stringify({ type: "start_game", payload: { rounds: 2, packIds: ["a", "b"] } }),
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: "start_game", payload: { rounds: 2, packIds: ["a", "b"] } },
+    });
+    expect(
+      parseClientMessage(JSON.stringify({ type: "start_game", payload: { packIds: ["a"] } })),
+    ).toEqual({ ok: true, message: { type: "start_game", payload: { packIds: ["a"] } } });
+    const tooMany = Array.from({ length: limits.gamePacksMax + 1 }, (_, i) => `p${i}`);
+    for (const packIds of [[], ["a", "a"], ["a", 1], "a", null, tooMany]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { packIds } })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });

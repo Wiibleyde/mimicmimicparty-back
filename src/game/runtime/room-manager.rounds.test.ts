@@ -240,12 +240,12 @@ describe("phases de la partie", () => {
   test("tire autant de sons que de rounds choisis", async () => {
     const rooms = testRoomManager();
     const { room, playerId } = rooms.create("Alice");
-    expect(await rooms.start(room.code, playerId, 4)).toMatchObject({
+    expect(await rooms.start(room.code, playerId, { rounds: 4 })).toMatchObject({
       ok: false,
       code: "NOT_ENOUGH_SOUNDS",
       required: 4,
     });
-    expect((await rooms.start(room.code, playerId, 2)).ok).toBe(true);
+    expect((await rooms.start(room.code, playerId, { rounds: 2 })).ok).toBe(true);
     expect(room.game).toMatchObject({ rounds: 2, mode: { rounds: 3 } });
     expect(room.game.soundIds).toHaveLength(2);
     rooms.leave(room.code, playerId);

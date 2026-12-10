@@ -12,6 +12,10 @@ export type Pack = {
   updatedAt: Date;
 };
 
+export type DrawPack = Pick<Pack, "id" | "published" | "accessType"> & {
+  activeSoundIds: string[];
+};
+
 export type NewPack = { name: string; accessType: PackAccess };
 export type PackPatch = Partial<NewPack & { published: boolean }>;
 

@@ -56,7 +56,10 @@ export async function imitating({
   guestNames = ["Bob"],
 }: Options = {}) {
   const rooms = createRoomManager(
-    { activeSoundIds: async () => ["sound-a"], referenceFeatures: async () => new Map() },
+    {
+      soundPool: async () => ({ ok: true, soundIds: ["sound-a"] }),
+      referenceFeatures: async () => new Map(),
+    },
     { mode, loadingTimeoutMs: 5, startDelayMs: 0, random: () => 0 },
   );
   const service = createTakeService({ rooms, transcode, maxTranscodes, isMuted });
