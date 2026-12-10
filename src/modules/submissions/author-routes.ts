@@ -12,6 +12,10 @@ import type { Submission, SubmitError } from "./types";
 
 const submitErrors = {
   ...addSoundErrors,
+  DUPLICATE_SOUND: {
+    status: 409,
+    message: "Ce son est déjà dans la bibliothèque ou en attente de modération",
+  },
   TOO_MANY_PENDING: {
     status: 409,
     message: `Tu as déjà ${limits.pendingSubmissionsMax} propositions en attente de modération`,

@@ -1,6 +1,6 @@
 import { paginate } from "../../lib/pagination";
 import type { SubmissionRepository } from "./repository";
-import { isReviewable, type Submission } from "./types";
+import { ACTIVE_STATUSES, isReviewable, type Submission } from "./types";
 
 type SavedSubmission = Partial<Submission> & Pick<Submission, "authorId" | "name" | "fileKey">;
 
@@ -14,6 +14,7 @@ export function createMemorySubmissionRepository(): SubmissionRepository & {
       id: crypto.randomUUID(),
       category: null,
       source: null,
+      fileHash: null,
       status: "PENDING",
       reviewerId: null,
       reviewedAt: null,
@@ -49,6 +50,9 @@ export function createMemorySubmissionRepository(): SubmissionRepository & {
     },
     async countPending(authorId) {
       return all().filter((s) => s.authorId === authorId && s.status === "PENDING").length;
+    },
+    async hasActiveFileHash(fileHash) {
+      return all().some((s) => s.fileHash === fileHash && ACTIVE_STATUSES.includes(s.status));
     },
     async findById(id) {
       return submissions.get(id) ?? null;

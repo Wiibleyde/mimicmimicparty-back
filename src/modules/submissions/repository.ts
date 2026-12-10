@@ -1,11 +1,12 @@
 import type { PrismaClient } from "../../generated/prisma/client";
 import { type Page, type PageQuery, skipTake } from "../../lib/pagination";
-import type {
-  NewSubmission,
-  Review,
-  Submission,
-  SubmissionFields,
-  SubmissionStatus,
+import {
+  ACTIVE_STATUSES,
+  type NewSubmission,
+  type Review,
+  type Submission,
+  type SubmissionFields,
+  type SubmissionStatus,
 } from "./types";
 
 export interface SubmissionRepository {
@@ -13,6 +14,7 @@ export interface SubmissionRepository {
   list(status: SubmissionStatus | undefined, page: PageQuery): Promise<Page<Submission>>;
   listByAuthor(authorId: string, page: PageQuery): Promise<Page<Submission>>;
   countPending(authorId: string): Promise<number>;
+  hasActiveFileHash(fileHash: string): Promise<boolean>;
   findById(id: string): Promise<Submission | null>;
   /** N'écrit que si la proposition est encore à traiter : deux modérateurs ne la traitent pas deux fois. */
   review(id: string, review: Review, staleBefore: Date): Promise<Submission | null>;
@@ -50,6 +52,10 @@ export function createPrismaSubmissionRepository(prisma: PrismaClient): Submissi
     },
     countPending(authorId) {
       return prisma.soundSubmission.count({ where: { authorId, status: "PENDING" } });
+    },
+    async hasActiveFileHash(fileHash) {
+      const where = { fileHash, status: { in: ACTIVE_STATUSES } };
+      return (await prisma.soundSubmission.count({ where, take: 1 })) > 0;
     },
     findById(id) {
       return prisma.soundSubmission.findUnique({ where: { id } });

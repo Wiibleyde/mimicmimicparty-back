@@ -6,6 +6,7 @@ import { createAuthorSubmissionService } from "./author-service";
 import { createMemorySubmissionRepository } from "./memory-repository";
 
 const AUTHOR = "00000000-0000-4000-8000-0000000000a1";
+const noSounds = { hasFileHash: async () => false };
 const input = { file: new Blob(["RIFF"]), name: "Chat", category: null, source: null };
 
 describe("proposition d'un son", () => {
@@ -14,6 +15,7 @@ describe("proposition d'un son", () => {
     const service = createAuthorSubmissionService({
       repository: createMemorySubmissionRepository(),
       files: createMemoryStorage(),
+      sounds: noSounds,
       audio: fakeAudio({
         probe: async () => {
           probed = true;
@@ -39,6 +41,7 @@ describe("proposition d'un son", () => {
         },
       },
       files,
+      sounds: noSounds,
       audio: fakeAudio(),
       newId: () => "submission-1",
     });

@@ -74,6 +74,19 @@ Une proposition (`SoundSubmission`) a un auteur, un nom, une catégorie, un fich
 
 Une proposition renvoyée en `NEEDS_CHANGES` ne se modifie pas : l'auteur envoie une nouvelle proposition avec le fichier corrigé. L'ancienne reste dans son historique avec le motif.
 
+### Contrôles automatiques (SCRUM-283)
+
+Avant tout stockage, dans cet ordre :
+
+1. Taille : plus de 5 Mio, 413 `FILE_TOO_LARGE`.
+2. Propositions en attente du compte : 409 `TOO_MANY_PENDING` (voir plus haut).
+3. Doublon : l'empreinte SHA-256 des octets du fichier (`fileHash`) est comparée à celles des sons de la bibliothèque et des propositions `PENDING` ou `ACCEPTED`, de n'importe quel auteur. Même fichier : 409 `DUPLICATE_SOUND`, sans lancer ffmpeg. Une proposition `REJECTED` ou `NEEDS_CHANGES` ne bloque pas : son auteur peut renvoyer le même fichier. L'empreinte ne repère que des fichiers identiques à l'octet près, pas le même son réencodé ou recoupé.
+4. Contrôles de l'ajout d'un son (`checkSound` de `src/modules/sounds/analysis.ts`, voir [`sounds.md`](sounds.md#ajout-dun-son)) : format réel lu par ffprobe (pas l'extension ni le type MIME), 415 `UNSUPPORTED_FORMAT` hors MP3, WAV, OGG et FLAC ; 422 `INVALID_AUDIO` (illisible), `SOUND_TOO_LONG` (plus de 15 s), `SILENT_SOUND` (silence) ou `NO_ONSET` (aucune note détectée). Le transcodage en MP3 de lecture n'est pas lancé.
+
+Les codes et statuts HTTP sont ceux de `POST /admin/sounds` (même table `addSoundErrors`). L'acceptation refait l'analyse complète : un fichier accepté à l'envoi l'est aussi à l'acceptation, sauf si les règles ont changé entre-temps.
+
+`fileHash` est aussi rempli pour chaque son créé par `soundService.add` (`POST /admin/sounds`, import en lot, acceptation d'une proposition). Les sons et propositions antérieurs à la migration `20261210120000_add_file_hash` n'en ont pas (colonne nullable) et ne sont donc pas repérés comme doublons. La colonne est indexée sans contrainte d'unicité : deux envois simultanés du même fichier peuvent passer tous les deux, la modération tranche alors.
+
 ### Modération
 
 - `GET /admin/submissions?status=` : file, de la plus ancienne à la plus récente, avec `audioUrl` pour l'écoute (`GET /admin/submissions/{id}/audio`, fichier d'origine avec le `Content-Type` de son extension).

@@ -28,4 +28,26 @@ describe.skipIf(!dbIntegration)("submission repository (Postgres)", () => {
     const accepted = await repository.list("ACCEPTED", { page: 1, pageSize: 100 });
     expect(accepted.items.some((s) => s.id === id)).toBe(true);
   });
+
+  test("crée une proposition, la liste pour son auteur et repère son fichier tant qu'elle est active", async () => {
+    const author = await createUser();
+    const fileHash = uniqueTag();
+    const created = await repository.create({
+      id: crypto.randomUUID(),
+      authorId: author.id,
+      name: "Chat",
+      category: null,
+      source: null,
+      fileKey: `submissions/${uniqueTag()}.wav`,
+      fileHash,
+    });
+    expect(await repository.countPending(author.id)).toBe(1);
+    expect(await repository.listByAuthor(author.id, { page: 1, pageSize: 10 })).toMatchObject({
+      total: 1,
+      items: [{ id: created.id }],
+    });
+    expect(await repository.hasActiveFileHash(fileHash)).toBe(true);
+    await repository.update(created.id, { status: "NEEDS_CHANGES" });
+    expect(await repository.hasActiveFileHash(fileHash)).toBe(false);
+  });
 });

@@ -25,6 +25,7 @@ type NewFeatures = { features: SoundFeatures; featuresVersion: number; durationM
 
 type NewSound = Omit<SoundSummary, "active" | "packs" | "createdAt" | "updatedAt"> & {
   features: SoundFeatures;
+  fileHash: string;
 };
 
 export type SoundPatch = Partial<Pick<SoundSummary, "name" | "aliases" | "category" | "active">>;
@@ -38,11 +39,12 @@ export interface SoundRepository {
   listActiveIds(): Promise<string[]>;
   findFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
   findByName(name: string): Promise<SoundSummary | null>;
+  hasFileHash(fileHash: string): Promise<boolean>;
   update(id: string, patch: SoundPatch): Promise<SoundSummary | null>;
 }
 
 const summaryArgs = {
-  omit: { features: true },
+  omit: { features: true, fileHash: true },
   include: { packs: { select: { pack: { select: { id: true, name: true } } } } },
 } as const;
 
@@ -128,6 +130,9 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
         ...summaryArgs,
       });
       return sound && toSummary(sound);
+    },
+    async hasFileHash(fileHash) {
+      return (await prisma.sound.count({ where: { fileHash }, take: 1 })) > 0;
     },
     update(id, patch) {
       return updateOrNull(() =>

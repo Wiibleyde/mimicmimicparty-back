@@ -1,8 +1,10 @@
 import type { AudioProcessor } from "../../infra/audio";
-import { createMemoryStorage, type Storage } from "../../infra/storage";
+import { createMemoryStorage } from "../../infra/storage";
 import { fromAddress } from "../../testing/client-address";
 import { adminSetup } from "../admin/admin-fixtures";
+import { createMemorySoundRepository } from "../sounds/memory-repository";
 import { form } from "../sounds/routes-fixtures";
+import { createSoundService } from "../sounds/service";
 import { fakeAudio } from "../sounds/service-fixtures";
 import { createAuthorSubmissionRoutes } from "./author-routes";
 import { createAuthorSubmissionService } from "./author-service";
@@ -11,19 +13,16 @@ import { createMemorySubmissionRepository } from "./memory-repository";
 import { createSubmissionRoutes } from "./routes";
 import { createSubmissionService } from "./service";
 
-const wav = new Blob(["RIFF"], { type: "audio/wav" });
-
-export async function authorSetup({
-  audio = fakeAudio(),
-  files = createMemoryStorage(),
-  repository = createMemorySubmissionRepository(),
-}: {
-  audio?: AudioProcessor;
-  files?: Storage;
-  repository?: ReturnType<typeof createMemorySubmissionRepository>;
-} = {}) {
+export async function authorSetup(audio: AudioProcessor = fakeAudio()) {
   const admin = await adminSetup();
-  const service = createAuthorSubmissionService({ repository, files, audio });
+  const files = createMemoryStorage();
+  const repository = createMemorySubmissionRepository();
+  const sounds = createSoundService({
+    repository: createMemorySoundRepository(),
+    storage: files,
+    audio,
+  });
+  const service = createAuthorSubmissionService({ repository, files, audio, sounds });
   const router = createAuthorSubmissionRoutes({
     submissions: service,
     accounts: admin.accounts.service,
@@ -32,7 +31,7 @@ export async function authorSetup({
     submissions: createSubmissionService({
       repository,
       files,
-      sounds: { add: async () => ({ ok: false, code: "NAME_TAKEN" }) },
+      sounds,
       audit: admin.audit,
       events: createSubmissionEvents(),
     }),
@@ -46,10 +45,14 @@ export async function authorSetup({
   ) {
     return router.request(
       "/submissions",
-      { method: "POST", headers, body: form({ file: wav, name: "Chat", ...fields }) },
+      {
+        method: "POST",
+        headers,
+        body: form({ file: new Blob([crypto.randomUUID()]), name: "Chat", ...fields }),
+      },
       fromAddress(address),
     );
   }
 
-  return { ...admin, router, adminRouter, files, repository, submit };
+  return { ...admin, router, adminRouter, files, repository, sounds, submit };
 }

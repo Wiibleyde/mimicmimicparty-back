@@ -2,20 +2,21 @@ import { describe, expect, test } from "bun:test";
 import type { AudioProcessor } from "../../infra/audio";
 import { FfmpegError } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
+import { postJson } from "../moderation/moderation-fixtures";
 import { fakeAudio } from "../sounds/service-fixtures";
 import { authorSetup } from "./author-fixtures";
 import type { SubmitError } from "./types";
 
 describe("POST /submissions", () => {
   test("enregistre la proposition en attente, avec le fichier tel quel et l'extension de son format réel", async () => {
-    const ctx = await authorSetup({
-      audio: fakeAudio({
+    const ctx = await authorSetup(
+      fakeAudio({
         probe: async () => ({ format: "flac", durationMs: 1000 }),
         transcodeForPlayback: async () => {
           throw new FfmpegError("pas de transcodage à l'envoi");
         },
       }),
-    });
+    );
     const res = await ctx.submit({
       file: new File(["fLaC"], "chat.mp3", { type: "audio/mpeg" }),
       category: "animaux",
@@ -89,7 +90,7 @@ describe("POST /submissions", () => {
     ],
     ["un son muet", { decodeToPcm: async () => new Float32Array(16_000) }, 422, "SILENT_SOUND"],
   ])("refuse %s sans rien stocker", async (_, overrides, status, code) => {
-    const ctx = await authorSetup({ audio: fakeAudio(overrides) });
+    const ctx = await authorSetup(fakeAudio(overrides));
     const res = await ctx.submit({ file: new File(["RIFF"], "faux.wav", { type: "audio/wav" }) });
     expect(res.status).toBe(status);
     expect(await res.json()).toMatchObject({ error: { code } });
@@ -161,5 +162,57 @@ describe("GET /me/submissions", () => {
   test("exige une session", async () => {
     const ctx = await authorSetup();
     expect((await ctx.router.request("/me/submissions")).status).toBe(401);
+  });
+});
+
+describe("POST /submissions : doublons", () => {
+  const bytes = () => new Blob(["RIFF"]);
+
+  test("refuse en 409 le fichier d'un son de la bibliothèque, sans l'analyser", async () => {
+    let probes = 0;
+    const ctx = await authorSetup(
+      fakeAudio({
+        probe: async () => {
+          probes++;
+          return { format: "wav", durationMs: 1000 };
+        },
+      }),
+    );
+    await ctx.sounds.add({ file: bytes(), name: "Chat", aliases: [], category: null });
+    const res = await ctx.submit({ file: bytes() });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "DUPLICATE_SOUND" } });
+    expect(probes).toBe(1);
+  });
+
+  test("refuse le fichier d'une proposition en attente, même d'un autre auteur", async () => {
+    const ctx = await authorSetup();
+    expect((await ctx.submit({ file: bytes() })).status).toBe(201);
+    const res = await ctx.submit({ file: bytes(), name: "Autre" }, ctx.moderator.headers);
+    expect(await res.json()).toMatchObject({ error: { code: "DUPLICATE_SOUND" } });
+  });
+
+  test.each(["REJECTED", "NEEDS_CHANGES"] as const)(
+    "accepte de nouveau un fichier dont la proposition est passée en %s",
+    async (status) => {
+      const ctx = await authorSetup();
+      const { id } = (await (await ctx.submit({ file: bytes() })).json()) as { id: string };
+      await ctx.adminRouter.request(
+        `/admin/submissions/${id}/decline`,
+        postJson(ctx.moderator.headers, { status, comment: "Trop bruité" }),
+      );
+      expect((await ctx.submit({ file: bytes() })).status).toBe(201);
+    },
+  );
+
+  test("refuse le fichier d'une proposition acceptée", async () => {
+    const ctx = await authorSetup();
+    const { id } = (await (await ctx.submit({ file: bytes() })).json()) as { id: string };
+    const accepted = await ctx.adminRouter.request(
+      `/admin/submissions/${id}/accept`,
+      postJson(ctx.moderator.headers, {}),
+    );
+    expect(await accepted.json()).toMatchObject({ status: "ACCEPTED" });
+    expect((await ctx.submit({ file: bytes() })).status).toBe(409);
   });
 });

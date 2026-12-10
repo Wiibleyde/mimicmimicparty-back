@@ -22,7 +22,7 @@ sounds/<id>/original.<ext>   fichier tel qu'il a été envoyé (mp3, wav, ogg ou
 sounds/<id>/playback.mp3     version servie aux joueurs : MP3 mono 44,1 kHz, 128 kb/s, volume normalisé
 ```
 
-La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s) et leur version (`featuresVersion`). Un son n'est jamais supprimé : `active = false` le retire du tirage.
+La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s), leur version (`featuresVersion`) et l'empreinte SHA-256 du fichier d'origine (`fileHash`, absente pour les sons ajoutés avant SCRUM-283), qui sert à refuser la proposition d'un son déjà dans la bibliothèque (voir [`admin.md`](admin.md#contrôles-automatiques-scrum-283)). Un son n'est jamais supprimé : `active = false` le retire du tirage.
 
 ## Ajout d'un son
 

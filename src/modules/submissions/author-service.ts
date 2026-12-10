@@ -5,6 +5,8 @@ import { type Storage, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
 import type { Page, PageQuery } from "../../lib/pagination";
 import { checkSound } from "../sounds/analysis";
+import { fingerprint } from "../sounds/fingerprint";
+import { type SoundService, soundService } from "../sounds/service";
 import { createPrismaSubmissionRepository, type SubmissionRepository } from "./repository";
 import type { Submission, SubmitInput, SubmitResult } from "./types";
 
@@ -14,14 +16,29 @@ export function createAuthorSubmissionService({
   repository,
   files,
   audio,
+  sounds,
   newId = () => crypto.randomUUID(),
 }: {
   repository: SubmissionRepository;
   files: Storage;
   audio: AudioProcessor;
+  sounds: Pick<SoundService, "hasFileHash">;
   newId?: () => string;
 }) {
-  async function store(authorId: string, input: SubmitInput, path: string): Promise<SubmitResult> {
+  async function isDuplicate(fileHash: string) {
+    const [inLibrary, submitted] = await Promise.all([
+      sounds.hasFileHash(fileHash),
+      repository.hasActiveFileHash(fileHash),
+    ]);
+    return inLibrary || submitted;
+  }
+
+  async function store(
+    authorId: string,
+    input: SubmitInput,
+    fileHash: string,
+    path: string,
+  ): Promise<SubmitResult> {
     const check = await checkSound(audio, path);
     if (!check.ok) return check;
 
@@ -30,7 +47,15 @@ export function createAuthorSubmissionService({
     const { file, name, category, source } = input;
     try {
       await files.upload(fileKey, file, check.format.type);
-      const submission = await repository.create({ id, authorId, name, category, source, fileKey });
+      const submission = await repository.create({
+        id,
+        authorId,
+        name,
+        category,
+        source,
+        fileKey,
+        fileHash,
+      });
       return { ok: true, submission };
     } catch (err) {
       await Promise.allSettled([files.delete(fileKey)]);
@@ -44,7 +69,9 @@ export function createAuthorSubmissionService({
       if ((await repository.countPending(authorId)) >= limits.pendingSubmissionsMax) {
         return { ok: false, code: "TOO_MANY_PENDING" };
       }
-      return withTempFile(input.file, (path) => store(authorId, input, path));
+      const fileHash = await fingerprint(input.file);
+      if (await isDuplicate(fileHash)) return { ok: false, code: "DUPLICATE_SOUND" };
+      return withTempFile(input.file, (path) => store(authorId, input, fileHash, path));
     },
 
     listMine(authorId: string, page: PageQuery): Promise<Page<Submission>> {
@@ -57,4 +84,5 @@ export const authorSubmissionService = createAuthorSubmissionService({
   repository: createPrismaSubmissionRepository(prisma),
   files: storage,
   audio: ffmpegAudio,
+  sounds: soundService,
 });

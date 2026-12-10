@@ -14,6 +14,7 @@ model Sound {
   category        String?
   originalKey     String           @unique
   playbackKey     String           @unique
+  fileHash        String?
   durationMs      Int
   features        Json
   featuresVersion Int
@@ -25,6 +26,7 @@ model Sound {
   reports         Report[]
 
   @@index([active])
+  @@index([fileHash])
 }
 
 enum Role {
@@ -154,6 +156,7 @@ model SoundSubmission {
   name          String
   category      String?
   fileKey       String           @unique
+  fileHash      String?
   source        String?
   status        SubmissionStatus @default(PENDING)
   reviewerId    String?          @db.Uuid
@@ -167,6 +170,7 @@ model SoundSubmission {
 
   @@index([status, createdAt])
   @@index([authorId])
+  @@index([fileHash])
 }
 
 enum ReportReason {

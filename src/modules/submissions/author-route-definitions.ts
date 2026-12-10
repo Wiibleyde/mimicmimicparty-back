@@ -21,7 +21,8 @@ export const submitSoundRoute = createRoute({
     400: invalidRequest,
     401: unauthenticated,
     409: {
-      description: "`TOO_MANY_PENDING` : 10 propositions déjà en attente pour ce compte",
+      description:
+        "`DUPLICATE_SOUND` : même fichier (empreinte SHA-256) qu'un son de la bibliothèque ou qu'une proposition en attente ou acceptée ; `TOO_MANY_PENDING` : 10 propositions déjà en attente pour ce compte",
       content: errorContent,
     },
     ...soundFileResponses,

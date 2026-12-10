@@ -6,6 +6,7 @@ import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
 import type { Page, PageQuery } from "../../lib/pagination";
 import { analyzeSound } from "./analysis";
+import { fingerprint } from "./fingerprint";
 import { regenerateFeatures } from "./regenerate-features";
 import {
   createPrismaSoundRepository,
@@ -43,7 +44,11 @@ export function createSoundService({
     playbackUrl: playbackPath(sound.id),
   });
 
-  async function store(input: NewSoundInput, path: string): Promise<AddSoundResult> {
+  async function store(
+    input: NewSoundInput,
+    fileHash: string,
+    path: string,
+  ): Promise<AddSoundResult> {
     const analysis = await analyzeSound(audio, path);
     if (!analysis.ok) return analysis;
     const { format, features, playback } = analysis;
@@ -61,6 +66,7 @@ export function createSoundService({
         category: input.category,
         originalKey,
         playbackKey: playbackKey(id),
+        fileHash,
         durationMs: features.durationMs,
         features,
         featuresVersion: features.version,
@@ -76,7 +82,8 @@ export function createSoundService({
     async add(input: NewSoundInput): Promise<AddSoundResult> {
       if (input.file.size > limits.soundMaxBytes) return { ok: false, code: "FILE_TOO_LARGE" };
       if (await repository.findByName(input.name)) return { ok: false, code: "NAME_TAKEN" };
-      return withTempFile(input.file, (path) => store(input, path));
+      const fileHash = await fingerprint(input.file);
+      return withTempFile(input.file, (path) => store(input, fileHash, path));
     },
 
     async list(filters: SoundFilters, query: PageQuery): Promise<Page<SoundView>> {
@@ -101,6 +108,10 @@ export function createSoundService({
       const sound = await repository.update(id, patch);
       if (!sound) return { ok: false, code: "SOUND_NOT_FOUND" };
       return { ok: true, sound: toView(sound) };
+    },
+
+    hasFileHash(fileHash: string): Promise<boolean> {
+      return repository.hasFileHash(fileHash);
     },
 
     activeSoundIds(): Promise<string[]> {
