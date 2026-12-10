@@ -18,7 +18,9 @@ export function recordPlayback(
   }
   if (round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
   const { startAt } = round;
-  if (room.playback?.roundId !== roundId) room.playback = { roundId, playedAt: new Map() };
+  if (room.playback?.roundId !== roundId || room.playback.startAt !== startAt) {
+    room.playback = { roundId, startAt, playedAt: new Map() };
+  }
   room.playback.playedAt.set(playerId, playedAt);
   const players = [...room.playback.playedAt].map(([id, at]) => ({
     playerId: id,

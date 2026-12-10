@@ -1,24 +1,9 @@
+import { chainReady, chainSubmit } from "./chain-steps";
 import { canFavorite } from "./favorites";
-import {
-  enter,
-  imitate,
-  listen,
-  load,
-  results,
-  reveal,
-  spin,
-  startReveals,
-  unchanged,
-} from "./round-steps";
+import { allIn, allSubmitted, onPlayerLeft, onTimeout } from "./round-events";
+import { listen, reveal, spin, startReveals, takeDuration, unchanged } from "./round-steps";
 import { reachableRevealIndex } from "./selectors";
-import type {
-  GameEvent,
-  GameMode,
-  GameRound,
-  GameState,
-  Transition,
-  TransitionContext,
-} from "./types";
+import type { GameEvent, GameMode, GameState, Transition, TransitionContext } from "./types";
 
 export function initialState(mode: GameMode): GameState {
   return {
@@ -32,65 +17,6 @@ export function initialState(mode: GameMode): GameState {
   };
 }
 
-const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>
-  playerIds.every((id) => ids.has(id));
-
-const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
-  playerIds.every((id) => round.skippedIds.has(id) || round.takeDurationsMs.has(id));
-
-function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
-  switch (state.phase) {
-    case "wheel":
-      return load(state, round, ctx);
-    case "loading": {
-      const skippedIds = new Set(state.playerIds.filter((id) => !round.readyIds.has(id)));
-      const next = { ...round, skippedIds };
-      if (skippedIds.size === state.playerIds.length) return results(state, next, ctx);
-      return listen(state, next, ctx);
-    }
-    case "listening":
-      return imitate(state, round, ctx);
-    case "imitating":
-      return startReveals(state, round, ctx);
-    case "reveal":
-      return reveal(state, round, round.revealIndex + 1, ctx);
-    case "results":
-      if (round.index + 1 < state.rounds) return spin(state, round.index + 1, ctx);
-      return enter(state, "finished", { ...round, deadline: undefined }, ctx);
-    default:
-      return unchanged(state);
-  }
-}
-
-function onPlayerLeft(state: GameState, playerId: string, ctx: TransitionContext): Transition {
-  const playerIds = state.playerIds.filter((id) => id !== playerId);
-  const left = { ...state, playerIds };
-  if (!state.round) return unchanged(left);
-  const skippedIds = new Set([...state.round.skippedIds].filter((id) => id !== playerId));
-  const round = { ...state.round, skippedIds };
-  if (state.phase === "loading") {
-    const readyIds = new Set([...round.readyIds].filter((id) => id !== playerId));
-    const next = { ...round, readyIds };
-    if (allIn(readyIds, playerIds)) return listen(left, next, ctx);
-    return { state: { ...left, round: next }, effects: [{ type: "ready_progress" }] };
-  }
-  if (state.phase === "imitating" && allSubmitted(round, playerIds)) {
-    return startReveals(left, round, ctx);
-  }
-  const position = round.revealOrder.indexOf(playerId);
-  const unrevealed = position > round.maxRevealIndex;
-  if (state.phase === "reveal" && (unrevealed || position === round.revealIndex)) {
-    const next = {
-      ...round,
-      revealOrder: round.revealOrder.filter((id) => id !== playerId),
-      maxRevealIndex: unrevealed ? round.maxRevealIndex : round.maxRevealIndex - 1,
-    };
-    if (position === round.revealIndex) return reveal(left, next, round.revealIndex, ctx);
-    return { state: { ...left, round: next }, effects: [{ type: "phase_changed" }] };
-  }
-  return unchanged({ ...left, round });
-}
-
 export function transition(state: GameState, event: GameEvent, ctx: TransitionContext): Transition {
   const { round } = state;
   switch (event.type) {
@@ -102,6 +28,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     }
 
     case "ready": {
+      if (round?.chain) return chainReady(state, round, event.playerId, ctx);
       if (state.phase !== "loading" || !round || round.readyIds.has(event.playerId)) {
         return unchanged(state);
       }
@@ -111,6 +38,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     }
 
     case "submit": {
+      if (round?.chain) return chainSubmit(state, round, round.chain, event, ctx);
       if (
         state.phase !== "imitating" ||
         !round ||
@@ -119,8 +47,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       ) {
         return unchanged(state);
       }
-      const { imitatingMs } = state.mode.durations;
-      const durationMs = Math.min(Math.max(0, event.durationMs), imitatingMs);
+      const durationMs = takeDuration(state, event.durationMs);
       const takeDurationsMs = new Map(round.takeDurationsMs).set(event.playerId, durationMs);
       const scores = { ...round.scores, [event.playerId]: event.score };
       const next = { ...round, takeDurationsMs, scores };

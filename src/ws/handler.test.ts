@@ -39,7 +39,10 @@ describe("serveur WebSocket", () => {
         ],
       },
     });
-    expect(await next()).toEqual({ type: "settings_updated", payload: { packIds: [] } });
+    expect(await next()).toEqual({
+      type: "settings_updated",
+      payload: { packIds: [], mode: "classic" },
+    });
   });
 
   test("répond pong à un ping avec l'heure du serveur", async () => {

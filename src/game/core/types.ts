@@ -1,3 +1,4 @@
+import type { SoundFeatures } from "../scoring/features";
 import type { TakeScore } from "../scoring/take";
 import type { RoundTotals } from "./leaderboard";
 import type { WheelRuleId } from "./wheel-rules";
@@ -12,9 +13,12 @@ export type Phase =
   | "results"
   | "finished";
 
+export type GameModeId = "classic" | "telephone";
+
 export type GameMode = {
-  id: string;
+  id: GameModeId;
   rounds: number;
+  minPlayers: number;
   uniqueSounds: boolean;
   durations: {
     wheelMs: number;
@@ -23,8 +27,18 @@ export type GameMode = {
     imitatingMs: number;
     submitGraceMs: number;
     revealPaddingMs: number;
+    takeListeningPaddingMs: number;
     resultsMs: number;
   };
+};
+
+export type ChainState = {
+  order: readonly string[];
+  activeIndex: number;
+  originalScores: Readonly<Record<string, TakeScore>>;
+  features: ReadonlyMap<string, SoundFeatures>;
+  /** Maillons dont l'audio est stocké : seuls eux peuvent servir de source. */
+  audioIds: ReadonlySet<string>;
 };
 
 export type GameRound = {
@@ -43,6 +57,7 @@ export type GameRound = {
   startAt?: number;
   deadline?: number;
   scores: Readonly<Record<string, TakeScore>>;
+  chain?: ChainState;
 };
 
 export type GameState = {
@@ -56,10 +71,22 @@ export type GameState = {
   round?: GameRound;
 };
 
+export type ChainSubmission = {
+  originalScore: TakeScore;
+  features: SoundFeatures;
+  hasAudio: boolean;
+};
+
 export type GameEvent =
   | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
   | { type: "ready"; playerId: string }
-  | { type: "submit"; playerId: string; durationMs: number; score: TakeScore }
+  | {
+      type: "submit";
+      playerId: string;
+      durationMs: number;
+      score: TakeScore;
+      chain?: ChainSubmission;
+    }
   | { type: "player_left"; playerId: string }
   | { type: "play_again" }
   | { type: "next" }

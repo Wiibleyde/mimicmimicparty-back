@@ -156,6 +156,7 @@ L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le no
 | `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                                                                                                                                                                                        |
 | `GAME_ALREADY_STARTED` | La partie est déjà lancée                                                                                                                                                                                                                                                    |
 | `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt                                                                                                                                                                                                                           |
+| `NOT_ENOUGH_PLAYERS`   | Moins de joueurs que le minimum du mode choisi (3 pour le Téléphone arabe, voir [telephone-arabe.md](telephone-arabe.md))                                                                                                                                                    |
 | `PACK_UNAVAILABLE`     | Un des packs choisis n'existe pas, a été supprimé ou n'est plus publié                                                                                                                                                                                                       |
 | `PACK_LOCKED`          | Un des packs choisis est un pack `SHOP`, pas encore jouable                                                                                                                                                                                                                  |
 | `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans les packs choisis, ou dans le catalogue sans pack, pour le nombre de rounds, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent |
@@ -170,9 +171,11 @@ Dans le lobby, l'hôte choisit les packs avec `update_settings`, qui remplace to
 { "type": "update_settings", "payload": { "packIds": ["<id>", "..."] } }
 ```
 
+Le même message choisit le mode de jeu (SCRUM-133) : `{ "type": "update_settings", "payload": { "mode": "telephone" } }` (`classic` ou `telephone`, `classic` à la création de la salle). Chaque champ est facultatif, un champ absent garde sa valeur, mais il en faut au moins un (sinon `INVALID_MESSAGE`). Changer de mode remplace le mode de la partie (`room.game.mode`, nombre de rounds par défaut compris), gardé par `play_again`. Les règles du Téléphone arabe sont dans [telephone-arabe.md](telephone-arabe.md).
+
 - `packIds` est une liste de 0 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Une liste vide revient à tout le catalogue actif. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)).
 - Seul l'hôte peut l'envoyer (`NOT_HOST`), et seulement dans le lobby (`GAME_ALREADY_STARTED`). Les identifiants ne sont pas vérifiés à ce moment : ils le sont au lancement.
-- Chaque changement est diffusé à toute la salle, hôte compris : `{ "type": "settings_updated", "payload": { "packIds": [...] } }`. Une sélection identique à la précédente ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
+- Chaque changement est diffusé à toute la salle, hôte compris : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic" } }` (réglages complets). Des réglages identiques aux précédents ne diffusent rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
 - La sélection est portée par la salle (`room.settings`, `src/game/runtime/settings-commands.ts`) : elle survit au départ de l'hôte (le nouvel hôte la reprend) et à `play_again`.
 
 Au lancement :

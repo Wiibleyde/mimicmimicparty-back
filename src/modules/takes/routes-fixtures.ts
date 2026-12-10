@@ -9,8 +9,9 @@ import type { Transcode } from "./types";
 export const hasFfmpeg = Bun.which("ffmpeg") !== null && Bun.which("ffprobe") !== null;
 
 const slowReveal: GameMode = {
-  id: "test",
+  id: "classic",
   rounds: 1,
+  minPlayers: 1,
   uniqueSounds: false,
   durations: {
     wheelMs: 5,
@@ -19,6 +20,7 @@ const slowReveal: GameMode = {
     imitatingMs: 60_000,
     submitGraceMs: 0,
     revealPaddingMs: 60_000,
+    takeListeningPaddingMs: 5,
     resultsMs: 60_000,
   },
 };
@@ -45,6 +47,7 @@ export type Options = {
   isMuted?: (userId: string) => Promise<boolean>;
   account?: { userId: string; avatarUrl: null };
   guestNames?: string[];
+  chain?: boolean;
 };
 
 export async function imitating({
@@ -54,13 +57,19 @@ export async function imitating({
   isMuted,
   account,
   guestNames = ["Bob"],
+  chain = false,
 }: Options = {}) {
   const rooms = createRoomManager(
     {
       soundPool: async () => ({ ok: true, soundIds: ["sound-a"] }),
       referenceFeatures: async () => new Map(),
     },
-    { mode, loadingTimeoutMs: 5, startDelayMs: 0, random: () => 0 },
+    {
+      modes: { classic: mode, telephone: { ...mode, id: "telephone", minPlayers: 3 } },
+      loadingTimeoutMs: 5,
+      startDelayMs: 0,
+      random: () => 0,
+    },
   );
   const service = createTakeService({ rooms, transcode, maxTranscodes, isMuted });
   const router = createTakeRoutes(service);
@@ -74,6 +83,7 @@ export async function imitating({
   });
   const [guest] = guests;
   if (!guest) throw new Error("Aucun invité");
+  if (chain) rooms.updateSettings(room.code, host.playerId, { mode: "telephone" });
   await rooms.start(room.code, host.playerId);
   await waitFor(() => room.game.phase === "loading");
   const roundId = room.game.round?.id ?? "";
@@ -110,9 +120,12 @@ export function upload(
   });
 }
 
-export function submitAll({ rooms, room, roundId, host, guests }: Ctx) {
-  for (const { playerId } of [host, ...guests])
-    rooms.submit(room.code, playerId, roundId, takeFeatures);
+export const submitTake = ({ rooms, room, roundId }: Ctx, playerId: string) =>
+  rooms.submit(room.code, playerId, roundId, takeFeatures);
+
+export function submitAll(ctx: Ctx) {
+  const { host, guests } = ctx;
+  for (const { playerId } of [host, ...guests]) submitTake(ctx, playerId);
 }
 
 export const takePath = ({ room, roundId }: Ctx, playerId: string) =>

@@ -1,7 +1,9 @@
+import type { ChainLinkStatus } from "../game/core/chain-selectors";
 import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
-import type { Phase } from "../game/core/types";
+import type { GameModeId, Phase } from "../game/core/types";
 import type { WheelRuleId } from "../game/core/wheel-rules";
+import { GAME_MODE_IDS } from "../game/modes/game-modes";
 import type { Player, RoomSettings } from "../game/runtime/room";
 import type { PlaybackReport } from "../game/runtime/room-results";
 import type { SoundFeatures } from "../game/scoring/features";
@@ -9,10 +11,27 @@ import type { RoundResults, TakeScore } from "../game/scoring/take";
 import { describeFeaturesError, featuresSchema } from "../lib/features-schema";
 import { limits } from "../lib/limits";
 
+type ChainLink = {
+  playerId: string;
+  /** Maillon écouté, `null` pour le son original. */
+  sourcePlayerId: string | null;
+  status: ChainLinkStatus;
+  takeUrl: string | null;
+  originalScore: number | null;
+  previousScore: number | null;
+};
+
+export type PhaseChain = {
+  activePlayerId: string | null;
+  sourceUrl: string | null;
+  links: ChainLink[];
+};
+
 export type PhaseRound = {
   id: string;
   index: number;
   total: number;
+  mode: GameModeId;
   rule: WheelRuleId;
   soundId: string | null;
   soundUrl: string | null;
@@ -25,13 +44,14 @@ export type PhaseRound = {
   /** `revealedScore.total` avec la règle de la roue (x2, +50) : le total qui compte au classement. */
   revealedTotal: number | null;
   scores: Record<string, number>;
+  chain: PhaseChain | null;
 };
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
   | { type: "start_game"; payload?: { rounds?: number } }
-  | { type: "update_settings"; payload: RoomSettings }
+  | { type: "update_settings"; payload: Partial<RoomSettings> }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
@@ -105,6 +125,8 @@ export type ErrorCode =
   | "GAME_ALREADY_STARTED"
   | "PLAYERS_NOT_READY"
   | "NOT_ENOUGH_SOUNDS"
+  | "NOT_ENOUGH_PLAYERS"
+  | "NOT_YOUR_TURN"
   | "PACK_UNAVAILABLE"
   | "PACK_LOCKED"
   | "ROUND_NOT_FOUND"
@@ -131,6 +153,18 @@ const isPackIdList = (value: unknown): value is string[] =>
   value.length <= limits.gamePacksMax &&
   value.every((id) => typeof id === "string") &&
   new Set(value).size === value.length;
+
+const isGameModeId = (value: unknown): value is GameModeId =>
+  GAME_MODE_IDS.includes(value as GameModeId);
+
+function parseSettings(payload: unknown): Partial<RoomSettings> | undefined {
+  if (!isRecord(payload)) return undefined;
+  const { packIds, mode } = payload;
+  if (packIds === undefined && mode === undefined) return undefined;
+  if (packIds !== undefined && !isPackIdList(packIds)) return undefined;
+  if (mode !== undefined && !isGameModeId(mode)) return undefined;
+  return { ...(packIds !== undefined && { packIds }), ...(mode !== undefined && { mode }) };
+}
 
 export function parseClientMessage(raw: string | Buffer): ParseResult {
   let data: unknown;
@@ -184,16 +218,15 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
       };
     }
-    case "update_settings":
-      if (isRecord(payload) && isPackIdList(payload.packIds)) {
-        const packIds = payload.packIds;
-        return { ok: true, message: { type: "update_settings", payload: { packIds } } };
-      }
+    case "update_settings": {
+      const settings = parseSettings(payload);
+      if (settings) return { ok: true, message: { type: "update_settings", payload: settings } };
       return {
         ok: false,
         code: "INVALID_MESSAGE",
-        message: `\`update_settings\` requires \`payload.packIds\`: 0 to ${limits.gamePacksMax} distinct strings`,
+        message: `\`update_settings\` requires \`payload.packIds\` (0 to ${limits.gamePacksMax} distinct strings) and/or \`payload.mode\` (${GAME_MODE_IDS.join(", ")})`,
       };
+    }
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
     case "next":
