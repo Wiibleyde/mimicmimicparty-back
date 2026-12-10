@@ -28,6 +28,7 @@ import type {
 export type SoundService = ReturnType<typeof createSoundService>;
 
 export const playbackPath = (id: string) => `/sounds/${id}/playback.mp3`;
+export const optionalPlaybackPath = (id: string | null) => id && playbackPath(id);
 const playbackKey = (id: string) => `sounds/${id}/playback.mp3`;
 
 export function createSoundService({

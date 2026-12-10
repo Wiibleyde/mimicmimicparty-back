@@ -1,5 +1,6 @@
 import type { SoundFeatures } from "../../game/scoring/features";
 import { paginate } from "../../lib/pagination";
+import type { OwnedSoundRepository } from "./owned-repository";
 import {
   type SoundFilters,
   type SoundRepository,
@@ -12,10 +13,11 @@ const matches = (sound: SoundSummary, { packId, category, active }: SoundFilters
   (category === undefined || sound.category === category) &&
   (active === undefined || sound.active === active);
 
-export function createMemorySoundRepository(): SoundRepository & {
-  features(id: string): SoundFeatures | undefined;
-  setPacks(id: string, packs: SoundSummary["packs"]): void;
-} {
+export function createMemorySoundRepository(): SoundRepository &
+  OwnedSoundRepository & {
+    features(id: string): SoundFeatures | undefined;
+    setPacks(id: string, packs: SoundSummary["packs"]): void;
+  } {
   type StoredSound = SoundSummary & {
     features: SoundFeatures;
     fileHash: string;

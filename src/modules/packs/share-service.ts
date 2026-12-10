@@ -41,10 +41,8 @@ export function createPackShareService({
       userId: string,
       shareCode: string,
     ): Promise<{ ok: true; pack: SharedPack } | typeof notFound> {
-      const pack = await repository.findByShareCode(shareCode);
-      if (!pack) return notFound;
-      if (pack.owner.id !== userId) await repository.addMember(pack.id, userId);
-      return { ok: true, pack };
+      const pack = await repository.joinByCode(shareCode, userId);
+      return pack ? { ok: true, pack } : notFound;
     },
 
     leave(userId: string, packId: string): Promise<boolean> {

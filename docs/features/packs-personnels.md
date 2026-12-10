@@ -6,7 +6,7 @@ Un joueur connecté compose ses propres packs avec des sons de la bibliothèque 
 
 - `src/modules/packs/personal-service.ts` : packs du compte (création, modification, sons, suppression), `personal-routes.ts` et `personal-route-definitions.ts` : routes `/me/packs`, schémas dans `personal-schemas.ts`.
 - `src/modules/packs/share-service.ts` : code de partage, packs partagés, règle d'accès (`canPlay`), `share-routes.ts` et `share-route-definitions.ts` : routes `/me/shared-packs`. Requêtes Prisma dans `share-repository.ts`, génération du code dans `share-code.ts`.
-- `src/modules/sounds/personal-service.ts` : sons personnels (quota, compte rendu muet, suppression des fichiers), `player-routes.ts` et `player-route-definitions.ts` : `/me/sounds` et la bibliothèque `GET /sounds`.
+- `src/modules/sounds/personal-service.ts` : sons personnels (quota, compte rendu muet, suppression des fichiers), requêtes dans `owned-repository.ts`, `player-routes.ts` et `player-route-definitions.ts` : `/me/sounds` et la bibliothèque `GET /sounds`.
 - `src/modules/packs/sound-pool.ts` : vérifie l'accès aux packs personnels au lancement de la partie.
 
 ## Modèle
@@ -39,7 +39,7 @@ Toutes les routes exigent une session ; celles qui modifient sont limitées à 6
 
 - Par les amis : `visibility: "FRIENDS"` donne l'accès à tous les amis (demande acceptée) du propriétaire. Repasser en `PRIVATE` le retire.
 - Par code : `POST /me/packs/{id}/share-code` crée un code de 8 caractères (lettres et chiffres sans `0`, `O`, `1`, `I`), ou le remplace. L'ancien code ne marche plus, mais les joueurs qui l'avaient saisi gardent l'accès. `DELETE /me/packs/{id}/share-code` supprime le code et retire l'accès à tous ceux qui l'avaient saisi.
-- `POST /me/shared-packs` (`{ code }`, casse et espaces ignorés) donne l'accès au pack, 404 `PACK_NOT_FOUND` pour un code inconnu, 10 saisies par minute et par compte au plus. Saisir le code de son propre pack ne change rien.
+- `POST /me/shared-packs` (`{ code }`, casse ignorée, espaces autour du code retirés) donne l'accès au pack, 404 `PACK_NOT_FOUND` pour un code inconnu, 10 saisies par minute et par compte au plus. Saisir le code de son propre pack ne change rien. L'ajout verrouille le pack : une révocation simultanée ne laisse pas d'accès derrière elle.
 - `GET /me/shared-packs` : packs d'autres joueurs accessibles par code ou par amitié, avec leur propriétaire (`owner.pseudo`), `soundCount` et `previewUrl`. `DELETE /me/shared-packs/{id}` retire un pack obtenu par code (404 sinon).
 
 ## En partie

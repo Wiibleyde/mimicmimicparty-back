@@ -2,9 +2,9 @@ import { errorBody } from "../../http/errors";
 import { rateLimit } from "../../http/middlewares/rate-limit";
 import { createRouter } from "../../http/router";
 import { limits } from "../../lib/limits";
-import { currentAccount, loadAccount, requireAccount } from "../auth/middleware";
+import { accountRateKey, currentAccount, loadAccount, requireAccount } from "../auth/middleware";
 import { type AccountService, accountService } from "../auth/service";
-import { accountKey, previewUrl } from "./personal-routes";
+import { optionalPlaybackPath } from "../sounds/service";
 import {
   joinSharedPackRoute,
   leaveSharedPackRoute,
@@ -18,7 +18,7 @@ const toSharedBody = ({ id, name, owner, activeSoundCount, previewSoundId }: Sha
   name,
   owner,
   soundCount: activeSoundCount,
-  previewUrl: previewUrl(previewSoundId),
+  previewUrl: optionalPlaybackPath(previewSoundId),
 });
 
 export function createPackShareRoutes({
@@ -30,8 +30,8 @@ export function createPackShareRoutes({
 }) {
   const router = createRouter();
   router.use("/me/shared-packs/*", loadAccount(accounts), requireAccount);
-  router.post("/me/shared-packs", rateLimit(limits.packCodeRate, accountKey));
-  router.delete("/me/shared-packs/:id", rateLimit(limits.personalPacksRate, accountKey));
+  router.post("/me/shared-packs", rateLimit(limits.packCodeRate, accountRateKey));
+  router.delete("/me/shared-packs/:id", rateLimit(limits.personalPacksRate, accountRateKey));
 
   return router
     .openapi(listSharedPacksRoute, async (c) => {

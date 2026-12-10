@@ -5,8 +5,7 @@ import type { Pack, SharedPack } from "./types";
 export interface PackShareRepository {
   setShareCode(id: string, shareCode: string): Promise<Pack | null>;
   revokeShareCode(id: string): Promise<Pack | null>;
-  findByShareCode(shareCode: string): Promise<SharedPack | null>;
-  addMember(packId: string, userId: string): Promise<void>;
+  joinByCode(shareCode: string, userId: string): Promise<SharedPack | null>;
   removeMember(packId: string, userId: string): Promise<boolean>;
   isMember(packId: string, userId: string): Promise<boolean>;
   listShared(userId: string, friendIds: readonly string[]): Promise<SharedPack[]>;
@@ -39,12 +38,24 @@ export function createPrismaPackShareRepository(prisma: PrismaClient): PackShare
       ]);
       return count === 0 ? null : find(id);
     },
-    async findByShareCode(shareCode) {
-      const pack = await prisma.pack.findUnique({ where: { shareCode }, include: sharedInclude });
-      return pack && toShared(pack);
-    },
-    async addMember(packId, userId) {
-      await prisma.packMember.createMany({ data: [{ packId, userId }], skipDuplicates: true });
+    joinByCode(shareCode, userId) {
+      return prisma.$transaction(async (tx) => {
+        // Verrou partagé : une révocation concurrente attend cet ajout puis l'efface, ou l'ajout attend la révocation et ne trouve plus le code.
+        const [locked] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "Pack" WHERE "shareCode" = ${shareCode} FOR SHARE`;
+        if (!locked) return null;
+        const pack = await tx.pack.findUniqueOrThrow({
+          where: { id: locked.id },
+          include: sharedInclude,
+        });
+        if (pack.ownerId !== userId) {
+          await tx.packMember.createMany({
+            data: [{ packId: pack.id, userId }],
+            skipDuplicates: true,
+          });
+        }
+        return toShared(pack);
+      });
     },
     async removeMember(packId, userId) {
       const { count } = await prisma.packMember.deleteMany({ where: { packId, userId } });

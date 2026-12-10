@@ -100,13 +100,13 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     });
     const code = uniqueTag().toUpperCase();
     expect(await shares.setShareCode(pack.id, code)).toMatchObject({ shareCode: code });
-    expect(await shares.findByShareCode(code)).toMatchObject({
+    expect(await shares.joinByCode(code, owner.id)).toMatchObject({ id: pack.id });
+    expect(await shares.isMember(pack.id, owner.id)).toBe(false);
+    expect(await shares.joinByCode(code, member.id)).toMatchObject({
       id: pack.id,
       owner: { id: owner.id, pseudo: owner.pseudo },
     });
-
-    await shares.addMember(pack.id, member.id);
-    await shares.addMember(pack.id, member.id);
+    await shares.joinByCode(code, member.id);
     expect(await shares.isMember(pack.id, member.id)).toBe(true);
     expect((await shares.listShared(member.id, [])).map((p) => p.id)).toEqual([pack.id]);
     expect(await shares.listShared(friend.id, [owner.id])).toEqual([]);
@@ -115,9 +115,24 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     expect(await shares.listShared(owner.id, [owner.id])).toEqual([]);
 
     expect(await shares.revokeShareCode(pack.id)).toMatchObject({ shareCode: null });
-    expect(await shares.findByShareCode(code)).toBeNull();
+    expect(await shares.joinByCode(code, friend.id)).toBeNull();
     expect(await shares.isMember(pack.id, member.id)).toBe(false);
     expect(await shares.removeMember(pack.id, member.id)).toBe(false);
     expect(await shares.setShareCode(crypto.randomUUID(), code)).toBeNull();
+  });
+
+  test("une saisie de code concurrente d'une révocation ne laisse aucun accès", async () => {
+    const [owner, member] = await Promise.all([createUser(), createUser()]);
+    const pack = await created({
+      name: `Pack ${uniqueTag()}`,
+      accessType: "FREE",
+      ownerId: owner.id,
+    });
+    for (let i = 0; i < 20; i++) {
+      const code = uniqueTag().toUpperCase();
+      await shares.setShareCode(pack.id, code);
+      await Promise.all([shares.joinByCode(code, member.id), shares.revokeShareCode(pack.id)]);
+      expect(await shares.isMember(pack.id, member.id)).toBe(false);
+    }
   });
 });

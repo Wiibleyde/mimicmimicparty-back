@@ -1,11 +1,10 @@
-import type { Context } from "hono";
 import { errorBody } from "../../http/errors";
 import { rateLimit } from "../../http/middlewares/rate-limit";
 import { createRouter } from "../../http/router";
 import { limits } from "../../lib/limits";
-import { currentAccount, loadAccount, requireAccount } from "../auth/middleware";
+import { accountRateKey, currentAccount, loadAccount, requireAccount } from "../auth/middleware";
 import { type AccountService, accountService } from "../auth/service";
-import { playbackPath } from "../sounds/service";
+import { optionalPlaybackPath } from "../sounds/service";
 import {
   createPersonalPackRoute,
   deletePersonalPackRoute,
@@ -34,8 +33,6 @@ const personalPackErrors = {
 
 const packNotFound = errorBody("PACK_NOT_FOUND", personalPackErrors.PACK_NOT_FOUND.message);
 
-export const previewUrl = (soundId: string | null) => soundId && playbackPath(soundId);
-
 const toPersonalBody = ({
   id,
   name,
@@ -53,12 +50,10 @@ const toPersonalBody = ({
   shareCode,
   soundIds,
   activeSoundCount,
-  previewUrl: previewUrl(previewSoundId),
+  previewUrl: optionalPlaybackPath(previewSoundId),
   createdAt: createdAt.toISOString(),
   updatedAt: updatedAt.toISOString(),
 });
-
-export const accountKey = (c: Context) => c.get("account")?.id;
 
 export function createPersonalPackRoutes({
   packs,
@@ -74,7 +69,7 @@ export function createPersonalPackRoutes({
   router.on(
     ["POST", "PUT", "PATCH", "DELETE"],
     "/me/packs/*",
-    rateLimit(limits.personalPacksRate, accountKey),
+    rateLimit(limits.personalPacksRate, accountRateKey),
   );
 
   return router

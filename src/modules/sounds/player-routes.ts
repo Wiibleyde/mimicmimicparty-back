@@ -3,7 +3,7 @@ import { rateLimit } from "../../http/middlewares/rate-limit";
 import { pageBody } from "../../http/pagination";
 import { createRouter } from "../../http/router";
 import { limits } from "../../lib/limits";
-import { currentAccount, loadAccount, requireAccount } from "../auth/middleware";
+import { accountRateKey, currentAccount, loadAccount, requireAccount } from "../auth/middleware";
 import { type AccountService, accountService } from "../auth/service";
 import {
   type PersonalSound,
@@ -60,11 +60,7 @@ export function createPlayerSoundRoutes({
   const session = [loadAccount(accounts), requireAccount] as const;
   router.get("/sounds", ...session);
   router.use("/me/sounds/*", ...session);
-  router.post(
-    "/me/sounds",
-    rateLimit(limits.personalSoundRate, (c) => c.get("account")?.id),
-    soundBodyLimit,
-  );
+  router.post("/me/sounds", rateLimit(limits.personalSoundRate, accountRateKey), soundBodyLimit);
 
   return router
     .openapi(librarySoundsRoute, async (c) => {

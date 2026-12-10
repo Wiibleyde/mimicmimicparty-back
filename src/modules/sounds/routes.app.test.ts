@@ -33,6 +33,14 @@ describe("app", () => {
     expect(await res.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
   });
 
+  test("vérifie la session avant de lire le corps d'un son personnel", async () => {
+    const res = await app.request("/me/sounds", {
+      method: "POST",
+      body: form({ file: new Blob([new Uint8Array(64 * 1024)]), name: "Mon rire" }),
+    });
+    expect(res.status).toBe(401);
+  });
+
   test("autorise la lecture des sons depuis une autre origine (CORP)", async () => {
     const sound = await app.request("/sounds/pas-un-uuid/playback.mp3");
     expect(sound.headers.get("cross-origin-resource-policy")).toBe("cross-origin");

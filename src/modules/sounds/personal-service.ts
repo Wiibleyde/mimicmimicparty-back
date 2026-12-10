@@ -3,7 +3,11 @@ import { type Storage, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 import { moderationService } from "../moderation/service";
-import { createPrismaSoundRepository, type OwnedSound, type SoundRepository } from "./repository";
+import {
+  createPrismaOwnedSoundRepository,
+  type OwnedSound,
+  type OwnedSoundRepository,
+} from "./owned-repository";
 import { playbackPath, type SoundService, soundService } from "./service";
 import type { OwnedSoundError, OwnedSoundInput } from "./types";
 
@@ -25,7 +29,7 @@ export function createPersonalSoundService({
   sounds,
   isMuted,
 }: {
-  repository: Pick<SoundRepository, "listOwned" | "countOwned" | "deleteOwned">;
+  repository: OwnedSoundRepository;
   files: Storage;
   sounds: Pick<SoundService, "addOwned">;
   isMuted: (userId: string) => Promise<boolean>;
@@ -60,7 +64,7 @@ export function createPersonalSoundService({
 }
 
 export const personalSoundService = createPersonalSoundService({
-  repository: createPrismaSoundRepository(prisma),
+  repository: createPrismaOwnedSoundRepository(prisma),
   files: storage,
   sounds: soundService,
   isMuted: (userId) => moderationService.isMuted(userId),

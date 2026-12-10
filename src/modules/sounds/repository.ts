@@ -29,10 +29,6 @@ type NewSound = Omit<SoundSummary, "active" | "packs" | "createdAt" | "updatedAt
   ownerId: string | null;
 };
 
-export type OwnedSound = Pick<SoundSummary, "id" | "name" | "durationMs" | "createdAt">;
-
-type StorageKeys = Pick<SoundSummary, "originalKey" | "playbackKey">;
-
 export type SoundPatch = Partial<Pick<SoundSummary, "name" | "aliases" | "category" | "active">>;
 
 export interface SoundRepository {
@@ -46,17 +42,17 @@ export interface SoundRepository {
   findByName(name: string): Promise<SoundSummary | null>;
   hasFileHash(fileHash: string): Promise<boolean>;
   update(id: string, patch: SoundPatch): Promise<SoundSummary | null>;
-  listOwned(ownerId: string): Promise<OwnedSound[]>;
-  countOwned(ownerId: string): Promise<number>;
-  deleteOwned(ownerId: string, id: string): Promise<StorageKeys | null>;
 }
+
+const library = { ownerId: null } satisfies Prisma.SoundWhereInput;
+const officialPack = { pack: { ownerId: null } } satisfies Prisma.PackSoundWhereInput;
 
 const summaryArgs = {
   omit: { features: true, fileHash: true, ownerId: true },
-  include: { packs: { select: { pack: { select: { id: true, name: true } } } } },
+  include: {
+    packs: { where: officialPack, select: { pack: { select: { id: true, name: true } } } },
+  },
 } as const;
-
-const library = { ownerId: null } satisfies Prisma.SoundWhereInput;
 
 const toSummary = <T extends { packs: { pack: { id: string; name: string } }[] }>({
   packs,
@@ -65,7 +61,7 @@ const toSummary = <T extends { packs: { pack: { id: string; name: string } }[] }
 
 const filtersWhere = ({ packId, category, active }: SoundFilters): Prisma.SoundWhereInput => ({
   ...library,
-  ...(packId && { packs: { some: { packId } } }),
+  ...(packId && { packs: { some: { ...officialPack, packId } } }),
   ...(category && { category }),
   ...(active !== undefined && { active }),
 });
@@ -155,25 +151,6 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     },
     updateFeatures(id, data) {
       return updateOrNull(() => prisma.sound.update({ where: { id }, data, ...summaryArgs }));
-    },
-    listOwned(ownerId) {
-      return prisma.sound.findMany({
-        where: { ownerId },
-        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-        select: { id: true, name: true, durationMs: true, createdAt: true },
-      });
-    },
-    countOwned(ownerId) {
-      return prisma.sound.count({ where: { ownerId } });
-    },
-    async deleteOwned(ownerId, id) {
-      const keys = await prisma.sound.findFirst({
-        where: { id, ownerId },
-        select: { originalKey: true, playbackKey: true },
-      });
-      if (!keys) return null;
-      const { count } = await prisma.sound.deleteMany({ where: { id, ownerId } });
-      return count > 0 ? keys : null;
     },
   };
 }

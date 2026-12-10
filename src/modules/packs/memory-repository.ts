@@ -117,12 +117,11 @@ export function createMemoryPackRepository(
       for (const key of members) if (key.startsWith(`${id}:`)) members.delete(key);
       return patchPack(id, { shareCode: null });
     },
-    async findByShareCode(shareCode) {
+    async joinByCode(shareCode, userId) {
       const pack = [...packs.values()].find((p) => p.shareCode === shareCode);
-      return pack ? shared(pack) : null;
-    },
-    async addMember(packId, userId) {
-      members.add(memberKey(packId, userId));
+      if (!pack) return null;
+      if (pack.ownerId !== userId) members.add(memberKey(pack.id, userId));
+      return shared(pack);
     },
     async removeMember(packId, userId) {
       return members.delete(memberKey(packId, userId));
