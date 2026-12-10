@@ -1,4 +1,4 @@
-# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125, SCRUM-122)
+# Phases de la partie (SCRUM-50, SCRUM-376, SCRUM-125, SCRUM-122, SCRUM-227)
 
 Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous les joueurs de la salle. L'état de chaque salle est conservé en mémoire. Architecture décrite dans l'[ADR 0001](../adr/0001-architecture-du-back.md) : cœur pur, runtime qui exécute les effets.
 
@@ -8,6 +8,7 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 | `src/game/core/machine.ts`          | `transition(state, event, context)` : fonction pure, nouvel état + effets   |
 | `src/game/core/round-steps.ts`      | Entrée dans chaque phase d'un round (chargement, écoute, imitation, reveal) |
 | `src/game/core/selectors.ts`        | Lecture de l'état : joueur révélé, score révélé, scores visibles            |
+| `src/game/core/favorites.ts`        | Coups de cœur : vote autorisé, décompte de la manche, totaux de la partie   |
 | `src/game/modes/classic.ts`         | Mode classique : nombre de rounds et durée des phases                       |
 | `src/game/runtime/room-dispatch.ts` | Exécute les effets : timer de phase, notification des changements           |
 | `src/ws/room-broadcast.ts`          | S'abonne aux changements de salle et diffuse les messages                   |
@@ -96,10 +97,10 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
 - entrée en `loading` : `game_started` avant `phase_changed` pour le premier round, puis `ready_progress` ;
 - entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
-- entrée en `results` : `round_results` puis `leaderboard` ;
-- entrée en `finished` : `leaderboard` (classement final).
+- entrée en `results` : `round_results`, `leaderboard` puis `favorites` ;
+- entrée en `finished` : `leaderboard` (classement final) puis `favorites`.
 
-Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results` et `leaderboard` en `results`, `leaderboard` en `finished`).
+Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results`, `leaderboard` et `favorites` en `results`, `leaderboard` et `favorites` en `finished`).
 
 Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "...", "features": { ... } } }` une fois son imitation enregistrée (format et validation des `features` : [scoring.md](scoring.md#features-venant-du-client)). Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
 
@@ -186,6 +187,38 @@ En `reveal`, `phase_changed.round.revealedScore` donne en plus le détail (`Take
 - L'événement `submit` du cœur porte la durée de la prise (`durationMs`), bornée à `[0, imitatingMs]` et conservée dans `round.takeDurationsMs`. Le runtime la prend dans `features.durationMs` de `imitation_submitted` (SCRUM-107).
 - Un joueur qui part pendant `reveal` : s'il n'a pas encore été révélé, il est retiré de `revealOrder` et `phase_changed` est rediffusé (même phase, même `deadline`) ; si sa prise est en cours de reveal, on passe directement à la suivante (ou à `results`) ; s'il a déjà été révélé et que sa prise n'est pas celle affichée, rien ne change.
 - Le son de la prise révélée est servi à `round.takeUrl` (SCRUM-420), voir [takes.md](takes.md).
+
+## Coup de cœur (SCRUM-227)
+
+Pendant les reveals d'une manche, chaque joueur désigne sa prise préférée, son coup de cœur. Il compte à part du score calculé : le classement (`leaderboard`) ne change pas.
+
+```json
+{ "type": "favorite", "payload": { "roundId": "...", "playerId": "<joueur choisi>" } }
+```
+
+- Accepté seulement en `reveal`, pour une prise déjà révélée (position dans `revealOrder` au plus `maxRevealIndex`, donc aussi un joueur revu après une [navigation arrière](#naviguer-dans-le-reveal)), et jamais pour soi.
+- Un vote par joueur et par manche : un nouveau `favorite` remplace le précédent. Le vote se ferme à l'entrée en `results`.
+- Pas de réponse en cas de succès, et pas de diffusion : les votes restent secrets jusqu'aux résultats. Le client garde son choix ; après un rechargement de page, il ne le connaît plus mais peut revoter.
+- Les votes d'un joueur parti, et ceux pour lui, ne comptent pas.
+
+| `code`             | Cas                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| `ROUND_NOT_FOUND`  | `roundId` n'est pas le round en cours                                                |
+| `INVALID_PHASE`    | Hors `reveal`                                                                        |
+| `INVALID_FAVORITE` | Vote pour soi, pour une prise pas encore révélée, ou pour un joueur absent du reveal |
+
+À l'entrée en `results`, le décompte de la manche est ajouté à `roundFavorites` (un objet `{ playerId: votes }` par manche, comme `roundTotals`). Le message `favorites` suit `leaderboard` :
+
+```json
+{
+  "type": "favorites",
+  "payload": { "roundId": "...", "votes": { "<id>": 2 }, "totals": { "<id>": 3 } }
+}
+```
+
+- `votes` : coups de cœur reçus pendant la manche ; `totals` : cumul de la partie, pour le classement « coup de cœur du public » et les titres (SCRUM-224). Un joueur sans vote est absent des deux objets.
+- En `finished`, le message reprend la dernière manche et le cumul final.
+- `play_again` et `start` remettent `roundFavorites` à zéro.
 
 ## Règles
 
