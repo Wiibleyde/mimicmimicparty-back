@@ -117,9 +117,9 @@ Le signalement est réservé (passage à son statut final, conditionné sur `OPE
 
 ## Packs (SCRUM-202, SCRUM-204)
 
-Un pack a un nom unique, un type d'accès (`FREE` ou `SHOP`), un état publié, et une liste ordonnée de sons (`PackSound.position`).
+Un pack officiel a un nom unique parmi les packs officiels, un type d'accès (`FREE` ou `SHOP`), un état publié, et une liste ordonnée de sons (`PackSound.position`). Les packs personnels des joueurs (`ownerId` renseigné, voir [packs-personnels.md](packs-personnels.md)) n'apparaissent pas dans ces routes : `/admin/packs/{id}` répond 404 pour eux.
 
-- `GET`, `POST /admin/packs`, `GET`, `PATCH`, `DELETE /admin/packs/{id}`, `PUT /admin/packs/{id}/sounds` (`{ soundIds }`, dans l'ordre, sans doublon).
+- `GET`, `POST /admin/packs`, `GET`, `PATCH`, `DELETE /admin/packs/{id}`, `PUT /admin/packs/{id}/sounds` (`{ soundIds }`, dans l'ordre, sans doublon, sons de la bibliothèque seulement, sinon 422 `UNKNOWN_SOUNDS`).
 - Publier exige au moins un son actif (422 `PACK_EMPTY`), et un pack publié ne peut pas être vidé de ses sons actifs.
 - `PUT /admin/packs/{id}/cover` reçoit le visuel brut dans le corps, PNG, JPEG ou WebP, comme un avatar (voir [comptes.md](comptes.md#avatar)) : la clé admin ou la session est vérifiée avant de lire le corps, limité à 2 Mio (413 `COVER_TOO_LARGE`), 415 `UNSUPPORTED_FORMAT`, 422 `INVALID_IMAGE` ou `IMAGE_DIMENSIONS_TOO_LARGE` (plus de 4096 px de côté). L'image est recadrée au carré en 512 px, convertie en WebP et rangée dans Garage sous `pack-covers/<uuid>.webp` ; l'ancien visuel est supprimé. `DELETE /admin/packs/{id}/cover` le retire. Les deux répondent le `Pack` avec `coverUrl` (`null` sans visuel) et sont audités en `pack.cover` (`{ removed }`). Supprimer un pack supprime aussi son visuel.
 - `GET /pack-covers/{file}`, public, sert le visuel avec un cache d'un an (le nom change à chaque envoi) et `Cross-Origin-Resource-Policy: cross-origin`, 404 `COVER_NOT_FOUND`.
