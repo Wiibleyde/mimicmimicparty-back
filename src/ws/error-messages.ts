@@ -8,6 +8,11 @@ export const startErrors = {
   PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
 } as const;
 
+const packErrors = {
+  PACK_UNAVAILABLE: "Un des packs choisis n'existe pas ou n'est plus publié",
+  PACK_LOCKED: "Un des packs choisis est payant, il n'est pas encore jouable",
+} as const;
+
 export const playAgainErrors = {
   NOT_HOST: "Seul l'hôte peut relancer une partie",
   INVALID_PHASE: "La partie n'est pas terminée",
@@ -41,8 +46,12 @@ export const playbackErrors = {
   PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
 } as const;
 
-export function startErrorMessage(refusal: StartRefusal): string {
+export function startErrorMessage(refusal: StartRefusal, withPacks: boolean): string {
+  if (refusal.code === "PACK_UNAVAILABLE" || refusal.code === "PACK_LOCKED") {
+    return packErrors[refusal.code];
+  }
   if (refusal.code !== "NOT_ENOUGH_SOUNDS") return startErrors[refusal.code];
   const { available, required } = refusal;
-  return `Pas assez de sons actifs dans le catalogue : ${available} pour ${required} nécessaires`;
+  const source = withPacks ? "les packs choisis" : "le catalogue";
+  return `Pas assez de sons actifs dans ${source} : ${available} pour ${required} nécessaires`;
 }

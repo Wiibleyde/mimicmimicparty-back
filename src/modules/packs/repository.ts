@@ -1,6 +1,7 @@
+import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { isUniqueViolation } from "../../infra/prisma-errors";
-import type { NewPack, Pack, PackPatch } from "./types";
+import type { DrawPack, NewPack, Pack, PackPatch } from "./types";
 
 export interface PackRepository {
   list(filter?: { published: boolean }): Promise<Pack[]>;
@@ -11,7 +12,10 @@ export interface PackRepository {
   delete(id: string): Promise<boolean>;
   existingSoundIds(ids: readonly string[]): Promise<Set<string>>;
   countActive(ids: readonly string[]): Promise<number>;
+  findForDraw(ids: readonly string[]): Promise<DrawPack[]>;
 }
+
+const uuid = z.uuid();
 
 const packInclude = {
   sounds: {
@@ -86,6 +90,25 @@ export function createPrismaPackRepository(prisma: PrismaClient): PackRepository
     },
     countActive(ids) {
       return prisma.sound.count({ where: { id: { in: [...ids] }, active: true } });
+    },
+    async findForDraw(ids) {
+      const packs = await prisma.pack.findMany({
+        where: { id: { in: ids.filter((id) => uuid.safeParse(id).success) } },
+        select: {
+          id: true,
+          published: true,
+          accessType: true,
+          sounds: {
+            where: { sound: { active: true } },
+            orderBy: { position: "asc" },
+            select: { soundId: true },
+          },
+        },
+      });
+      return packs.map(({ sounds, ...pack }) => ({
+        ...pack,
+        activeSoundIds: sounds.map((s) => s.soundId),
+      }));
     },
   };
 }

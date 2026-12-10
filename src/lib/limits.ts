@@ -41,6 +41,7 @@ export const limits = {
   reportRate: { max: 10, windowMs: MINUTE_MS },
   packNameMaxLength: 60,
   packSoundsMax: 200,
+  gamePacksMax: 20,
   reviewClaimTimeoutMs: 5 * MINUTE_MS,
   submissionRate: { max: 10, windowMs: HOUR_MS },
   pendingSubmissionsMax: 10,

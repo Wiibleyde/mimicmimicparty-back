@@ -60,5 +60,14 @@ export function createMemoryPackRepository(
     async countActive(ids) {
       return ids.filter((id) => sounds.get(id)?.active).length;
     },
+    async findForDraw(ids) {
+      return ids.flatMap((id) => {
+        const pack = packs.get(id);
+        if (!pack) return [];
+        const { published, accessType } = pack;
+        const activeSoundIds = pack.soundIds.filter((soundId) => sounds.get(soundId)?.active);
+        return [{ id, published, accessType, activeSoundIds }];
+      });
+    },
   };
 }

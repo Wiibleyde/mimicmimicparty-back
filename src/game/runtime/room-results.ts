@@ -1,4 +1,4 @@
-import type { Admission, Room } from "./room";
+import type { Admission, PackRefusal, Room } from "./room";
 
 export type JoinableRoomResult =
   | { ok: true; room: Room }
@@ -10,8 +10,10 @@ export type JoinResult =
   | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" | "ALREADY_IN_ROOM" };
 
 export type StartRefusal =
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" | PackRefusal }
   | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
+
+export type StartOptions = { rounds?: number; packIds?: string[] };
 
 export type StartResult = { ok: true; room: Room } | StartRefusal;
 

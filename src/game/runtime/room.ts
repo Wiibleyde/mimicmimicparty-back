@@ -41,7 +41,11 @@ export type Session = { code: string; playerId: string };
 
 export type Admission = { room: Room; playerId: string; token: string; sessionToken: string };
 
+export type PackRefusal = "PACK_UNAVAILABLE" | "PACK_LOCKED";
+
+export type SoundPool = { ok: true; soundIds: string[] } | { ok: false; code: PackRefusal };
+
 export type SoundCatalog = {
-  activeSoundIds(): Promise<string[]>;
+  soundPool(packIds?: readonly string[]): Promise<SoundPool>;
   referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
 };

@@ -95,7 +95,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 - `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#joueurs-exclus-scrum-87) du dépôt parent). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
-- `soundId` : son du round, tiré dans le catalogue au lancement de la partie (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
+- `soundId` : son du round, tiré au lancement de la partie dans les packs choisis par l'hôte, ou dans tout le catalogue sans pack (voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232) et [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
 - `revealOrder` : ordre de reveal des prises du round (ids de joueurs), vide avant `reveal`. `revealedPlayerId` : joueur dont la prise est révélée en `reveal`, `null` dans les autres phases. `takeUrl` : chemin du MP3 de cette prise (voir [takes.md](takes.md)), à préfixer par l'URL de l'API ; `null` hors `reveal` ou si le joueur n'a pas envoyé d'audio (reveal du score seul). `revealedScore` : score détaillé `{ total, pitch, rhythm }` de ce joueur en `reveal`, `null` dans les autres phases.
 - `scores` : score total (`{ playerId: total }`) des prises visibles, voir [Scores et classement](#scores-et-classement).
 
@@ -271,7 +271,7 @@ En `finished`, l'hôte envoie `{ "type": "play_again" }` pour relancer une parti
 - `lobbyReady` de chaque joueur repasse à `false`, comme à l'arrivée dans la salle, et le timer de phase est annulé ;
 - le serveur diffuse `phase_changed` (`phase: "lobby"`, `round: null`, `deadline: null`) puis `players_updated`.
 
-La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` une fois les autres joueurs prêts : les sons sont tirés à nouveau.
+La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` une fois les autres joueurs prêts : les sons sont tirés à nouveau, dans les packs envoyés avec ce nouveau `start_game` (relus à ce moment).
 
 | `error.code`    | Cas                                     |
 | --------------- | --------------------------------------- |

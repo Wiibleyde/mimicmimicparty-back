@@ -30,7 +30,7 @@ export type PhaseRound = {
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
-  | { type: "start_game"; payload?: { rounds?: number } }
+  | { type: "start_game"; payload?: { rounds?: number; packIds?: string[] } }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
@@ -103,6 +103,8 @@ export type ErrorCode =
   | "GAME_ALREADY_STARTED"
   | "PLAYERS_NOT_READY"
   | "NOT_ENOUGH_SOUNDS"
+  | "PACK_UNAVAILABLE"
+  | "PACK_LOCKED"
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
   | "INVALID_REVEAL_TARGET"
@@ -121,6 +123,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isRoundCount = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 1 && (value as number) <= limits.maxRounds;
+
+const isPackIdList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length >= 1 &&
+  value.length <= limits.gamePacksMax &&
+  value.every((id) => typeof id === "string") &&
+  new Set(value).size === value.length;
 
 export function parseClientMessage(raw: string | Buffer): ParseResult {
   let data: unknown;
@@ -161,18 +170,31 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message: "`rejoin` requires string `payload.code` and `payload.sessionToken`",
       };
     case "start_game": {
+      if (payload === undefined) return { ok: true, message: { type: "start_game" } };
       const rounds = isRecord(payload) ? payload.rounds : undefined;
-      if (rounds === undefined && (payload === undefined || isRecord(payload))) {
+      if (!isRecord(payload) || (rounds !== undefined && !isRoundCount(rounds))) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+        };
+      }
+      const { packIds } = payload;
+      if (packIds !== undefined && !isPackIdList(packIds)) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: `\`start_game\` \`payload.packIds\` must hold 1 to ${limits.gamePacksMax} distinct strings`,
+        };
+      }
+      if (rounds === undefined && packIds === undefined) {
         return { ok: true, message: { type: "start_game" } };
       }
-      if (isRoundCount(rounds)) {
-        return { ok: true, message: { type: "start_game", payload: { rounds } } };
-      }
-      return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+      const options = {
+        ...(rounds !== undefined && { rounds }),
+        ...(packIds !== undefined && { packIds }),
       };
+      return { ok: true, message: { type: "start_game", payload: options } };
     }
     case "play_again":
       return { ok: true, message: { type: "play_again" } };

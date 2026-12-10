@@ -36,4 +36,16 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     expect(await repository.findById(pack.id)).toBeNull();
     expect(await repository.setSounds(pack.id, [active.id])).toBeNull();
   });
+
+  test("lit les packs à tirer avec leurs seuls sons actifs, ignore un id inconnu ou invalide", async () => {
+    const pack = await repository.create({ name: `Pack ${uniqueTag()}`, accessType: "SHOP" });
+    if (pack === "CONFLICT") throw new Error("conflict");
+    const active = await createSound();
+    const inactive = await createSound(false);
+    await repository.setSounds(pack.id, [inactive.id, active.id]);
+    expect(await repository.findForDraw([pack.id, crypto.randomUUID(), "not-a-uuid"])).toEqual([
+      { id: pack.id, published: false, accessType: "SHOP", activeSoundIds: [active.id] },
+    ]);
+    await repository.delete(pack.id);
+  });
 });
