@@ -13,11 +13,10 @@ export function createFavoriteCommands({
   return {
     favorite(code: string, playerId: string, roundId: string, targetId: string): FavoriteResult {
       const room = rooms.get(code);
-      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
-      if (room.game.phase !== "reveal") return { ok: false, code: "INVALID_PHASE" };
-      if (!canFavorite(room.game, playerId, targetId)) {
-        return { ok: false, code: "INVALID_FAVORITE" };
-      }
+      if (!room || room.game.round?.id !== roundId) return { ok: false, reason: "UNKNOWN_ROUND" };
+      if (room.game.phase !== "reveal") return { ok: false, reason: "VOTE_CLOSED" };
+      if (!canFavorite(room.game, playerId, targetId))
+        return { ok: false, reason: "INVALID_TARGET" };
       dispatch(room, { type: "favorite", playerId, targetId });
       return { ok: true };
     },

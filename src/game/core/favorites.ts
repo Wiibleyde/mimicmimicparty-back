@@ -12,9 +12,8 @@ export function canFavorite(
   voterId: string,
   targetId: string,
 ): boolean {
-  if (phase !== "reveal" || !round || voterId === targetId || !playerIds.includes(voterId)) {
-    return false;
-  }
+  if (phase !== "reveal" || !round || voterId === targetId) return false;
+  if (!playerIds.includes(voterId) || !playerIds.includes(targetId)) return false;
   const position = round.revealOrder.indexOf(targetId);
   return position !== -1 && position <= round.maxRevealIndex;
 }
@@ -29,18 +28,27 @@ export function tallyFavorites(round: GameRound, playerIds: readonly string[]): 
   return votes;
 }
 
-export function favoriteResults({ round, playerIds, roundFavorites }: GameState) {
-  if (!round) return undefined;
-  const totals: Record<string, number> = {};
-  for (const votes of roundFavorites) {
-    for (const [playerId, count] of Object.entries(votes)) {
-      if (playerIds.includes(playerId)) totals[playerId] = (totals[playerId] ?? 0) + count;
-    }
+function addPresent(
+  sum: Record<string, number>,
+  votes: RoundTotals,
+  playerIds: readonly string[],
+): Record<string, number> {
+  for (const [playerId, count] of Object.entries(votes)) {
+    if (playerIds.includes(playerId)) sum[playerId] = (sum[playerId] ?? 0) + count;
   }
-  const results: FavoriteResults = {
+  return sum;
+}
+
+export function favoriteResults({
+  round,
+  playerIds,
+  roundFavorites,
+}: GameState): FavoriteResults | undefined {
+  const lastRound = roundFavorites.at(-1);
+  if (!round || !lastRound) return undefined;
+  return {
     roundId: round.id,
-    votes: tallyFavorites(round, playerIds),
-    totals,
+    votes: addPresent({}, lastRound, playerIds),
+    totals: roundFavorites.reduce((sum, votes) => addPresent(sum, votes, playerIds), {}),
   };
-  return results;
 }

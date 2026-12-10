@@ -9,15 +9,15 @@ test("favorite enregistre un coup de cœur pendant le reveal et refuse les autre
 
   expect(rooms.favorite(room.code, voter, "autre-round", first)).toEqual({
     ok: false,
-    code: "ROUND_NOT_FOUND",
+    reason: "UNKNOWN_ROUND",
   });
   expect(rooms.favorite(room.code, first, roundId, first)).toEqual({
     ok: false,
-    code: "INVALID_FAVORITE",
+    reason: "INVALID_TARGET",
   });
   expect(rooms.favorite(room.code, first, roundId, second)).toEqual({
     ok: false,
-    code: "INVALID_FAVORITE",
+    reason: "INVALID_TARGET",
   });
   expect(rooms.favorite(room.code, voter, roundId, first)).toEqual({ ok: true });
   expect(room.game.round?.favorites).toEqual(new Map([[voter, first]]));
@@ -27,7 +27,7 @@ test("favorite enregistre un coup de cœur pendant le reveal et refuse les autre
   expect(room.game.phase).toBe("results");
   expect(rooms.favorite(room.code, voter, roundId, first)).toEqual({
     ok: false,
-    code: "INVALID_PHASE",
+    reason: "VOTE_CLOSED",
   });
   expect(room.game.roundFavorites).toEqual([{ [first]: 1 }]);
   rooms.leave(room.code, bobId);

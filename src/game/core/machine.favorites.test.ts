@@ -56,10 +56,28 @@ describe("coup de cœur", () => {
     });
   });
 
-  test("ne compte pas les votes d'un joueur parti ni pour lui", () => {
+  test("ne compte pas les votes d'un joueur parti pendant la manche ni pour lui", () => {
     const votes: Step[] = [favorite("b", "a"), favorite("c", "a"), "tick", favorite("a", "b")];
     const { state } = run([...revealing, ...votes, leave("c"), "tick", "tick"]);
     expect(state.roundFavorites).toEqual([{ a: 1, b: 1 }]);
+  });
+
+  test("refuse un vote pour un joueur parti après son reveal", () => {
+    const steps: Step[] = [...revealing, "tick", leave("a"), favorite("c", "a")];
+    expect(favoritesOf(steps)).toEqual(new Map());
+  });
+
+  test("garde la manche figée quand un votant part pendant les résultats", () => {
+    const votes: Step[] = [favorite("b", "a"), "tick", favorite("c", "a"), "tick", "tick"];
+    const { state } = run([...revealing, ...votes, leave("c")]);
+    expect(state.phase).toBe("results");
+    expect(favoriteResults(state)).toMatchObject({ votes: { a: 2 }, totals: { a: 2 } });
+  });
+
+  test("retire des résultats un joueur parti, avec les votes reçus", () => {
+    const votes: Step[] = [favorite("b", "a"), "tick", favorite("a", "b"), "tick", "tick"];
+    const { state } = run([...revealing, ...votes, leave("a")]);
+    expect(favoriteResults(state)).toMatchObject({ votes: { b: 1 }, totals: { b: 1 } });
   });
 
   test("cumule les manches et repart de zéro à la partie suivante", () => {

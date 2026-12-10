@@ -63,7 +63,7 @@ export function dispatchCommand(
     case "favorite": {
       const { roundId, playerId: targetId } = message.payload;
       const favorite = roomManager.favorite(code, playerId, roundId, targetId);
-      if (!favorite.ok) sendError(ws, favorite.code, favoriteErrors[favorite.code]);
+      if (!favorite.ok) sendError(ws, "INVALID_FAVORITE", favoriteErrors[favorite.reason]);
       break;
     }
     case "rejoin":
