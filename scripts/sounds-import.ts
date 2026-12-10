@@ -11,7 +11,6 @@ export async function importSounds(directory: string, service: SoundService): Pr
   const files = (await readdir(directory))
     .filter((file) => EXTENSIONS.has(extname(file).toLowerCase()))
     .sort();
-  const names = new Set((await service.list()).map((sound) => sound.name.toLowerCase()));
   let failed = 0;
   for (const file of files) {
     const name = parse(file).name.trim();
@@ -23,10 +22,6 @@ export async function importSounds(directory: string, service: SoundService): Pr
       );
       continue;
     }
-    if (names.has(name.toLowerCase())) {
-      logger.info({ file }, "Sound name already in catalog, file skipped");
-      continue;
-    }
     try {
       const result = await service.add({
         file: Bun.file(join(directory, file)),
@@ -35,8 +30,9 @@ export async function importSounds(directory: string, service: SoundService): Pr
         category: null,
       });
       if (result.ok) {
-        names.add(name.toLowerCase());
         logger.info({ file, soundId: result.sound.id }, "Sound imported");
+      } else if (result.code === "NAME_TAKEN") {
+        logger.info({ file }, "Sound name already in catalog, file skipped");
       } else {
         failed++;
         logger.warn({ file, code: result.code }, "Sound rejected");

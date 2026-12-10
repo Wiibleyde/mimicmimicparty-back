@@ -4,14 +4,23 @@ import { withTempFile } from "../../infra/ffmpeg";
 import { prisma } from "../../infra/prisma";
 import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
+import type { Page, PageQuery } from "../../lib/pagination";
 import { analyzeSound } from "./analysis";
+import { regenerateFeatures } from "./regenerate-features";
 import {
   createPrismaSoundRepository,
+  type SoundFilters,
   type SoundPatch,
   type SoundRepository,
   type SoundSummary,
 } from "./repository";
-import type { AddSoundResult, NewSoundInput, SoundView, UpdateSoundResult } from "./types";
+import type {
+  AddSoundResult,
+  NewSoundInput,
+  RegenerateFeaturesResult,
+  SoundView,
+  UpdateSoundResult,
+} from "./types";
 
 export type SoundService = ReturnType<typeof createSoundService>;
 
@@ -70,8 +79,18 @@ export function createSoundService({
       return withTempFile(input.file, (path) => store(input, path));
     },
 
-    async list(): Promise<SoundView[]> {
-      return (await repository.list()).map(toView);
+    async list(filters: SoundFilters, query: PageQuery): Promise<Page<SoundView>> {
+      const { items, total } = await repository.list(filters, query);
+      return { items: items.map(toView), total };
+    },
+
+    categories(): Promise<string[]> {
+      return repository.listCategories();
+    },
+
+    async regenerateFeatures(id: string): Promise<RegenerateFeaturesResult> {
+      const result = await regenerateFeatures({ repository, storage, audio }, id);
+      return result.ok ? { ok: true, sound: toView(result.sound) } : result;
     },
 
     async update(id: string, patch: SoundPatch): Promise<UpdateSoundResult> {

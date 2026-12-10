@@ -4,8 +4,9 @@ import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
 import {
   aliasesSchema,
   categorySchema,
+  listSoundsQuerySchema,
   nameSchema,
-  soundFeaturesSchema,
+  soundPageSchema,
   soundSchema,
 } from "./schemas";
 
@@ -63,31 +64,14 @@ export const listSoundsRoute = createRoute({
   method: "get",
   path: "/admin/sounds",
   security: adminSecurity,
+  request: { query: listSoundsQuerySchema },
   responses: {
     200: {
-      description: "Tous les sons, actifs ou non, du plus récent au plus ancien",
-      content: { "application/json": { schema: z.object({ sounds: z.array(soundSchema) }) } },
+      description: "Une page de sons, actifs ou non, du plus récent au plus ancien",
+      content: { "application/json": { schema: soundPageSchema } },
     },
+    400: { description: "`INVALID_REQUEST`", content: errorContent },
     ...adminAuthResponses,
-  },
-});
-
-export const featuresRoute = createRoute({
-  method: "get",
-  path: "/admin/sounds/{id}/features",
-  security: adminSecurity,
-  request: { params: idParams },
-  responses: {
-    200: {
-      description: "Features de référence du son, celles qu'utilise le scoring en partie",
-      content: { "application/json": { schema: z.object({ features: soundFeaturesSchema }) } },
-    },
-    400: { description: "`INVALID_REQUEST` : id invalide", content: errorContent },
-    ...adminAuthResponses,
-    404: {
-      description: "`SOUND_NOT_FOUND` : id inconnu ou features invalides",
-      content: errorContent,
-    },
   },
 });
 

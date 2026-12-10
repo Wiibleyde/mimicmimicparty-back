@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { pageQuerySchema, pageSchema } from "../../http/pagination";
 import { limits } from "../../lib/limits";
 
 export const soundSchema = z
@@ -10,6 +11,9 @@ export const soundSchema = z
     durationMs: z.number().int(),
     featuresVersion: z.number().int(),
     active: z.boolean().openapi({ description: "`false` : retiré du tirage" }),
+    packs: z.array(z.object({ id: z.uuid(), name: z.string() })).openapi({
+      description: "Packs qui contiennent le son",
+    }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
     playbackUrl: z.string().openapi({
@@ -43,3 +47,19 @@ export function parseAliases(value: string | undefined): string[] {
   const list = (value ?? "").split(",").map((alias) => alias.trim());
   return [...new Set(list.filter(Boolean))];
 }
+
+export const listSoundsQuerySchema = pageQuerySchema.extend({
+  packId: z.uuid().optional(),
+  category: z.string().trim().min(1).optional(),
+  active: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
+});
+
+export const soundPageSchema = pageSchema(soundSchema).extend({
+  categories: z.array(z.string()).openapi({
+    description: "Catégories de tous les sons, pour alimenter le filtre",
+    example: ["animaux"],
+  }),
+});

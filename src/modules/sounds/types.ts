@@ -19,3 +19,9 @@ export type AddSoundResult = { ok: true; sound: SoundView } | { ok: false; code:
 export type UpdateSoundResult =
   | { ok: true; sound: SoundView }
   | { ok: false; code: "SOUND_NOT_FOUND" | "NAME_TAKEN" };
+
+export type RegenerateFeaturesError = AnalysisError | "SOUND_NOT_FOUND";
+
+export type RegenerateFeaturesResult =
+  | { ok: true; sound: SoundView }
+  | { ok: false; code: RegenerateFeaturesError };
