@@ -1,6 +1,7 @@
 import { waitFor } from "../../testing/wait-for";
 import type { GameMode } from "../core/types";
 import { classicMode } from "../modes/classic";
+import { gameModes } from "../modes/game-modes";
 import { MIN_ONSET_GAP_MS, type SoundFeatures } from "../scoring/features";
 import type { Room, SoundCatalog } from "./room";
 import { createRoomManager } from "./room-manager";
@@ -20,15 +21,28 @@ export const catalog: SoundCatalog = {
   referenceFeatures: async (ids) => new Map(ids.map((id) => [id, reference])),
 };
 
-export type TestOptions = Parameters<typeof createRoomManager>[1] & { soundCatalog?: SoundCatalog };
+export type TestOptions = Parameters<typeof createRoomManager>[1] & {
+  soundCatalog?: SoundCatalog;
+  mode?: GameMode;
+  telephone?: GameMode;
+};
 
 const instantWheel: GameMode = {
   ...classicMode,
   durations: { ...classicMode.durations, wheelMs: 0 },
 };
 
-export function testRoomManager({ soundCatalog = catalog, ...options }: TestOptions = {}) {
-  return createRoomManager(soundCatalog, { random: () => 0, mode: instantWheel, ...options });
+export function testRoomManager({
+  soundCatalog = catalog,
+  mode = instantWheel,
+  telephone = gameModes.telephone,
+  ...options
+}: TestOptions = {}) {
+  return createRoomManager(soundCatalog, {
+    random: () => 0,
+    modes: { classic: mode, telephone },
+    ...options,
+  });
 }
 
 export async function startGame(
@@ -54,6 +68,7 @@ export function worstCase(durationMs: number, hopMs: number, shift: number): Sou
 export const quickMode: GameMode = {
   id: "classic",
   rounds: 1,
+  minPlayers: 1,
   uniqueSounds: false,
   durations: {
     wheelMs: 5,
@@ -62,6 +77,7 @@ export const quickMode: GameMode = {
     imitatingMs: 5,
     submitGraceMs: 0,
     revealPaddingMs: 5,
+    takeListeningPaddingMs: 5,
     resultsMs: 5,
   },
 };

@@ -214,6 +214,7 @@ describe("phases de la partie", () => {
       imitatingMs: 5,
       submitGraceMs: 0,
       revealPaddingMs: 30,
+      takeListeningPaddingMs: 5,
       resultsMs: 30,
     };
     const { rooms, room, phases, aliceId } = await playingRoom({ ...quickMode, durations: slow });

@@ -5,6 +5,7 @@ import type { GameMode } from "./types";
 const freeMode: GameMode = {
   id: "classic",
   rounds: 3,
+  minPlayers: 1,
   uniqueSounds: false,
   durations: {
     wheelMs: 1,
@@ -13,6 +14,7 @@ const freeMode: GameMode = {
     imitatingMs: 1,
     submitGraceMs: 1,
     revealPaddingMs: 1,
+    takeListeningPaddingMs: 5,
     resultsMs: 1,
   },
 };

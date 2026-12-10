@@ -1,6 +1,6 @@
 # Audio des prises (SCRUM-420)
 
-Pendant la phase `imitating`, chaque joueur envoie l'enregistrement de son imitation en HTTP. Le back le convertit en MP3 et le garde en mémoire jusqu'à la fin du round, pour le faire réécouter à tous pendant le reveal. Code dans `src/modules/takes/` (store, service, routes).
+Pendant la phase `imitating`, chaque joueur envoie l'enregistrement de son imitation en HTTP. Le back le convertit en MP3 et le garde en mémoire jusqu'à la fin du round, pour le faire réécouter à tous pendant le reveal. Code dans `src/modules/takes/` (store, service, routes ; qui peut lire quelle prise dans `access.ts`).
 
 ## Flux
 
@@ -55,6 +55,17 @@ Une prise refusée en 413, 422 ou 503 libère la place : le joueur peut renvoyer
 `GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3` sert le MP3 en `audio/mpeg`, sans authentification : l'URL n'est pas devinable (`roundId` et `playerId` sont des UUID). Il ne le sert qu'en phase `reveal` du round, pour un joueur déjà révélé ou en cours de reveal (position dans `revealOrder` inférieure ou égale à `maxRevealIndex`, qui ne recule pas quand l'hôte revient sur un joueur, voir [game-phases.md](game-phases.md#naviguer-dans-le-reveal)) : aucune prise ne fuit pendant l'imitation ni avant son tour. Sinon, ou sans prise : 404 `TAKE_NOT_FOUND`.
 
 Mêmes en-têtes que la lecture d'un son pour `<audio>` (`Content-Length`, `Accept-Ranges`, plages `Range`, `Cross-Origin-Resource-Policy: cross-origin` sur ce `GET` seulement, voir [`sounds.md`](sounds.md#lecture-dun-son)), mais `Cache-Control: no-store` : la prise disparaît à la fin du round.
+
+## Téléphone arabe (SCRUM-135)
+
+En mode Téléphone arabe ([telephone-arabe.md](telephone-arabe.md)), la prise d'un maillon est relayée au joueur suivant :
+
+- seul le joueur actif peut envoyer sa prise : un autre joueur reçoit `409 INVALID_PHASE` ;
+- pendant `loading`, `listening` et `imitating` d'un maillon, la prise du maillon source (le dernier maillon réussi avant lui) est servie par le `GET`. Son chemin est dans `phase_changed.round.chain.sourceUrl`. Le joueur actif la précharge en `loading` puis l'écoute en `listening` ;
+- en `reveal`, les règles ci-dessus s'appliquent à chaque maillon ; `chain.links[i].takeUrl` donne le chemin des maillons déjà révélés ;
+- toutes les prises de la chaîne restent en mémoire jusqu'à la fin du round (entrée en `results`), comme en classique.
+
+Une prise stockée est signalée au `roomManager` (`recordTakeAudio`) : un maillon soumis sans prise stockée ne sert pas de source, le suivant écoute le dernier maillon avec audio, ou l'original.
 
 ## Stockage et nettoyage
 

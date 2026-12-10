@@ -32,7 +32,7 @@ describe("roomManager.updateSettings : mode de jeu", () => {
     const { rooms, room, playerId, notified } = lobby();
     const game = room.game;
 
-    expect(rooms.updateSettings(room.code, playerId, { mode: "telephone" })).toEqual({
+    expect(rooms.updateSettings(room.code, playerId, { mode: "public_vote" })).toEqual({
       ok: false,
       code: "MODE_UNAVAILABLE",
     });

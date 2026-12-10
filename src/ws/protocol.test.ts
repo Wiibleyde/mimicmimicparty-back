@@ -73,7 +73,7 @@ describe("parseClientMessage", () => {
       ).toEqual({ ok: true, message: { type: "update_settings", payload: { packIds } } });
     }
     const tooMany = Array.from({ length: limits.gamePacksMax + 1 }, (_, i) => `p${i}`);
-    for (const packIds of [undefined, ["a", "a"], ["a", 1], "a", null, tooMany]) {
+    for (const packIds of [["a", "a"], ["a", 1], "a", null, tooMany]) {
       expect(
         parseClientMessage(JSON.stringify({ type: "update_settings", payload: { packIds } })),
       ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
@@ -83,7 +83,8 @@ describe("parseClientMessage", () => {
   test("parse le mode de jeu de update_settings, seul ou avec les packs", () => {
     const valid: Partial<RoomSettings>[] = [
       { mode: "mystery" },
-      { packIds: ["a"], mode: "classic" },
+      { mode: "telephone" },
+      { mode: "classic", packIds: ["a"] },
     ];
     for (const payload of valid) {
       expect(parseClientMessage(JSON.stringify({ type: "update_settings", payload }))).toEqual({
@@ -91,7 +92,14 @@ describe("parseClientMessage", () => {
         message: { type: "update_settings", payload },
       });
     }
-    for (const payload of [{}, { mode: "nope" }, { mode: 1 }, { packIds: ["a"], mode: null }]) {
+    for (const payload of [
+      {},
+      { mode: "chaos" },
+      { mode: 1 },
+      { mode: null },
+      { packIds: ["a"], mode: null },
+      undefined,
+    ]) {
       expect(
         parseClientMessage(JSON.stringify({ type: "update_settings", payload })),
       ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });

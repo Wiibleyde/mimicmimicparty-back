@@ -7,6 +7,9 @@ export function unchanged(state: GameState): Transition {
   return { state, effects: [] };
 }
 
+export const takeDuration = (state: GameState, durationMs: number) =>
+  Math.min(Math.max(0, durationMs), state.mode.durations.imitatingMs);
+
 export function enter(
   state: GameState,
   phase: Phase,
@@ -45,6 +48,16 @@ export function spin(state: GameState, index: number, ctx: TransitionContext): T
     scores: {},
     startAt: ctx.now,
     deadline: ctx.now + wheelMs,
+    chain:
+      state.mode.id === "telephone"
+        ? {
+            order: shuffle(state.playerIds, ctx.random),
+            activeIndex: 0,
+            originalScores: {},
+            features: new Map(),
+            audioIds: new Set(),
+          }
+        : undefined,
   };
   return enter(state, "wheel", round, ctx, wheelMs);
 }
@@ -54,9 +67,14 @@ export function load(state: GameState, round: GameRound, ctx: TransitionContext)
   return enter(state, "loading", next, ctx, ctx.loadingTimeoutMs);
 }
 
-export function listen(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+export function listen(
+  state: GameState,
+  round: GameRound,
+  ctx: TransitionContext,
+  listeningMs = state.mode.durations.listeningMs,
+): Transition {
   const startAt = ctx.now + ctx.startDelayMs;
-  const deadline = startAt + state.mode.durations.listeningMs;
+  const deadline = startAt + listeningMs;
   return enter(state, "listening", { ...round, startAt, deadline }, ctx, deadline - ctx.now);
 }
 
@@ -99,8 +117,9 @@ export function reveal(state: GameState, round: GameRound, from: number, ctx: Tr
   };
   const playerId = revealedPlayerId(next);
   if (playerId === null) return results(state, next, ctx);
-  const durationMs =
-    (round.takeDurationsMs.get(playerId) ?? 0) + state.mode.durations.revealPaddingMs;
+  const { listeningMs, revealPaddingMs } = state.mode.durations;
+  const originalMs = round.chain && revealIndex === 0 ? listeningMs : 0;
+  const durationMs = originalMs + (round.takeDurationsMs.get(playerId) ?? 0) + revealPaddingMs;
   return enter(state, "reveal", { ...next, deadline: ctx.now + durationMs }, ctx, durationMs);
 }
 

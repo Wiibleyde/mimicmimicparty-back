@@ -1,11 +1,15 @@
-import type { GameMode } from "../core/types";
+import type { GameMode, GameModeId } from "../core/types";
 import { classicMode } from "./classic";
+import { telephoneMode } from "./telephone";
 
-export const gameModeIds = ["classic", "telephone", "public_vote", "mystery"] as const;
+export type GameModes = Partial<Record<GameModeId, GameMode>> & { classic: GameMode };
 
-export type GameModeId = (typeof gameModeIds)[number];
+export const GAME_MODE_IDS: readonly GameModeId[] = [
+  "classic",
+  "telephone",
+  "public_vote",
+  "mystery",
+];
 
-export type GameModeRegistry = Partial<Record<GameModeId, GameMode>>;
-
-/** Modes qu'une salle peut choisir : les autres identifiants sont annoncés mais pas encore jouables. */
-export const playableModes: GameModeRegistry = { classic: classicMode };
+/** Modes qu'une salle peut choisir : les autres identifiants sont annoncés mais pas encore jouables (`MODE_UNAVAILABLE`). */
+export const gameModes: GameModes = { classic: classicMode, telephone: telephoneMode };

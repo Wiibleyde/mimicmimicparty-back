@@ -10,7 +10,15 @@ export type JoinResult =
   | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" | "ALREADY_IN_ROOM" };
 
 export type StartRefusal =
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" | PackRefusal }
+  | {
+      ok: false;
+      code:
+        | "NOT_HOST"
+        | "GAME_ALREADY_STARTED"
+        | "PLAYERS_NOT_READY"
+        | "NOT_ENOUGH_PLAYERS"
+        | PackRefusal;
+    }
   | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
 
 export type StartOptions = { rounds?: number };
@@ -39,7 +47,7 @@ export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
 export type SubmitResult =
   | { ok: true }
-  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "PLAYER_SKIPPED" };
+  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "PLAYER_SKIPPED" | "NOT_YOUR_TURN" };
 
 export type PlaybackReport = {
   roundId: string;

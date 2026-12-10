@@ -6,6 +6,7 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | `src/game/core/types.ts`            | Types de l'état, des événements et des effets                               |
 | `src/game/core/machine.ts`          | `transition(state, event, context)` : fonction pure, nouvel état + effets   |
+| `src/game/core/round-events.ts`     | Fin d'une phase (timer ou `next`) et départ d'un joueur                     |
 | `src/game/core/round-steps.ts`      | Entrée dans chaque phase d'un round (chargement, écoute, imitation, reveal) |
 | `src/game/core/selectors.ts`        | Lecture de l'état : joueur révélé, score révélé, scores visibles            |
 | `src/game/core/favorites.ts`        | Coups de cœur : vote autorisé, décompte de la manche, totaux de la partie   |
@@ -40,19 +41,21 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le tirage des sons. Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Mode classique :
 
-| Paramètre         | Valeur |
-| ----------------- | ------ |
-| `rounds`          | 3      |
-| `uniqueSounds`    | oui    |
-| `wheelMs`         | 6 s    |
-| `listeningMs`     | 10 s   |
-| `countdownMs`     | 3 s    |
-| `imitatingMs`     | 15 s   |
-| `submitGraceMs`   | 2 s    |
-| `revealPaddingMs` | 3 s    |
-| `resultsMs`       | 8 s    |
+| Paramètre                | Valeur |
+| ------------------------ | ------ |
+| `rounds`                 | 3      |
+| `minPlayers`             | 1      |
+| `uniqueSounds`           | oui    |
+| `wheelMs`                | 6 s    |
+| `listeningMs`            | 10 s   |
+| `countdownMs`            | 3 s    |
+| `imitatingMs`            | 15 s   |
+| `submitGraceMs`          | 2 s    |
+| `revealPaddingMs`        | 3 s    |
+| `takeListeningPaddingMs` | 1 s    |
+| `resultsMs`              | 8 s    |
 
 `imitatingMs` est aussi la durée maximum d'une prise. La `deadline` de `imitating` vaut l'entrée en phase + `countdownMs` + `imitatingMs` : le front affiche un compte à rebours de `countdownMs` avant d'enregistrer, et une prise de `imitatingMs` tient dans la phase. Il n'y a pas de marge : le temps mis à cliquer (ou à autoriser le micro) est retiré d'une prise de toute la durée (un clic à 0,5 s coupe un son de 15 s à 14,5 s). La valeur n'est pas transmise dans le protocole, le front a la sienne (`TAKE_COUNTDOWN_SECONDS`) : changer les deux ensemble. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
 
@@ -60,13 +63,13 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 
 Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 
-`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à l'inscrire dans `playableModes` (`src/game/modes/game-modes.ts`).
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à l'inscrire dans `gameModes` (`game-modes.ts`), après avoir ajouté son identifiant à `GameModeId` et `GAME_MODE_IDS` s'il n'y est pas encore.
 
 ### Choix du mode (SCRUM-152)
 
-`gameModeIds` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `playableModes` sont jouables (aujourd'hui `classic`) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
+`GAME_MODE_IDS` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `gameModes` sont jouables (aujourd'hui `classic` et `telephone`) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
 
-L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le choix remplace `room.game.mode` par le mode du registre : le lancement, le tirage des sons et `play_again` utilisent donc ce mode, sans autre changement. `room.settings.mode` reflète le choix pour la diffusion aux joueurs. `createRoomManager({ mode })` reste le mode d'une salle à sa création, `createRoomManager({ modes })` le registre (les tests y passent des modes aux durées courtes).
+L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le choix remet l'état du lobby à `initialState(mode)`, nombre de rounds par défaut compris : le lancement, le tirage des sons et `play_again` utilisent donc ce mode. `room.settings.mode` reflète le choix pour la diffusion aux joueurs. Une salle commence en `classic` ; `createRoomManager({ modes })` remplace le registre (les tests y passent des modes aux durées courtes).
 
 ## Messages
 
@@ -97,7 +100,7 @@ L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [room
 }
 ```
 
-- `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
+- `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic` ou `telephone`). `chain` : état de la chaîne en Téléphone arabe, `null` en classique (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.

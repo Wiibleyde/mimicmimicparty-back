@@ -4,6 +4,7 @@ import type { GameEvent, GameMode, GameState, TransitionContext } from "./types"
 export const mode: GameMode = {
   id: "classic",
   rounds: 2,
+  minPlayers: 1,
   uniqueSounds: false,
   durations: {
     wheelMs: 40,
@@ -12,6 +13,7 @@ export const mode: GameMode = {
     imitatingMs: 200,
     submitGraceMs: 20,
     revealPaddingMs: 30,
+    takeListeningPaddingMs: 5,
     resultsMs: 300,
   },
 };

@@ -1,5 +1,5 @@
 import { initialState } from "../core/machine";
-import type { GameModeRegistry } from "../modes/game-modes";
+import type { GameModes } from "../modes/game-modes";
 import type { Room, RoomSettings } from "./room";
 import type { RoomEvents } from "./room-events";
 import type { SettingsResult } from "./room-results";
@@ -14,7 +14,7 @@ export function createSettingsCommands({
 }: {
   rooms: Map<string, Room>;
   events: RoomEvents;
-  modes: GameModeRegistry;
+  modes: GameModes;
 }) {
   return {
     updateSettings(code: string, playerId: string, changes: Partial<RoomSettings>): SettingsResult {
