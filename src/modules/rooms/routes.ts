@@ -1,3 +1,4 @@
+import type { Context } from "hono";
 import type { Admission, Room } from "../../game/runtime/room";
 import { errorBody } from "../../http/errors";
 import { rateLimit } from "../../http/middlewares/rate-limit";
@@ -18,7 +19,24 @@ const joinErrors = {
   ALREADY_IN_ROOM: { status: 409, message: "Ce compte est déjà dans la salle" },
 } as const;
 
-const missingNickname = errorBody("INVALID_REQUEST", "nickname: obligatoire sans compte");
+const identityErrors = {
+  NICKNAME_REQUIRED: {
+    status: 400,
+    body: errorBody("INVALID_REQUEST", "nickname: obligatoire sans compte"),
+  },
+  NICKNAME_RESERVED: {
+    status: 409,
+    body: errorBody(
+      "NICKNAME_RESERVED",
+      "Ce pseudo appartient à un compte : connecte-toi ou choisis-en un autre",
+    ),
+  },
+} as const;
+
+function rejectIdentity(c: Context, code: keyof typeof identityErrors) {
+  const { status, body } = identityErrors[code];
+  return c.json(body, status);
+}
 
 function toBody({ room, playerId, token, sessionToken }: Admission) {
   return {
@@ -46,10 +64,11 @@ router.use("/rooms/:code/join", rateLimit(limits.joinRoomRate), loadAccount(acco
 router.get("/rooms/:code", rateLimit(limits.roomPreviewRate));
 
 export const roomRoutes = router
-  .openapi(createRoomRoute, (c) => {
+  .openapi(createRoomRoute, async (c) => {
     const { nickname, color } = c.req.valid("json");
-    const identity = playerIdentity(c, nickname);
-    if (!identity) return c.json(missingNickname, 400);
+    const resolved = await playerIdentity(c, nickname);
+    if (!resolved.ok) return rejectIdentity(c, resolved.code);
+    const { identity } = resolved;
     const admission = roomManager.create(identity.nickname, color, { account: identity.account });
     return c.json(toBody(admission), 201);
   })
@@ -61,10 +80,11 @@ export const roomRoutes = router
     }
     return c.json(toPreview(joinable.room), 200);
   })
-  .openapi(joinRoomRoute, (c) => {
+  .openapi(joinRoomRoute, async (c) => {
     const { nickname, color } = c.req.valid("json");
-    const identity = playerIdentity(c, nickname);
-    if (!identity) return c.json(missingNickname, 400);
+    const resolved = await playerIdentity(c, nickname);
+    if (!resolved.ok) return rejectIdentity(c, resolved.code);
+    const { identity } = resolved;
     const { code } = c.req.valid("param");
     const joined = roomManager.join(code, identity.nickname, color, identity.account);
     if (!joined.ok) {

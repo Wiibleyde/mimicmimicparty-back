@@ -1,6 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { limits } from "../../lib/limits";
+import { accountRepository } from "../../modules/auth/service";
 import { app } from "../app";
+
+spyOn(accountRepository, "findByPseudo").mockResolvedValue(null);
 
 function from(address: string) {
   return { server: { requestIP: () => ({ address, family: "IPv4", port: 1234 }) } };

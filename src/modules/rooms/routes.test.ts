@@ -1,7 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { app } from "../../http/app";
+import { accountRepository } from "../auth/service";
 import { soundService } from "../sounds/service";
 import { roomManager } from "./manager";
+
+spyOn(accountRepository, "findByPseudo").mockResolvedValue(null);
 
 function post(path: string, body: unknown) {
   return app.request(path, {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { app } from "../../http/app";
 import { env } from "../../lib/env";
 import { sessionCookie } from "../../testing/account-fixtures";
-import { accountService } from "../auth/service";
+import { accountRepository, accountService } from "../auth/service";
 import type { Account } from "../auth/types";
 
 const alice: Account = {
@@ -21,7 +21,11 @@ type Admission = {
 };
 
 const authenticate = spyOn(accountService, "authenticate");
-afterEach(() => authenticate.mockReset());
+const findByPseudo = spyOn(accountRepository, "findByPseudo").mockResolvedValue(null);
+afterEach(() => {
+  authenticate.mockReset();
+  findByPseudo.mockResolvedValue(null);
+});
 
 function post(path: string, body: unknown, connected = false) {
   if (connected) authenticate.mockResolvedValue({ account: alice, renewed: false });
@@ -59,6 +63,24 @@ describe("salle et compte", () => {
     const again = await post(`/rooms/${code}/join`, {}, true);
     expect(again.status).toBe(409);
     expect(await again.json()).toMatchObject({ error: { code: "ALREADY_IN_ROOM" } });
+  });
+
+  test.each(["/rooms/create", "/rooms/12345/join"])(
+    "%s refuse à un invité le pseudo d'un compte",
+    async (path) => {
+      findByPseudo.mockResolvedValue(alice);
+      const res = await post(path, { nickname: "alice" });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: { code: "NICKNAME_RESERVED" } });
+      expect(findByPseudo).toHaveBeenCalledWith("alice");
+    },
+  );
+
+  test("un connecté n'est pas bloqué par un invité au pseudo libre", async () => {
+    const { code } = (await (await post("/rooms/create", { nickname: "Bob" })).json()) as Admission;
+    const res = await post(`/rooms/${code}/join`, {}, true);
+    expect(res.status).toBe(201);
+    expect(findByPseudo).toHaveBeenCalledWith("Bob");
   });
 
   test.each(["/rooms/create", "/rooms/12345/join"])(

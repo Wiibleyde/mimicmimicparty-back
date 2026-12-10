@@ -79,6 +79,10 @@ export const createRoomRoute = createRoute({
       description: "Pseudo ou couleur invalide, ou pseudo absent pour un invité",
       content: errorContent,
     },
+    409: {
+      description: "`NICKNAME_RESERVED` : un invité a choisi le pseudo d'un compte",
+      content: errorContent,
+    },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
   },
 });
@@ -116,7 +120,7 @@ export const joinRoomRoute = createRoute({
     404: { description: "`ROOM_NOT_FOUND`", content: errorContent },
     409: {
       description:
-        "`GAME_STARTED`, `ROOM_FULL`, `NICKNAME_TAKEN`, `COLOR_TAKEN` ou `ALREADY_IN_ROOM` (le compte est déjà dans la salle)",
+        "`GAME_STARTED`, `ROOM_FULL`, `NICKNAME_TAKEN`, `NICKNAME_RESERVED` (un invité a choisi le pseudo d'un compte), `COLOR_TAKEN` ou `ALREADY_IN_ROOM` (le compte est déjà dans la salle)",
       content: errorContent,
     },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
