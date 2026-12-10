@@ -49,6 +49,7 @@ export type GameState = {
   phase: Phase;
   mode: GameMode;
   rounds: number;
+  advance: "auto" | "manual";
   playerIds: readonly string[];
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
@@ -57,7 +58,13 @@ export type GameState = {
 };
 
 export type GameEvent =
-  | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
+  | {
+      type: "start";
+      playerIds: string[];
+      soundIds: string[];
+      rounds?: number;
+      advance?: "auto" | "manual";
+    }
   | { type: "ready"; playerId: string }
   | { type: "submit"; playerId: string; durationMs: number; score: TakeScore }
   | { type: "player_left"; playerId: string }
