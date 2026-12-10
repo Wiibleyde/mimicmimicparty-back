@@ -15,6 +15,7 @@ export const mode: GameMode = {
     revealPaddingMs: 30,
     takeListeningPaddingMs: 5,
     resultsMs: 300,
+    funnyVoteMs: 150,
   },
 };
 

@@ -1,7 +1,8 @@
 import { isTurnPhase } from "./chain-selectors";
 import { chainPlayerLeft, chainTimeout } from "./chain-steps";
 import {
-  enter,
+  finish,
+  funnyVote,
   imitate,
   listen,
   load,
@@ -39,7 +40,10 @@ export function onTimeout(state: GameState, round: GameRound, ctx: TransitionCon
       return reveal(state, round, round.revealIndex + 1, ctx);
     case "results":
       if (round.index + 1 < state.rounds) return spin(state, round.index + 1, ctx);
-      return enter(state, "finished", { ...round, deadline: undefined }, ctx);
+      if (state.playerIds.length < 2) return finish(state, round, ctx);
+      return funnyVote(state, round, ctx);
+    case "funny_vote":
+      return finish(state, round, ctx);
     default:
       return unchanged(state);
   }
@@ -63,6 +67,11 @@ export function onPlayerLeft(
     const next = { ...round, readyIds };
     if (allIn(readyIds, playerIds)) return listen(left, next, ctx);
     return { state: { ...left, round: next }, effects: [{ type: "ready_progress" }] };
+  }
+  if (state.phase === "funny_vote") {
+    const voterIds = new Set(state.funnyVotes.keys());
+    if (playerIds.length < 2 || allIn(voterIds, playerIds)) return finish(left, round, ctx);
+    return unchanged({ ...left, round });
   }
   if (state.phase === "imitating" && allSubmitted(round, playerIds)) {
     return startReveals(left, round, ctx);

@@ -1,8 +1,9 @@
 import { chainReady, chainSubmit } from "./chain-steps";
 import { canFavorite } from "./favorites";
 import { allIn, allSubmitted, onPlayerLeft, onTimeout } from "./round-events";
-import { listen, reveal, spin, startReveals, takeDuration, unchanged } from "./round-steps";
+import { finish, listen, reveal, spin, startReveals, takeDuration, unchanged } from "./round-steps";
 import { reachableRevealIndex } from "./selectors";
+import { canVoteFunniest } from "./titles";
 import type { GameEvent, GameMode, GameState, Transition, TransitionContext } from "./types";
 
 export function initialState(mode: GameMode): GameState {
@@ -14,6 +15,8 @@ export function initialState(mode: GameMode): GameState {
     soundIds: [],
     roundTotals: [],
     roundFavorites: [],
+    funnyVotes: new Map(),
+    titles: [],
   };
 }
 
@@ -23,7 +26,16 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
       const { playerIds, soundIds, rounds = state.mode.rounds } = event;
-      const fresh = { ...state, playerIds, soundIds, rounds, roundTotals: [], roundFavorites: [] };
+      const fresh = {
+        ...state,
+        playerIds,
+        soundIds,
+        rounds,
+        roundTotals: [],
+        roundFavorites: [],
+        funnyVotes: new Map<string, string>(),
+        titles: [],
+      };
       return spin(fresh, 0, ctx);
     }
 
@@ -78,6 +90,15 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       if (!round || !canFavorite(state, event.playerId, event.targetId)) return unchanged(state);
       const favorites = new Map(round.favorites).set(event.playerId, event.targetId);
       return unchanged({ ...state, round: { ...round, favorites } });
+    }
+
+    case "funny_vote": {
+      if (!round || !canVoteFunniest(state, event.playerId, event.targetId))
+        return unchanged(state);
+      const funnyVotes = new Map(state.funnyVotes).set(event.playerId, event.targetId);
+      const next = { ...state, funnyVotes };
+      if (allIn(new Set(funnyVotes.keys()), state.playerIds)) return finish(next, round, ctx);
+      return unchanged(next);
     }
 
     case "timeout":

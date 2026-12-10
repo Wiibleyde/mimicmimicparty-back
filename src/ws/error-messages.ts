@@ -38,8 +38,8 @@ export const revealPlayerErrors = {
 
 export const favoriteErrors = {
   UNKNOWN_ROUND: "Aucun round en cours avec cet id",
-  VOTE_CLOSED: "Le vote n'est ouvert que pendant le reveal",
-  INVALID_TARGET: "Choisis la prise déjà révélée d'un joueur présent, pas la tienne",
+  VOTE_CLOSED: "Le vote n'est ouvert que pendant le reveal et le vote du plus drôle",
+  INVALID_TARGET: "Choisis un joueur présent (prise déjà révélée en reveal), pas toi",
 } as const;
 
 export const submitErrors = {

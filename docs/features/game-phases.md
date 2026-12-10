@@ -20,21 +20,22 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 
 ```
 lobby -> wheel -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> wheel (round suivant)
-                                                                                        \-> finished (dernier round) -> lobby (play_again)
+                                                                                        \-> funny_vote (dernier round) -> finished -> lobby (play_again)
 ```
 
 Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
 
-| Phase       | Entrée                                                                                                             | Sortie                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `lobby`     | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                |
-| `wheel`     | Lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier                                   | `deadline` = entrée + `wheelMs`                                                                                                   |
-| `loading`   | Fin de la roue                                                                                                     | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                           |
-| `imitating` | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                   |
-| `reveal`    | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
-| `results`   | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
-| `finished`  | Fin des résultats du dernier round                                                                                 | `play_again` de l'hôte : retour en `lobby`                                                                                        |
+| Phase        | Entrée                                                                                                             | Sortie                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `lobby`      | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                |
+| `wheel`      | Lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier                                   | `deadline` = entrée + `wheelMs`                                                                                                   |
+| `loading`    | Fin de la roue                                                                                                     | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
+| `listening`  | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                           |
+| `imitating`  | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                   |
+| `reveal`     | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
+| `results`    | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
+| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 2 joueurs (sinon directement `finished`)                   | `deadline`, ou tous les joueurs présents ont voté, ou il reste moins de 2 joueurs                                                 |
+| `finished`   | Fin du vote du plus drôle                                                                                          | `play_again` de l'hôte : retour en `lobby`                                                                                        |
 
 `loading` est la phase de chargement du son décrite dans [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
@@ -55,6 +56,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`mi
 | `revealPaddingMs`        | 3 s    |
 | `takeListeningPaddingMs` | 1 s    |
 | `resultsMs`              | 8 s    |
+| `funnyVoteMs`            | 15 s   |
 
 `imitatingMs` est aussi la durée maximum d'une prise. La `deadline` de `imitating` vaut l'entrée en phase + `countdownMs` + `imitatingMs` : le front affiche un compte à rebours de `countdownMs` avant d'enregistrer, et une prise de `imitatingMs` tient dans la phase. Il n'y a pas de marge : le temps mis à cliquer (ou à autoriser le micro) est retiré d'une prise de toute la durée (un clic à 0,5 s coupe un son de 15 s à 14,5 s). La valeur n'est pas transmise dans le protocole, le front a la sienne (`TAKE_COUNTDOWN_SECONDS`) : changer les deux ensemble. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
 
@@ -108,9 +110,9 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 - entrée en `loading` : `ready_progress` ;
 - entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
 - entrée en `results` : `round_results`, `leaderboard` puis `favorites` ;
-- entrée en `finished` : `leaderboard` (classement final) puis `favorites`.
+- entrée en `finished` : `leaderboard` (classement final), `favorites` puis `titles`.
 
-Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results`, `leaderboard` et `favorites` en `results`, `leaderboard` et `favorites` en `finished`).
+Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results`, `leaderboard` et `favorites` en `results`, `leaderboard`, `favorites` et `titles` en `finished`).
 
 Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "payload": { "roundId": "...", "features": { ... } } }` une fois son imitation enregistrée (format et validation des `features` : [scoring.md](scoring.md#features-venant-du-client)). Les résultats commencent dès que tous les joueurs non exclus ont soumis. La soumission d'un joueur exclu est refusée (`PLAYER_SKIPPED`).
 
@@ -138,7 +140,6 @@ Avant chaque round, y compris le premier, la phase `wheel` tire une règle et la
 | `transposed`   | Sabotage : son original transposé pendant l'écoute (front)                               |
 | `chopped`      | Sabotage : son original découpé pendant l'écoute (front)                                 |
 | `fart`         | Sabotage : bruit de pet par-dessus le son original pendant l'écoute (front)              |
-
 - Un sabotage ne change rien côté serveur : la prise est toujours comparée au son original, non modifié.
 - Les règles de score (`double`, `bonus`) s'appliquent au `total` de chaque prise (`applyRule`). L'état du round garde la note de la prise (`round.scores`, sur 100) ; la règle est appliquée là où les totaux sont dérivés (`ruledScores` et `revealedTotal` de `selectors.ts`). `revealedScore` reste la note de la prise, pour le verdict ; `revealedTotal`, `scores`, `round_results` et le classement portent le total modifié. Le front n'a donc pas à connaître les facteurs des règles. Un joueur qui n'a pas soumis garde 0, et `bonus` ne s'applique pas à une prise sans pitch ni rythme (prise muette, référence absente).
 
@@ -291,3 +292,29 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 - Les effets du cœur sont abstraits (`phase_changed`, `ready_progress`, `schedule`) plutôt que des `broadcast { message }` : `src/ws/room-messages.ts` construit les messages, le cœur ne dépend pas du protocole.
 - `GameMode` ne contient pour l'instant que des données (nombre de rounds, durées). Les hooks prévus par l'ADR (`setup`, `onRoundEnd`, `isFinished`) viendront avec un mode qui en a besoin.
 - Les phases suivent les tickets (`listening`, `imitating`, `reveal`, `results`) et non les noms indicatifs de l'ADR (`playing`, `scoring`).
+
+## Titres de fin de partie : le plus drôle (SCRUM-224)
+
+Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner l'imitation la plus drôle de la partie. Elle est sautée s'il reste moins de 2 joueurs.
+
+Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
+
+```json
+{ "type": "favorite", "payload": { "roundId": "...", "playerId": "<joueur choisi>" } }
+```
+
+- `roundId` est celui du dernier round, toujours présent dans `phase_changed` en `funny_vote`.
+- Accepté seulement en `funny_vote`, pour un joueur présent et jamais pour soi. Un vote par joueur : un nouveau `favorite` remplace le précédent.
+- Pas de réponse en cas de succès, et pas de diffusion : les votes restent secrets jusqu'à `finished`.
+- Les refus utilisent `INVALID_FAVORITE` (`UNKNOWN_ROUND`, `INVALID_TARGET`). Hors `reveal` et `funny_vote`, c'est `VOTE_CLOSED`.
+- La phase se termine dès que tous les joueurs présents ont voté, à la `deadline`, ou quand un départ ne laisse plus qu'un joueur ou que tous les votants restants ont voté.
+
+À l'entrée en `finished`, le serveur compte les votes (ceux de ou vers un joueur parti sont ignorés) et envoie :
+
+```json
+{ "type": "titles", "payload": { "titles": [{ "id": "funniest", "playerIds": ["<joueur>"] }] } }
+```
+
+- Le titre `funniest` va au joueur le plus voté. En cas d'égalité, il est partagé : `playerIds` contient tous les ex æquo.
+- Sans aucun vote valide, `titles` est vide.
+- `titles` est dans `GameState` (`src/game/core/titles.ts`), remis à zéro au lancement d'une partie.

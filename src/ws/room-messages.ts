@@ -90,5 +90,8 @@ export function phaseMessages(room: Room): ServerMessage[] {
     const favorites = favoriteResults(room.game);
     if (favorites) messages.push({ type: "favorites", payload: favorites });
   }
+  if (phase === "finished") {
+    messages.push({ type: "titles", payload: { titles: [...room.game.titles] } });
+  }
   return messages;
 }

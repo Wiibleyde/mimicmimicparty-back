@@ -33,7 +33,7 @@ export function ruledScores(round: GameRound): Record<string, TakeScore> {
 export function visiblePlayerIds({ phase, round, playerIds }: GameState): readonly string[] {
   if (!round) return [];
   if (phase === "reveal") return round.revealOrder.slice(0, round.maxRevealIndex + 1);
-  return phase === "results" || phase === "finished" ? playerIds : [];
+  return phase === "results" || phase === "funny_vote" || phase === "finished" ? playerIds : [];
 }
 
 export function visibleScores(state: GameState): Record<string, number> {
