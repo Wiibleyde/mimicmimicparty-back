@@ -1,7 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { app } from "../../http/app";
+import { accountRepository } from "../auth/service";
 import { soundService } from "../sounds/service";
 import { roomManager } from "./manager";
+
+spyOn(accountRepository, "findByPseudo").mockResolvedValue(null);
 
 function post(path: string, body: unknown) {
   return app.request(path, {
@@ -19,6 +22,8 @@ type Admission = {
     id: string;
     nickname: string;
     color: string;
+    userId: string | null;
+    avatarUrl: string | null;
     lobbyReady: boolean;
     connected: boolean;
   }[];
@@ -42,6 +47,8 @@ describe("POST /rooms/create", () => {
         id: body.playerId,
         nickname: "Alice",
         color: "chart-1",
+        userId: null,
+        avatarUrl: null,
         lobbyReady: false,
         connected: true,
       },

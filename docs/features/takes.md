@@ -48,7 +48,7 @@ Une prise refusée en 413, 422 ou 503 libère la place : le joueur peut renvoyer
 
 ## Conversion
 
-`transcodeTake` (`src/infra/audio.ts`) lance ffmpeg dans un processus séparé : la boucle d'événements n'est pas bloquée. Le démuxeur est imposé d'après le `Content-Type` (`matroska` pour webm, `ogg`, `mov` pour mp4) plutôt que détecté sur un fichier envoyé par un joueur, et ffmpeg tourne sur un seul thread. Au plus 4 conversions de prises tournent en même temps sur le serveur, toutes salles confondues. Sortie MP3 mono, 44,1 kHz, 64 kbit/s, coupée à 16 s (`limits.takeMaxDurationMs`), soit au plus environ 120 Ko par prise. Contrairement aux sons du catalogue, le volume n'est pas normalisé : sur un silence numérique (micro coupé), `loudnorm` fait planter l'encodeur MP3.
+`transcodeTake` (`src/infra/audio.ts`) lance ffmpeg dans un processus séparé (`src/infra/ffmpeg.ts`) : la boucle d'événements n'est pas bloquée. Le démuxeur est imposé d'après le `Content-Type` (`matroska` pour webm, `ogg`, `mov` pour mp4) plutôt que détecté sur un fichier envoyé par un joueur, et ffmpeg tourne sur un seul thread. Au plus 4 conversions de prises tournent en même temps sur le serveur, toutes salles confondues. Sortie MP3 mono, 44,1 kHz, 64 kbit/s, coupée à 16 s (`limits.takeMaxDurationMs`), soit au plus environ 120 Ko par prise. Contrairement aux sons du catalogue, le volume n'est pas normalisé : sur un silence numérique (micro coupé), `loudnorm` fait planter l'encodeur MP3.
 
 ## Lecture
 

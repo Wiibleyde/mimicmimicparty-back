@@ -40,7 +40,7 @@ describe("roomManager.join", () => {
 
   test("refuse une salle pleine", () => {
     const rooms = testRoomManager();
-    const { room } = rooms.create("Alice", "chart-1", 1);
+    const { room } = rooms.create("Alice", "chart-1", { capacity: 1 });
     expect(rooms.join(room.code, "Bob")).toEqual({ ok: false, code: "ROOM_FULL" });
   });
 

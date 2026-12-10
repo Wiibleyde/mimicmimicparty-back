@@ -14,10 +14,14 @@ export const PLAYER_COLORS = [
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
 
+export type PlayerAccount = { userId: string; avatarUrl: string | null };
+
 export type Player = {
   id: string;
   nickname: string;
   color: PlayerColor;
+  userId: string | null;
+  avatarUrl: string | null;
   lobbyReady: boolean;
   connected: boolean;
 };

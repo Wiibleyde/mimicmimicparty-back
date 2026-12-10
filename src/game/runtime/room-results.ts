@@ -7,7 +7,7 @@ export type JoinableRoomResult =
 export type JoinResult =
   | ({ ok: true } & Admission)
   | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" }
-  | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" };
+  | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" | "ALREADY_IN_ROOM" };
 
 export type StartRefusal =
   | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }

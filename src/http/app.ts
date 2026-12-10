@@ -3,13 +3,20 @@ import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
 import { env } from "../lib/env";
 import { limits } from "../lib/limits";
+import { SESSION_COOKIE } from "../modules/auth/cookie";
+import { authRoutes } from "../modules/auth/routes";
+import { friendRoutes } from "../modules/friends/routes";
 import { healthRoutes } from "../modules/health/routes";
+import { invitationRoutes } from "../modules/invitations/routes";
+import { profileRoutes } from "../modules/profile/routes";
 import { roomRoutes } from "../modules/rooms/routes";
 import { soundRoutes } from "../modules/sounds/routes";
 import { takeRoutes } from "../modules/takes/routes";
+import { accountWsRoutes } from "../ws/account-handler";
 import { wsRoutes } from "../ws/handler";
 import { errorHandler, notFoundHandler } from "./errors";
 import { appBodyLimit } from "./middlewares/body-limit";
+import { requireOriginWithCookie } from "./middlewares/origin-check";
 import { rateLimit } from "./middlewares/rate-limit";
 import { requestLogger } from "./middlewares/request-logger";
 import { appSecureHeaders } from "./middlewares/secure-headers";
@@ -23,15 +30,21 @@ app.use(requestId({ limitLength: 0 }));
 app.use(httpTelemetry);
 app.use(requestLogger);
 app.use(appSecureHeaders);
-app.use(cors({ origin: env.frontOrigin }));
+app.use(cors({ origin: env.frontOrigin, credentials: true }));
 app.use(rateLimit(limits.globalRate));
 app.use(appBodyLimit);
+app.use(requireOriginWithCookie({ origin: () => env.frontOrigin, cookie: SESSION_COOKIE }));
 
 app.route("/", healthRoutes);
+app.route("/", authRoutes);
+app.route("/", profileRoutes);
+app.route("/", friendRoutes);
+app.route("/", invitationRoutes);
 app.route("/", roomRoutes);
 app.route("/", soundRoutes);
 app.route("/", takeRoutes);
 app.route("/", wsRoutes);
+app.route("/", accountWsRoutes);
 
 app.doc("/openapi.json", {
   openapi: "3.0.0",

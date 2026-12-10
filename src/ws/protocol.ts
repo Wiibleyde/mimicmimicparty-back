@@ -56,6 +56,21 @@ export type ServerMessage =
   | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
+export type AccountServerMessage =
+  | { type: "presence_snapshot"; payload: { onlineIds: string[] } }
+  | { type: "friend_presence"; payload: { userId: string; online: boolean } }
+  | { type: "friends_changed" }
+  | {
+      type: "invitation_received";
+      payload: {
+        invitationId: string;
+        roomCode: string;
+        from: { userId: string; pseudo: string; avatarUrl: string | null };
+        expiresAt: number;
+      };
+    }
+  | { type: "invitation_expired"; payload: { invitationId: string } };
+
 export type ErrorCode =
   | "INVALID_JSON"
   | "INVALID_MESSAGE"
@@ -205,6 +220,6 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
   }
 }
 
-export function serialize(message: ServerMessage): string {
+export function serialize(message: ServerMessage | AccountServerMessage): string {
   return JSON.stringify(message);
 }

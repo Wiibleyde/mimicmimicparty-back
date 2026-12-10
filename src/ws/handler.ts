@@ -4,9 +4,11 @@ import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import type { Session } from "../game/runtime/room";
 import { errorBody } from "../http/errors";
+import { rejectForeignOrigin } from "../http/middlewares/origin-check";
 import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes } from "../infra/telemetry";
+import { env } from "../lib/env";
 import { limits } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
@@ -32,6 +34,7 @@ export const websocketHandler = {
 
 export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
+  rejectForeignOrigin(() => env.frontOrigin),
   async (c, next) => {
     if (c.req.query("rejoin") === undefined) {
       const session = roomManager.connect(c.req.query("token") ?? "");
