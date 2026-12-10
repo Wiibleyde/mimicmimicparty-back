@@ -136,7 +136,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       return onTimeout(state, round, ctx);
 
     case "reveal_player": {
-      const index = round ? reachableRevealIndex(round, event.playerId) : null;
+      const index = reachableRevealIndex(state, event.playerId);
       if (state.phase !== "reveal" || !round || index === null) return unchanged(state);
       return reveal(state, round, index, ctx);
     }

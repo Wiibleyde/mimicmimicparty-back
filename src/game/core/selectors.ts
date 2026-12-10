@@ -4,7 +4,11 @@ import type { GameRound, GameState } from "./types";
 export const revealedPlayerId = (round: GameRound): string | null =>
   round.revealOrder[round.revealIndex] ?? null;
 
-export function reachableRevealIndex(round: GameRound, playerId: string): number | null {
+export function reachableRevealIndex(
+  { round, playerIds }: GameState,
+  playerId: string,
+): number | null {
+  if (!round || !playerIds.includes(playerId)) return null;
   const index = round.revealOrder.indexOf(playerId);
   return index !== -1 && index <= round.maxRevealIndex + 1 ? index : null;
 }

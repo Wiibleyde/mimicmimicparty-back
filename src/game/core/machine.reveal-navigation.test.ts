@@ -78,5 +78,9 @@ describe("navigation dans le reveal", () => {
       revealIndex: 0,
       maxRevealIndex: 2,
     });
+    expect(transition(state, goTo("b"), context())).toEqual({ state, effects: [] });
+    const next = run([{ type: "next" }], context(), state).state;
+    expect(next.round).toMatchObject({ revealIndex: 2, maxRevealIndex: 2 });
+    expect(next.round && revealedPlayerId(next.round)).toBe("c");
   });
 });

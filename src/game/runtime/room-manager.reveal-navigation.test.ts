@@ -27,4 +27,17 @@ describe("revealPlayer", () => {
     rooms.leave(room.code, bobId);
     rooms.leave(room.code, aliceId);
   });
+
+  test("refuse de revenir sur un joueur révélé qui est parti", async () => {
+    const { rooms, room, aliceId, bobId } = await revealingRoom(() => 0);
+    expect(room.game.round?.revealOrder).toEqual([bobId, aliceId]);
+    rooms.next(room.code, aliceId);
+    rooms.leave(room.code, bobId);
+    expect(room.game.round?.revealOrder).toEqual([bobId, aliceId]);
+    expect(rooms.revealPlayer(room.code, aliceId, bobId)).toEqual({
+      ok: false,
+      code: "INVALID_REVEAL_TARGET",
+    });
+    rooms.leave(room.code, aliceId);
+  });
 });

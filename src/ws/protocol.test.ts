@@ -87,10 +87,12 @@ describe("parseClientMessage", () => {
       ok: true,
       message: { type: "reveal_player", payload: { playerId: "p1" } },
     });
-    expect(parseClientMessage('{"type":"reveal_player","payload":{}}')).toMatchObject({
-      ok: false,
-      code: "INVALID_MESSAGE",
-    });
+    for (const payload of ["{}", '{"playerId":42}']) {
+      expect(parseClientMessage(`{"type":"reveal_player","payload":${payload}}`)).toMatchObject({
+        ok: false,
+        code: "INVALID_MESSAGE",
+      });
+    }
   });
 
   test("rejette un lobby_ready sans booléen", () => {

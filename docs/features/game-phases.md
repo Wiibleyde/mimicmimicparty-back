@@ -127,20 +127,20 @@ L'hôte peut revenir sur un joueur déjà révélé pour rejouer sa prise, ou r�
 Le round garde deux positions dans `revealOrder` :
 
 - `revealIndex` : joueur affiché (`revealedPlayerId`, `revealedScore`, `takeUrl`). Il se déplace librement.
-- `maxRevealIndex` : dernier joueur révélé. Il ne recule jamais pendant le round. Les scores visibles (`revealOrder[0..maxRevealIndex]`) et l'accès aux prises ([takes.md](takes.md)) se basent dessus : revenir en arrière ne masque aucun score déjà montré et la prise d'un joueur déjà révélé reste lisible.
+- `maxRevealIndex` : dernier joueur révélé. Il ne recule jamais sur un retour en arrière : il ne diminue qu'au départ du joueur affiché alors qu'il était déjà révélé, parce que `revealOrder` raccourcit. Les scores visibles (`revealOrder[0..maxRevealIndex]`) et l'accès aux prises ([takes.md](takes.md)) se basent dessus : revenir en arrière ne masque aucun score déjà montré et la prise d'un joueur déjà révélé reste lisible.
 
 Règles :
 
-- La cible doit être dans `revealOrder` à une position inférieure ou égale à `maxRevealIndex + 1` : un joueur déjà révélé, ou le prochain à révéler. On ne saute pas au-delà sans révéler les joueurs intermédiaires.
+- La cible doit être un joueur encore présent, dans `revealOrder` à une position inférieure ou égale à `maxRevealIndex + 1` : un joueur déjà révélé, ou le prochain à révéler. On ne saute pas au-delà sans révéler les joueurs intermédiaires.
 - Chaque `reveal_player` est un nouveau reveal : nouveau `stepId`, `deadline` = durée de la prise + `revealPaddingMs`, `phase_changed` diffusé (le front relance la lecture). Viser le joueur déjà affiché rejoue sa prise.
-- À la `deadline` ou sur `next`, on passe à `revealIndex + 1` : après un retour en arrière, l'enchaînement reprend au joueur suivant (déjà révélé ou non), et `results` n'arrive qu'après le dernier joueur de `revealOrder`.
-- Départ pendant un retour en arrière : si le joueur affiché part, on passe au suivant à la même position et `maxRevealIndex` diminue de 1 (l'ordre a raccourci) ; un joueur déjà révélé mais non affiché reste dans `revealOrder`.
+- À la `deadline` ou sur `next`, on passe au premier joueur encore présent après `revealIndex` : après un retour en arrière, l'enchaînement reprend au joueur suivant (déjà révélé ou non), et `results` n'arrive qu'après le dernier joueur de `revealOrder`.
+- Départ pendant un retour en arrière : si le joueur affiché part, on passe au suivant à la même position et `maxRevealIndex` diminue de 1 (l'ordre a raccourci) ; un joueur déjà révélé mais non affiché reste dans `revealOrder` (son score reste visible), mais on ne peut plus le viser et l'enchaînement le saute.
 
-| `error.code`            | Cas                                                          |
-| ----------------------- | ------------------------------------------------------------ |
-| `NOT_HOST`              | L'expéditeur n'est pas l'hôte                                |
-| `INVALID_PHASE`         | `reveal_player` en dehors de `reveal`                        |
-| `INVALID_REVEAL_TARGET` | Joueur absent de `revealOrder` ou au-delà du prochain joueur |
+| `error.code`            | Cas                                                                 |
+| ----------------------- | ------------------------------------------------------------------- |
+| `NOT_HOST`              | L'expéditeur n'est pas l'hôte                                       |
+| `INVALID_PHASE`         | `reveal_player` en dehors de `reveal`                               |
+| `INVALID_REVEAL_TARGET` | Joueur parti, absent de `revealOrder` ou au-delà du prochain joueur |
 
 ## Classement (SCRUM-126)
 

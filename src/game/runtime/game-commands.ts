@@ -108,9 +108,8 @@ export function createGameCommands({
     revealPlayer(code: string, playerId: string, targetId: string): RevealPlayerResult {
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
-      const { phase, round } = room.game;
-      if (phase !== "reveal" || !round) return { ok: false, code: "INVALID_PHASE" };
-      if (reachableRevealIndex(round, targetId) === null) {
+      if (room.game.phase !== "reveal") return { ok: false, code: "INVALID_PHASE" };
+      if (reachableRevealIndex(room.game, targetId) === null) {
         return { ok: false, code: "INVALID_REVEAL_TARGET" };
       }
       dispatch(room, { type: "reveal_player", playerId: targetId });

@@ -71,12 +71,9 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
   return shuffled;
 }
 
-export function reveal(
-  state: GameState,
-  round: GameRound,
-  revealIndex: number,
-  ctx: TransitionContext,
-) {
+export function reveal(state: GameState, round: GameRound, from: number, ctx: TransitionContext) {
+  const offset = round.revealOrder.slice(from).findIndex((id) => state.playerIds.includes(id));
+  const revealIndex = offset === -1 ? round.revealOrder.length : from + offset;
   const next = {
     ...round,
     revealIndex,

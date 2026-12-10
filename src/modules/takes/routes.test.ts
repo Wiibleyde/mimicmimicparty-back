@@ -53,6 +53,23 @@ describe("GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3", () => {
     expect((await ctx.router.request(takePath(ctx, second))).status).toBe(200);
   });
 
+  test("après un retour en arrière, la prise suivant le dernier joueur révélé reste cachée", async () => {
+    const ctx = await imitating({ guestNames: ["Bob", "Carol"] });
+    for (const { sessionToken } of [ctx.host, ...ctx.guests]) {
+      await upload(ctx, { token: sessionToken });
+    }
+    submitAll(ctx);
+    const [first = "", second = "", third = ""] = ctx.room.game.round?.revealOrder ?? [];
+    ctx.rooms.next(ctx.room.code, ctx.host.playerId);
+    ctx.rooms.revealPlayer(ctx.room.code, ctx.host.playerId, first);
+    expect(ctx.room.game.round).toMatchObject({ revealIndex: 0, maxRevealIndex: 1 });
+    expect((await ctx.router.request(takePath(ctx, first))).status).toBe(200);
+    expect((await ctx.router.request(takePath(ctx, second))).status).toBe(200);
+    const hidden = await ctx.router.request(takePath(ctx, third));
+    expect(hidden.status).toBe(404);
+    expect(await errorCode(hidden)).toBe("TAKE_NOT_FOUND");
+  });
+
   test("revealedTakeUrl vaut null pour un joueur révélé sans audio", async () => {
     const ctx = await imitating();
     submitAll(ctx);
