@@ -4,21 +4,22 @@ import { isUniqueViolation } from "../../infra/prisma-errors";
 import type { DrawPack, NewPack, Pack, PackPatch } from "./types";
 
 export interface PackRepository {
-  list(filter?: { published: boolean }): Promise<Pack[]>;
+  list(filter: { ownerId: string | null; published?: boolean }): Promise<Pack[]>;
   findById(id: string): Promise<Pack | null>;
-  create(pack: NewPack): Promise<Pack | "CONFLICT">;
+  create(pack: NewPack & { ownerId: string | null }): Promise<Pack | "CONFLICT">;
   update(id: string, patch: PackPatch): Promise<Pack | "CONFLICT" | null>;
   setSounds(id: string, soundIds: readonly string[]): Promise<Pack | null>;
   setCover(id: string, coverKey: string | null): Promise<Pack | null>;
   delete(id: string): Promise<boolean>;
-  existingSoundIds(ids: readonly string[]): Promise<Set<string>>;
+  countOwned(ownerId: string): Promise<number>;
+  existingSoundIds(ids: readonly string[], ownerId: string | null): Promise<Set<string>>;
   countActive(ids: readonly string[]): Promise<number>;
   findForDraw(ids: readonly string[]): Promise<DrawPack[]>;
 }
 
 const uuid = z.uuid();
 
-const packInclude = {
+export const packInclude = {
   sounds: {
     orderBy: { position: "asc" },
     select: { soundId: true, sound: { select: { active: true } } },
@@ -29,7 +30,7 @@ type StoredPack = Omit<Pack, "soundIds" | "activeSoundCount" | "previewSoundId">
   sounds: { soundId: string; sound: { active: boolean } }[];
 };
 
-const toPack = ({ sounds, ...pack }: StoredPack): Pack => ({
+export const toPack = ({ sounds, ...pack }: StoredPack): Pack => ({
   ...pack,
   soundIds: sounds.map((s) => s.soundId),
   activeSoundCount: sounds.filter((s) => s.sound.active).length,
@@ -87,9 +88,12 @@ export function createPrismaPackRepository(prisma: PrismaClient): PackRepository
       const { count } = await prisma.pack.deleteMany({ where: { id } });
       return count > 0;
     },
-    async existingSoundIds(ids) {
+    countOwned(ownerId) {
+      return prisma.pack.count({ where: { ownerId } });
+    },
+    async existingSoundIds(ids, ownerId) {
       const sounds = await prisma.sound.findMany({
-        where: { id: { in: [...ids] } },
+        where: { id: { in: [...ids] }, OR: [{ ownerId: null }, ...(ownerId ? [{ ownerId }] : [])] },
         select: { id: true },
       });
       return new Set(sounds.map((s) => s.id));
@@ -104,6 +108,8 @@ export function createPrismaPackRepository(prisma: PrismaClient): PackRepository
           id: true,
           published: true,
           accessType: true,
+          ownerId: true,
+          visibility: true,
           sounds: {
             where: { sound: { active: true } },
             orderBy: { position: "asc" },

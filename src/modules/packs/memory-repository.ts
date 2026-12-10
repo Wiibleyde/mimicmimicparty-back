@@ -1,11 +1,18 @@
 import type { PackRepository } from "./repository";
-import type { Pack } from "./types";
+import type { PackShareRepository } from "./share-repository";
+import type { Pack, SharedPack } from "./types";
+
+type MemorySound = { active: boolean; ownerId?: string | null };
+type StoredPack = Omit<Pack, "activeSoundCount" | "previewSoundId">;
 
 export function createMemoryPackRepository(
-  sounds: Map<string, { active: boolean }>,
-): PackRepository {
-  const packs = new Map<string, Omit<Pack, "activeSoundCount" | "previewSoundId">>();
-  const view = (pack: Omit<Pack, "activeSoundCount" | "previewSoundId">): Pack => {
+  sounds: Map<string, MemorySound>,
+  pseudoOf: (userId: string) => string = (userId) => userId,
+): PackRepository & PackShareRepository {
+  const packs = new Map<string, StoredPack>();
+  const members = new Set<string>();
+  const memberKey = (packId: string, userId: string) => `${packId}:${userId}`;
+  const view = (pack: StoredPack): Pack => {
     const active = pack.soundIds.filter((id) => sounds.get(id)?.active);
     return {
       ...pack,
@@ -14,13 +21,32 @@ export function createMemoryPackRepository(
       previewSoundId: active[0] ?? null,
     };
   };
-  const nameTaken = (name: string, exceptId?: string) =>
-    [...packs.values()].some((p) => p.name === name && p.id !== exceptId);
+  const shared = (pack: StoredPack): SharedPack => {
+    const { id, name, activeSoundCount, previewSoundId } = view(pack);
+    const ownerId = pack.ownerId ?? "";
+    return {
+      id,
+      name,
+      activeSoundCount,
+      previewSoundId,
+      owner: { id: ownerId, pseudo: pseudoOf(ownerId) },
+    };
+  };
+  const nameTaken = (name: string, ownerId: string | null, exceptId?: string) =>
+    [...packs.values()].some((p) => p.name === name && p.ownerId === ownerId && p.id !== exceptId);
+  const patchPack = (id: string, patch: Partial<StoredPack>) => {
+    const pack = packs.get(id);
+    if (!pack) return null;
+    Object.assign(pack, patch, { updatedAt: new Date() });
+    return view(pack);
+  };
 
   return {
-    async list(filter) {
+    async list({ ownerId, published }) {
       return [...packs.values()]
-        .filter((p) => !filter || p.published === filter.published)
+        .filter(
+          (p) => p.ownerId === ownerId && (published === undefined || p.published === published),
+        )
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(view);
     },
@@ -29,12 +55,14 @@ export function createMemoryPackRepository(
       return pack ? view(pack) : null;
     },
     async create(input) {
-      if (nameTaken(input.name)) return "CONFLICT";
+      if (nameTaken(input.name, input.ownerId)) return "CONFLICT";
       const at = new Date();
-      const pack = {
+      const pack: StoredPack = {
         ...input,
         id: crypto.randomUUID(),
         published: false,
+        visibility: "PRIVATE",
+        shareCode: null,
         soundIds: [],
         coverKey: null,
         createdAt: at,
@@ -45,28 +73,30 @@ export function createMemoryPackRepository(
     },
     async update(id, patch) {
       const pack = packs.get(id);
-      if (!pack) return null;
-      if (patch.name !== undefined && nameTaken(patch.name, id)) return "CONFLICT";
-      Object.assign(pack, patch, { updatedAt: new Date() });
-      return view(pack);
+      if (pack && patch.name !== undefined && nameTaken(patch.name, pack.ownerId, id)) {
+        return "CONFLICT";
+      }
+      return patchPack(id, patch);
     },
     async setSounds(id, soundIds) {
-      const pack = packs.get(id);
-      if (!pack) return null;
-      pack.soundIds = [...soundIds];
-      return view(pack);
+      return patchPack(id, { soundIds: [...soundIds] });
     },
     async setCover(id, coverKey) {
-      const pack = packs.get(id);
-      if (!pack) return null;
-      Object.assign(pack, { coverKey, updatedAt: new Date() });
-      return view(pack);
+      return patchPack(id, { coverKey });
     },
     async delete(id) {
       return packs.delete(id);
     },
-    async existingSoundIds(ids) {
-      return new Set(ids.filter((id) => sounds.has(id)));
+    async countOwned(ownerId) {
+      return [...packs.values()].filter((p) => p.ownerId === ownerId).length;
+    },
+    async existingSoundIds(ids, ownerId) {
+      return new Set(
+        ids.filter((id) => {
+          const sound = sounds.get(id);
+          return sound && [null, undefined, ownerId].includes(sound.ownerId);
+        }),
+      );
     },
     async countActive(ids) {
       return ids.filter((id) => sounds.get(id)?.active).length;
@@ -75,10 +105,42 @@ export function createMemoryPackRepository(
       return ids.flatMap((id) => {
         const pack = packs.get(id);
         if (!pack) return [];
-        const { published, accessType } = pack;
+        const { published, accessType, ownerId, visibility } = pack;
         const activeSoundIds = pack.soundIds.filter((soundId) => sounds.get(soundId)?.active);
-        return [{ id, published, accessType, activeSoundIds }];
+        return [{ id, published, accessType, ownerId, visibility, activeSoundIds }];
       });
+    },
+    async setShareCode(id, shareCode) {
+      return patchPack(id, { shareCode });
+    },
+    async revokeShareCode(id) {
+      for (const key of members) if (key.startsWith(`${id}:`)) members.delete(key);
+      return patchPack(id, { shareCode: null });
+    },
+    async findByShareCode(shareCode) {
+      const pack = [...packs.values()].find((p) => p.shareCode === shareCode);
+      return pack ? shared(pack) : null;
+    },
+    async addMember(packId, userId) {
+      members.add(memberKey(packId, userId));
+    },
+    async removeMember(packId, userId) {
+      return members.delete(memberKey(packId, userId));
+    },
+    async isMember(packId, userId) {
+      return members.has(memberKey(packId, userId));
+    },
+    async listShared(userId, friendIds) {
+      return [...packs.values()]
+        .filter(
+          (p) =>
+            p.ownerId !== null &&
+            p.ownerId !== userId &&
+            (members.has(memberKey(p.id, userId)) ||
+              (p.visibility === "FRIENDS" && friendIds.includes(p.ownerId))),
+        )
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(shared);
     },
   };
 }

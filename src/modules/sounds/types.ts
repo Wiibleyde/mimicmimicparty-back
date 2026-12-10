@@ -8,13 +8,23 @@ export type NewSoundInput = {
   category: string | null;
 };
 
+export type OwnedSoundInput = Pick<NewSoundInput, "file" | "name">;
+
 export type SoundView = Omit<SoundSummary, "originalKey" | "playbackKey"> & {
   playbackUrl: string;
 };
 
-export type AddSoundError = AnalysisError | "FILE_TOO_LARGE" | "NAME_TAKEN";
+type SoundFileError = AnalysisError | "FILE_TOO_LARGE";
 
-export type AddSoundResult = { ok: true; sound: SoundView } | { ok: false; code: AddSoundError };
+export type AddSoundError = SoundFileError | "NAME_TAKEN";
+
+export type AddSoundResult<E extends AddSoundError = AddSoundError> =
+  | { ok: true; sound: SoundView }
+  | { ok: false; code: E };
+
+export type AddOwnedSoundResult = AddSoundResult<SoundFileError>;
+
+export type OwnedSoundError = SoundFileError | "ACCOUNT_MUTED" | "TOO_MANY_SOUNDS";
 
 export type UpdateSoundResult =
   | { ok: true; sound: SoundView }

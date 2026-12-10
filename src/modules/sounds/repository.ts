@@ -26,7 +26,12 @@ type NewFeatures = { features: SoundFeatures; featuresVersion: number; durationM
 type NewSound = Omit<SoundSummary, "active" | "packs" | "createdAt" | "updatedAt"> & {
   features: SoundFeatures;
   fileHash: string;
+  ownerId: string | null;
 };
+
+export type OwnedSound = Pick<SoundSummary, "id" | "name" | "durationMs" | "createdAt">;
+
+type StorageKeys = Pick<SoundSummary, "originalKey" | "playbackKey">;
 
 export type SoundPatch = Partial<Pick<SoundSummary, "name" | "aliases" | "category" | "active">>;
 
@@ -41,12 +46,17 @@ export interface SoundRepository {
   findByName(name: string): Promise<SoundSummary | null>;
   hasFileHash(fileHash: string): Promise<boolean>;
   update(id: string, patch: SoundPatch): Promise<SoundSummary | null>;
+  listOwned(ownerId: string): Promise<OwnedSound[]>;
+  countOwned(ownerId: string): Promise<number>;
+  deleteOwned(ownerId: string, id: string): Promise<StorageKeys | null>;
 }
 
 const summaryArgs = {
-  omit: { features: true, fileHash: true },
+  omit: { features: true, fileHash: true, ownerId: true },
   include: { packs: { select: { pack: { select: { id: true, name: true } } } } },
 } as const;
+
+const library = { ownerId: null } satisfies Prisma.SoundWhereInput;
 
 const toSummary = <T extends { packs: { pack: { id: string; name: string } }[] }>({
   packs,
@@ -54,6 +64,7 @@ const toSummary = <T extends { packs: { pack: { id: string; name: string } }[] }
 }: T) => ({ ...sound, packs: packs.map(({ pack }) => pack) });
 
 const filtersWhere = ({ packId, category, active }: SoundFilters): Prisma.SoundWhereInput => ({
+  ...library,
   ...(packId && { packs: { some: { packId } } }),
   ...(category && { category }),
   ...(active !== undefined && { active }),
@@ -102,7 +113,7 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     },
     async listCategories() {
       const rows = await prisma.sound.findMany({
-        where: { category: { not: null } },
+        where: { ...library, category: { not: null } },
         select: { category: true },
         distinct: ["category"],
         orderBy: { category: "asc" },
@@ -110,7 +121,10 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
       return rows.flatMap(({ category }) => category ?? []);
     },
     async listActiveIds() {
-      const sounds = await prisma.sound.findMany({ where: { active: true }, select: { id: true } });
+      const sounds = await prisma.sound.findMany({
+        where: { ...library, active: true },
+        select: { id: true },
+      });
       return sounds.map((sound) => sound.id);
     },
     async findFeatures(ids) {
@@ -126,13 +140,13 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     },
     async findByName(name) {
       const sound = await prisma.sound.findFirst({
-        where: { name: { equals: name, mode: "insensitive" } },
+        where: { ...library, name: { equals: name, mode: "insensitive" } },
         ...summaryArgs,
       });
       return sound && toSummary(sound);
     },
     async hasFileHash(fileHash) {
-      return (await prisma.sound.count({ where: { fileHash }, take: 1 })) > 0;
+      return (await prisma.sound.count({ where: { ...library, fileHash }, take: 1 })) > 0;
     },
     update(id, patch) {
       return updateOrNull(() =>
@@ -141,6 +155,25 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     },
     updateFeatures(id, data) {
       return updateOrNull(() => prisma.sound.update({ where: { id }, data, ...summaryArgs }));
+    },
+    listOwned(ownerId) {
+      return prisma.sound.findMany({
+        where: { ownerId },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        select: { id: true, name: true, durationMs: true, createdAt: true },
+      });
+    },
+    countOwned(ownerId) {
+      return prisma.sound.count({ where: { ownerId } });
+    },
+    async deleteOwned(ownerId, id) {
+      const keys = await prisma.sound.findFirst({
+        where: { id, ownerId },
+        select: { originalKey: true, playbackKey: true },
+      });
+      if (!keys) return null;
+      const { count } = await prisma.sound.deleteMany({ where: { id, ownerId } });
+      return count > 0 ? keys : null;
     },
   };
 }

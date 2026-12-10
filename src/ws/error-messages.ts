@@ -17,7 +17,8 @@ export const settingsErrors = {
 } as const;
 
 const packErrors = {
-  PACK_UNAVAILABLE: "Un des packs choisis n'existe pas ou n'est plus publié",
+  PACK_UNAVAILABLE:
+    "Un des packs choisis n'existe pas, n'est plus publié ou n'est pas partagé avec l'hôte",
   PACK_LOCKED: "Un des packs choisis est payant, il n'est pas encore jouable",
 } as const;
 
