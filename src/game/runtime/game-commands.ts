@@ -49,7 +49,7 @@ export function createGameCommands({
     async start(
       code: string,
       playerId: string,
-      { rounds }: StartOptions = {},
+      { rounds, advance }: StartOptions = {},
     ): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
@@ -75,7 +75,7 @@ export function createGameCommands({
       const { room } = current;
       room.references = references;
       const playerIds = room.players.map((p) => p.id);
-      dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds });
+      dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds, advance });
       return { ok: true, room };
     },
 

@@ -79,6 +79,27 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse l'enchaînement de start_game et refuse une valeur invalide", () => {
+    for (const advance of ["auto", "manual"] as const) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { advance } })),
+      ).toEqual({ ok: true, message: { type: "start_game", payload: { advance } } });
+    }
+    expect(
+      parseClientMessage(
+        JSON.stringify({ type: "start_game", payload: { rounds: 2, advance: "manual" } }),
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: "start_game", payload: { rounds: 2, advance: "manual" } },
+    });
+    for (const advance of ["manuel", 1, true, ""]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { advance } })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });

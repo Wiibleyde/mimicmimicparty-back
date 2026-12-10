@@ -251,6 +251,13 @@ describe("phases de la partie", () => {
     rooms.leave(room.code, playerId);
   });
 
+  test("garde l'enchaînement manuel choisi au lancement, auto par défaut", async () => {
+    const rooms = testRoomManager();
+    const { room, playerId } = rooms.create("Alice");
+    expect((await rooms.start(room.code, playerId, { advance: "manual" })).ok).toBe(true);
+    expect(room.game.advance).toBe("manual");
+  });
+
   test("continue la partie quand un listener lève une exception", async () => {
     const rooms = testRoomManager({ mode: quickMode, loadingTimeoutMs: 5, startDelayMs: 0 });
     rooms.onPhaseChange(() => {
@@ -286,6 +293,7 @@ describe("phases de la partie", () => {
       phase: "lobby",
       mode: quickMode,
       rounds: quickMode.rounds,
+      advance: "auto",
       playerIds: [],
       soundIds: [],
       roundTotals: [],

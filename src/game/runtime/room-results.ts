@@ -13,7 +13,7 @@ export type StartRefusal =
   | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" | PackRefusal }
   | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
 
-export type StartOptions = { rounds?: number };
+export type StartOptions = { rounds?: number; advance?: "auto" | "manual" };
 
 export type StartResult = { ok: true; room: Room } | StartRefusal;
 

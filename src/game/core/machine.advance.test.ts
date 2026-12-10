@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initialState, transition } from "./machine";
-import { context, imitating, mode, ready, revealing, run, start, submit } from "./machine-fixtures";
 import type { Step } from "./machine-fixtures";
+import { context, imitating, mode, ready, revealing, run, start, submit } from "./machine-fixtures";
 
 describe("GameState.advance", () => {
   test("défaut auto à l'état initial et à l'absence de choix explicite", () => {
@@ -25,13 +25,16 @@ describe("GameState.advance", () => {
       step === start ? { ...start, advance: "manual" } : step,
     );
 
+    const hasSchedule = (effects: unknown[]) =>
+      effects.some((e) => (e as { type: string }).type === "schedule");
+
     const loading = run(manualImitating.slice(0, 2));
     expect(loading.state.phase).toBe("loading");
-    expect(loading.effects.some((e) => e.type === "schedule")).toBe(true);
+    expect(hasSchedule(loading.effects)).toBe(true);
 
     const listening = run([ready("a"), ready("b")], context(), loading.state);
     expect(listening.state.phase).toBe("listening");
-    expect(listening.effects.some((e) => e.type === "schedule")).toBe(true);
+    expect(hasSchedule(listening.effects)).toBe(true);
 
     const imitatingState = run(manualImitating, context()).state;
     expect(imitatingState.phase).toBe("imitating");

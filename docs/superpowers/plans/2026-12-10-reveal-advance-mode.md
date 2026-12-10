@@ -53,11 +53,13 @@ calls the same `reveal()`/`results()` through `onTimeout`.
 ### Task 1: `GameState.advance`, set at `start`, reset at `play_again`
 
 **Files:**
+
 - Modify: `src/game/core/types.ts`
 - Modify: `src/game/core/machine.ts`
 - Test: `src/game/core/machine.advance.test.ts` (new file)
 
 **Interfaces:**
+
 - Produces: `GameState.advance: "auto" | "manual"`, readable by every later task and by
   `src/ws/room-messages.ts` indirectly through `round.deadline` (Task 2/3).
 
@@ -102,10 +104,12 @@ Expected: FAIL - `advance` is `undefined`, not `"auto"`/`"manual"` (property doe
 - [ ] **Step 3: Implement**
 
 In `src/game/core/types.ts`:
+
 - Add `advance: "auto" | "manual";` to `GameState`.
 - Add `advance?: "auto" | "manual";` to the `"start"` member of `GameEvent`.
 
 In `src/game/core/machine.ts`:
+
 - `initialState(mode)`: add `advance: "auto"` to the returned object.
 - `case "start"`: destructure `advance = "auto"` from `event` alongside `rounds`, and include
   `advance` in the state passed to `load(...)`.
@@ -132,10 +136,12 @@ git commit -m "feat: add the auto/manual advance choice to GameState (SCRUM-433)
 ### Task 2: No timer in `reveal`/`results` when manual, other phases unaffected
 
 **Files:**
+
 - Modify: `src/game/core/round-steps.ts`
 - Test: `src/game/core/machine.advance.test.ts` (same file as Task 1)
 
 **Interfaces:**
+
 - Consumes: `GameState.advance` (Task 1).
 - Produces: in manual mode, `GameRound.deadline` stays `undefined` on entry to `reveal`/
   `results`, and `enter()` receives no `delayMs` for those two phases - `room-messages.ts`
@@ -162,11 +168,7 @@ test("pas de timer en reveal ; loading/listening/imitating gardent le leur, en m
   const imitatingState = run(manualImitating, context()).state;
   expect(imitatingState.phase).toBe("imitating");
 
-  const revealStep = run(
-    [submit("a", 120), submit("b", 80)],
-    context(),
-    imitatingState,
-  );
+  const revealStep = run([submit("a", 120), submit("b", 80)], context(), imitatingState);
   expect(revealStep.state.phase).toBe("reveal");
   expect(revealStep.state.round?.deadline).toBeUndefined();
   expect(revealStep.effects).toEqual([{ type: "phase_changed" }]);
@@ -250,6 +252,7 @@ git commit -m "feat: skip the reveal/results timer in manual advance mode (SCRUM
 ### Task 3: `start_game.payload.advance`, runtime wiring, docs
 
 **Files:**
+
 - Modify: `src/game/runtime/game-commands.ts`
 - Modify: `src/ws/protocol.ts`
 - Modify: `src/ws/command-dispatch.ts`
@@ -259,6 +262,7 @@ git commit -m "feat: skip the reveal/results timer in manual advance mode (SCRUM
 - Test: `src/game/runtime/room-manager.start.test.ts`
 
 **Interfaces:**
+
 - Consumes: `GameState.advance`, `GameEvent["start"].advance` (Task 1).
 - Produces: `createGameCommands(...).start(code, playerId, rounds?, advance?)` - the 4th
   positional parameter later tasks (none in this plan) or the front's equivalent message would
@@ -312,6 +316,7 @@ Expected: FAIL - `payload.advance` is dropped by `parseClientMessage` (not in th
 - [ ] **Step 3: Implement**
 
 In `src/ws/protocol.ts`:
+
 - `ClientMessage`'s `start_game` member: `payload?: { rounds?: number; advance?: "auto" |
   "manual" }`.
 - Add `const isAdvanceMode = (value: unknown): value is "auto" | "manual" => value === "auto"
@@ -324,11 +329,13 @@ In `src/ws/protocol.ts`:
   behaviour exactly).
 
 In `src/game/runtime/game-commands.ts`:
+
 - `start(code, playerId, rounds?: number, advance?: "auto" | "manual"): Promise<StartResult>` -
   add the parameter, and pass `advance` through to every `dispatch(room, { type: "start", ...
   })` call in the function.
 
 In `src/ws/command-dispatch.ts`:
+
 - `startGame(...)`: add an `advance: "auto" | "manual" | undefined` parameter, forward it to
   `roomManager.start(...)`.
 - `case "start_game"`: pass `message.payload?.advance` through.

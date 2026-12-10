@@ -139,9 +139,15 @@ Avant chaque round, y compris le premier, la phase `wheel` tire une règle et la
 - Un sabotage ne change rien côté serveur : la prise est toujours comparée au son original, non modifié.
 - Les règles de score (`double`, `bonus`) s'appliquent au `total` de chaque prise (`applyRule`). L'état du round garde la note de la prise (`round.scores`, sur 100) ; la règle est appliquée là où les totaux sont dérivés (`ruledScores` et `revealedTotal` de `selectors.ts`). `revealedScore` reste la note de la prise, pour le verdict ; `revealedTotal`, `scores`, `round_results` et le classement portent le total modifié. Le front n'a donc pas à connaître les facteurs des règles. Un joueur qui n'a pas soumis garde 0, et `bonus` ne s'applique pas à une prise sans pitch ni rythme (prise muette, référence absente).
 
+## Enchaînement automatique ou manuel (SCRUM-433)
+
+L'hôte choisit l'enchaînement à `start_game` (`payload.advance`, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)) : `"auto"` (défaut, comportement historique) ou `"manual"`. Le choix est gardé dans `GameState.advance`, comme `rounds` ; `play_again` le remet à `"auto"`.
+
+En mode `"manual"`, `reveal` et `results` ne posent pas de timer : `phase_changed.deadline` vaut `null`, comme en `finished`, et seuls `next` (ci-dessous) ou `reveal_player` ([Naviguer dans le reveal](#naviguer-dans-le-reveal)) font avancer la partie. Les autres phases (`wheel`, `loading`, `listening`, `imitating`) gardent toujours leur délai, dans les deux modes.
+
 ## Passer à la suite (SCRUM-125)
 
-En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "type": "next" }` : le serveur fait immédiatement la transition que ferait le timer (reveal suivant, `results`, round suivant ou `finished`), sans attendre la `deadline`. Sinon, l'étape se termine seule à sa `deadline`.
+En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "type": "next" }` : le serveur fait immédiatement la transition que ferait le timer (reveal suivant, `results`, round suivant ou `finished`), sans attendre la `deadline`. En mode `"manual"`, c'est la seule façon d'avancer (avec `reveal_player`) puisqu'il n'y a pas de `deadline`. Sinon (mode `"auto"`), l'étape se termine seule à sa `deadline`.
 
 - Chaque `next` avance d'une seule étape : deux `next` rapprochés passent deux étapes.
 - La nouvelle étape tire un nouveau `stepId` : le timer de l'étape abrégée est remplacé (ou périmé s'il n'y a plus de timer, en `finished`) et ne déclenche pas de seconde transition.

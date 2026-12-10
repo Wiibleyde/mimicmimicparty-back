@@ -30,7 +30,7 @@ export type PhaseRound = {
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
-  | { type: "start_game"; payload?: { rounds?: number } }
+  | { type: "start_game"; payload?: { rounds?: number; advance?: "auto" | "manual" } }
   | { type: "update_settings"; payload: RoomSettings }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
@@ -126,6 +126,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const isRoundCount = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 1 && (value as number) <= limits.maxRounds;
 
+const isAdvanceMode = (value: unknown): value is "auto" | "manual" =>
+  value === "auto" || value === "manual";
+
 const isPackIdList = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length <= limits.gamePacksMax &&
@@ -172,17 +175,32 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       };
     case "start_game": {
       const rounds = isRecord(payload) ? payload.rounds : undefined;
-      if (rounds === undefined && (payload === undefined || isRecord(payload))) {
+      const advance = isRecord(payload) ? payload.advance : undefined;
+      if (
+        (payload !== undefined && !isRecord(payload)) ||
+        (rounds !== undefined && !isRoundCount(rounds))
+      ) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+        };
+      }
+      if (advance !== undefined && !isAdvanceMode(advance)) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: '`start_game` `payload.advance` must be "auto" or "manual"',
+        };
+      }
+      if (rounds === undefined && advance === undefined) {
         return { ok: true, message: { type: "start_game" } };
       }
-      if (isRoundCount(rounds)) {
-        return { ok: true, message: { type: "start_game", payload: { rounds } } };
-      }
-      return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+      const options = {
+        ...(rounds !== undefined && { rounds }),
+        ...(advance !== undefined && { advance }),
       };
+      return { ok: true, message: { type: "start_game", payload: options } };
     }
     case "update_settings":
       if (isRecord(payload) && isPackIdList(payload.packIds)) {
