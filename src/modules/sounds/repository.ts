@@ -90,7 +90,7 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
       const [sounds, total] = await Promise.all([
         prisma.sound.findMany({
           where,
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
           ...skipTake(query),
           ...summaryArgs,
         }),

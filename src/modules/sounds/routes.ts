@@ -93,8 +93,10 @@ export function createSoundRoutes({
     })
     .openapi(listSoundsRoute, async (c) => {
       const { page, pageSize, ...filters } = c.req.valid("query");
-      const sounds = await service.list(filters, { page, pageSize });
-      const categories = await service.categories();
+      const [sounds, categories] = await Promise.all([
+        service.list(filters, { page, pageSize }),
+        service.categories(),
+      ]);
       return c.json({ ...pageBody(sounds, { page, pageSize }, toBody), categories }, 200);
     })
     .openapi(featuresRoute, async (c) => {
