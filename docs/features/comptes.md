@@ -23,7 +23,7 @@ POST /auth/register
 - E-mail valide, 254 caractères au plus, enregistré en minuscules. Mot de passe de 8 à 128 caractères.
 - Pseudo de 3 à 20 caractères, espaces autour retirés : lettres, chiffres, espace, `_`, `.` et `-`. Il est unique entre les comptes sans tenir compte de la casse (colonne `pseudoKey`, le pseudo en minuscules après normalisation Unicode NFKC).
 - Le mot de passe est haché en Argon2id avec `Bun.password`.
-- Réponse `201` avec le compte, et le cookie de session posé. `409 EMAIL_TAKEN` ou `409 PSEUDO_TAKEN` si l'un des deux est pris.
+- Réponse `201` avec le compte, et le cookie de session posé. `409 EMAIL_TAKEN` ou `409 PSEUDO_TAKEN` si l'un des deux est pris. `EMAIL_TAKEN` révèle qu'un e-mail a un compte : compromis accepté (voir [Limites](#limites)).
 
 `POST /auth/login` (`{ email, password }`) répond `200` avec le compte et pose un nouveau cookie. Un e-mail inconnu et un mauvais mot de passe donnent la même réponse, `401 INVALID_CREDENTIALS`. Pour que le temps de réponse ne trahisse pas non plus l'existence d'un compte, un e-mail inconnu est comparé à une empreinte factice.
 
@@ -99,11 +99,13 @@ La pose du ban (suppression des sessions, fermeture des WebSockets, départ des 
 
 ## Invités
 
-On peut toujours jouer sans compte, avec un pseudo seul. Le pseudo d'un invité n'est unique que dans sa salle : il peut être celui d'un compte. Pour convertir une session d'invité en compte, le front propose son pseudo dans le formulaire d'inscription : rien d'autre n'est enregistré pour un invité. Lien entre compte et salle : [`rooms.md`](rooms.md#joueur-connecté).
+On peut toujours jouer sans compte, avec un pseudo seul. Le pseudo d'un invité n'est unique que dans sa salle, et il ne peut pas être celui d'un compte (`409 NICKNAME_RESERVED`, voir [`rooms.md`](rooms.md#joueur-connecté)). Pour convertir une session d'invité en compte, le front propose son pseudo dans le formulaire d'inscription : rien d'autre n'est enregistré pour un invité. Lien entre compte et salle : [`rooms.md`](rooms.md#joueur-connecté).
 
 ## Limites
 
 - Pas de vérification de l'e-mail ni de mot de passe oublié : il faudrait envoyer des e-mails.
 - Pas de liste de mots interdits dans les pseudos.
 - Un compte banni peut encore jouer en invité : pas de ban par IP.
+- L'inscription dit si un e-mail a déjà un compte (`EMAIL_TAKEN`). La connexion ne le dit pas, mais l'inscription suffit pour le savoir : la cacher demanderait d'envoyer un e-mail de confirmation. La limite de 5 inscriptions par minute et par IP freine une énumération.
+- Deux envois d'avatar simultanés du même compte peuvent laisser le premier fichier dans Garage sans référence : chaque envoi ne supprime que l'avatar lu au début de sa requête. La fuite est négligeable.
 - Les dépôts Prisma ne sont couverts que par des tests de bout en bout sur la stack de dev : les tests unitaires utilisent les dépôts en mémoire.

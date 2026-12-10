@@ -42,7 +42,9 @@ Chaque entrée de liste : `{ userId, pseudo, avatarUrl }`. La recherche par pseu
 | 409    | `REQUEST_ALREADY_SENT` | Demande déjà envoyée                                                  |
 | 409    | `USER_BLOCKED`         | Vous avez bloqué ce compte : le débloquer avant de le demander en ami |
 
-Un compte qui vous a bloqué répond comme un pseudo inconnu : le blocage ne se voit pas. Les `POST` sont limités à 30 par minute et par IP.
+Un compte qui vous a bloqué répond comme un pseudo inconnu : le blocage ne se voit pas. Les `POST` et `DELETE` de `/friends/*` et `/blocks/*` partagent une limite de 30 requêtes par minute et par IP.
+
+Deux demandes croisées envoyées au même instant deviennent une amitié : la seconde écriture voit la ligne de la première et l'accepte. Une demande annulée ou un blocage pendant une acceptation donne `404 REQUEST_NOT_FOUND`.
 
 ## WebSocket de compte
 

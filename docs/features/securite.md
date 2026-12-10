@@ -40,18 +40,18 @@ L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliqu�
 
 Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mémoire par IP, sur une fenêtre fixe d'une minute. Au-delà du seuil, l'API répond 429 `TOO_MANY_REQUESTS` avec un en-tête `Retry-After` (en secondes).
 
-| Routes                                     | Seuil par IP                                            |
-| ------------------------------------------ | ------------------------------------------------------- |
-| Toutes                                     | 300 requêtes / min                                      |
-| `POST /rooms/create`                       | 10 / min                                                |
-| `POST /rooms/{code}/join`                  | 30 / min (limite aussi la recherche de codes au hasard) |
-| `GET /rooms/{code}`                        | 30 / min (même raison)                                  |
-| `POST /rooms/{code}/rounds/{roundId}/take` | 30 / min                                                |
-| `POST /auth/register`                      | 5 / min                                                 |
-| `POST /auth/login`                         | 10 / min                                                |
-| `PATCH /me`, `/me/avatar`                  | 20 / min                                                |
-| `POST /friends/*`, `POST /blocks/*`        | 30 / min                                                |
-| `POST /rooms/{code}/invitations`           | 20 / min                                                |
+| Routes                                            | Seuil par IP                                            |
+| ------------------------------------------------- | ------------------------------------------------------- |
+| Toutes                                            | 300 requêtes / min                                      |
+| `POST /rooms/create`                              | 10 / min                                                |
+| `POST /rooms/{code}/join`                         | 30 / min (limite aussi la recherche de codes au hasard) |
+| `GET /rooms/{code}`                               | 30 / min (même raison)                                  |
+| `POST /rooms/{code}/rounds/{roundId}/take`        | 30 / min                                                |
+| `POST /auth/register`                             | 5 / min                                                 |
+| `POST /auth/login`                                | 10 / min                                                |
+| `PATCH /me`, `/me/avatar`                         | 20 / min                                                |
+| `POST` et `DELETE` de `/friends/*` et `/blocks/*` | 30 / min (compteur commun)                              |
+| `POST /rooms/{code}/invitations`                  | 20 / min                                                |
 
 Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances (un seul serveur, voir [ADR 0005](../adr/0005-deploiement-mono-serveur.md)).
 
@@ -87,6 +87,8 @@ Une requête sans IP connue (`app.request` dans les tests) n'est pas limitée.
 ## Comptes et CSRF
 
 La session d'un compte est un cookie `HttpOnly`, `SameSite=Lax`, `Secure` en production. Une requête qui porte ce cookie et modifie des données doit venir de `FRONT_ORIGIN` (en-tête `Origin`), sinon 403 `FORBIDDEN_ORIGIN` (`src/http/middlewares/origin-check.ts`). L'ouverture de `/ws` et `/ws/account` depuis une autre origine est refusée de la même façon. Mots de passe en Argon2id, sessions stockées sous forme d'empreinte. Détails : [`comptes.md`](comptes.md#sessions).
+
+La connexion ne dit pas si un e-mail a un compte, même par son temps de réponse. L'inscription le dit (`409 EMAIL_TAKEN`) : compromis accepté sans envoi d'e-mail de confirmation, freiné par la limite de 5 inscriptions par minute (voir [`comptes.md`](comptes.md#limites)).
 
 ## Quota de messages WebSocket
 

@@ -77,23 +77,24 @@ Les deux routes répondent `201` avec :
 
 - `nickname` est facultatif et ignoré : le joueur prend le pseudo de son compte ;
 - le joueur porte l'`id` du compte (`userId`) et l'URL de son avatar (`avatarUrl`), dans la réponse HTTP et dans `players_updated` ;
-- un même compte ne peut être qu'une fois dans une salle : `409 ALREADY_IN_ROOM` pour un deuxième onglet.
+- un même compte ne peut être qu'une fois dans une salle : `409 ALREADY_IN_ROOM`. Le cas se présente avec un deuxième onglet ou appareil, ou après avoir perdu le `sessionToken` (stockage vidé). Le joueur reprend sa place avec `rejoin` s'il a encore son `sessionToken`. Sinon, sa place se libère au plus 30 s après la fermeture de son WebSocket (délai de grâce), et il peut alors rejoindre.
 
-Sans session, ou avec une session expirée, `nickname` est obligatoire (`400 INVALID_REQUEST`). Le reste ne change pas : le `token` de la salle et le WebSocket `/ws` fonctionnent de la même façon pour un invité et pour un compte. Un ami peut être invité dans la salle : [`amis.md`](amis.md#invitations).
+Sans session, ou avec une session expirée, `nickname` est obligatoire (`400 INVALID_REQUEST`). Le pseudo d'un compte est réservé : un invité qui le choisit, sans tenir compte de la casse, reçoit `409 NICKNAME_RESERVED`. Un invité ne peut donc pas se faire passer pour un compte, ni empêcher ce compte d'entrer en prenant son pseudo avant lui. Le reste ne change pas : le `token` de la salle et le WebSocket `/ws` fonctionnent de la même façon pour un invité et pour un compte. Un ami peut être invité dans la salle : [`amis.md`](amis.md#invitations).
 
 ## Validation et erreurs
 
 Le pseudo est une chaîne de 1 à 20 caractères, espaces autour retirés. La couleur (SCRUM-383) est optionnelle, parmi `chart-1` à `chart-8` : une couleur par joueur de la salle, 8 couleurs pour 8 places. Sans couleur, le créateur reçoit `chart-1` et un joueur qui rejoint la première couleur libre dans l'ordre de la palette. Une couleur se libère quand son joueur quitte la salle. Le code de salle fait exactement 5 chiffres. Corps d'erreur commun décrit dans [`http-api.md`](http-api.md).
 
-| Statut | `code`            | Cas                                                                   |
-| ------ | ----------------- | --------------------------------------------------------------------- |
-| 400    | `INVALID_REQUEST` | Pseudo, couleur ou code invalide, pseudo absent sans compte           |
-| 404    | `ROOM_NOT_FOUND`  | Aucune salle ne correspond au code                                    |
-| 409    | `GAME_STARTED`    | La partie de la salle est déjà lancée                                 |
-| 409    | `ROOM_FULL`       | La salle a atteint sa capacité (8 joueurs par défaut)                 |
-| 409    | `NICKNAME_TAKEN`  | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
-| 409    | `COLOR_TAKEN`     | Un joueur de la salle a déjà cette couleur                            |
-| 409    | `ALREADY_IN_ROOM` | Ce compte est déjà dans la salle                                      |
+| Statut | `code`              | Cas                                                                   |
+| ------ | ------------------- | --------------------------------------------------------------------- |
+| 400    | `INVALID_REQUEST`   | Pseudo, couleur ou code invalide, pseudo absent sans compte           |
+| 404    | `ROOM_NOT_FOUND`    | Aucune salle ne correspond au code                                    |
+| 409    | `GAME_STARTED`      | La partie de la salle est déjà lancée                                 |
+| 409    | `ROOM_FULL`         | La salle a atteint sa capacité (8 joueurs par défaut)                 |
+| 409    | `NICKNAME_TAKEN`    | Un joueur de la salle a déjà ce pseudo, sans tenir compte de la casse |
+| 409    | `COLOR_TAKEN`       | Un joueur de la salle a déjà cette couleur                            |
+| 409    | `NICKNAME_RESERVED` | Invité seulement : ce pseudo appartient à un compte                   |
+| 409    | `ALREADY_IN_ROOM`   | Ce compte est déjà dans la salle                                      |
 
 ## Connexion WebSocket
 
@@ -190,4 +191,4 @@ Une salle vide est supprimée et son code redevient disponible. Si l'hôte est r
 
 - Les sessions vivent en mémoire : un redémarrage du serveur les perd.
 - Pas de nombre minimum de joueurs pour lancer la partie.
-- Le pseudo d'un compte n'est pas réservé dans une salle : si un invité l'a déjà pris, le compte reçoit `409 NICKNAME_TAKEN`.
+- Un invité entré avant qu'un compte ne prenne son pseudo (inscription ou changement de pseudo) le garde : ce compte reçoit `409 NICKNAME_TAKEN` dans cette salle tant que l'invité y est.
