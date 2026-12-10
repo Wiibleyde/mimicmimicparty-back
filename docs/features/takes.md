@@ -65,7 +65,7 @@ En mode Téléphone arabe ([telephone-arabe.md](telephone-arabe.md)), la prise d
 - en `reveal`, les règles ci-dessus s'appliquent à chaque maillon ; `chain.links[i].takeUrl` donne le chemin des maillons déjà révélés ;
 - toutes les prises de la chaîne restent en mémoire jusqu'à la fin du round (entrée en `results`), comme en classique.
 
-Si le maillon source n'a pas d'audio (envoi raté), `sourceUrl` renvoie le son original.
+Une prise stockée est signalée au `roomManager` (`recordTakeAudio`) : un maillon soumis sans prise stockée ne sert pas de source, le suivant écoute le dernier maillon avec audio, ou l'original.
 
 ## Stockage et nettoyage
 

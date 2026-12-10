@@ -36,7 +36,8 @@ export type Room = {
   settings: RoomSettings;
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;
-  playback?: { roundId: string; playedAt: Map<string, number> };
+  playback?: { roundId: string; startAt: number; playedAt: Map<string, number> };
+  takeAudio?: { roundId: string; playerIds: Set<string> };
   references: ReadonlyMap<string, SoundFeatures>;
 };
 

@@ -12,6 +12,7 @@ export const classicMode: GameMode = {
     imitatingMs: 15_000,
     submitGraceMs: 2_000,
     revealPaddingMs: 3_000,
+    takeListeningPaddingMs: 1_000,
     resultsMs: 8_000,
   },
 };

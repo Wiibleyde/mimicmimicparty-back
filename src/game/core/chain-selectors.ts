@@ -10,11 +10,11 @@ export function activePlayerId({ phase, round }: GameState): string | null {
   return round.chain.order[round.chain.activeIndex] ?? null;
 }
 
-const sourceBefore = (round: GameRound, chain: ChainState, index: number): string | null =>
-  chain.order.slice(0, index).findLast((id) => round.takeDurationsMs.has(id)) ?? null;
+const sourceBefore = (chain: ChainState, index: number): string | null =>
+  chain.order.slice(0, index).findLast((id) => chain.audioIds.has(id)) ?? null;
 
 export const chainSourceId = (round: GameRound): string | null =>
-  round.chain ? sourceBefore(round, round.chain, round.chain.activeIndex) : null;
+  round.chain ? sourceBefore(round.chain, round.chain.activeIndex) : null;
 
 export type ChainLinkStatus = "waiting" | "active" | "done" | "missed";
 
@@ -31,7 +31,7 @@ function linkStatus(state: GameState, chain: ChainState, index: number): ChainLi
   const playerId = chain.order[index] as string;
   if (state.round?.takeDurationsMs.has(playerId)) return "done";
   if (index === chain.activeIndex && activePlayerId(state) === playerId) return "active";
-  return index < chain.activeIndex ? "missed" : "waiting";
+  return index < chain.activeIndex || !state.playerIds.includes(playerId) ? "missed" : "waiting";
 }
 
 export function chainLinks(state: GameState): ChainLinkState[] {
@@ -44,7 +44,7 @@ export function chainLinks(state: GameState): ChainLinkState[] {
     const revealed = status === "done" && visibleIds.has(playerId);
     return {
       playerId,
-      sourcePlayerId: status === "waiting" ? null : sourceBefore(round, chain, index),
+      sourcePlayerId: status === "waiting" ? null : sourceBefore(chain, index),
       status,
       revealed,
       originalScore: revealed ? (chain.originalScores[playerId]?.total ?? null) : null,

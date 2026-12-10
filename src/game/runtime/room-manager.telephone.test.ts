@@ -61,6 +61,7 @@ describe("mode Téléphone arabe", () => {
       ok: false,
       code: "NOT_YOUR_TURN",
     });
+    rooms.recordTakeAudio(room.code, roundId, first);
     expect(rooms.submit(room.code, first, roundId, reference)).toEqual({ ok: true });
     expect(room.game.phase).toBe("loading");
     const second = active(room);
@@ -68,6 +69,7 @@ describe("mode Téléphone arabe", () => {
 
     rooms.ready(room.code, second, roundId);
     await waitFor(() => room.game.phase === "imitating");
+    rooms.recordTakeAudio(room.code, roundId, second);
     rooms.submit(room.code, second, roundId, take);
     expect(room.game.round?.scores[second]).toEqual(scoreTake(reference, take));
     expect(room.game.round?.chain?.originalScores[second]).toEqual(scoreTake(reference, take));
@@ -81,5 +83,22 @@ describe("mode Téléphone arabe", () => {
     expect(room.game.round?.chain?.originalScores[third]).toEqual(scoreTake(reference, reference));
     expect(room.game.phase).toBe("reveal");
     expect(room.game.round?.revealOrder).toEqual([first, second, third]);
+  });
+
+  test("sans audio stocké, le maillon suivant est jugé sur la dernière source écoutable", async () => {
+    const { rooms, room, hostId } = telephoneLobby(["Bob", "Carol"]);
+    await rooms.start(room.code, hostId);
+    await waitFor(() => room.game.phase === "loading");
+    const roundId = room.game.round?.id ?? "";
+    const first = active(room);
+    rooms.ready(room.code, first, roundId);
+    await waitFor(() => room.game.phase === "imitating");
+    rooms.submit(room.code, first, roundId, take);
+
+    const second = active(room);
+    rooms.ready(room.code, second, roundId);
+    await waitFor(() => room.game.phase === "imitating");
+    rooms.submit(room.code, second, roundId, reference);
+    expect(room.game.round?.scores[second]).toEqual(scoreTake(reference, reference));
   });
 });

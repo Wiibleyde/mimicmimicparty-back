@@ -42,18 +42,19 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 
 Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Mode classique :
 
-| Paramètre         | Valeur |
-| ----------------- | ------ |
-| `rounds`          | 3      |
-| `minPlayers`      | 1      |
-| `uniqueSounds`    | oui    |
-| `wheelMs`         | 6 s    |
-| `listeningMs`     | 10 s   |
-| `countdownMs`     | 3 s    |
-| `imitatingMs`     | 15 s   |
-| `submitGraceMs`   | 2 s    |
-| `revealPaddingMs` | 3 s    |
-| `resultsMs`       | 8 s    |
+| Paramètre                | Valeur |
+| ------------------------ | ------ |
+| `rounds`                 | 3      |
+| `minPlayers`             | 1      |
+| `uniqueSounds`           | oui    |
+| `wheelMs`                | 6 s    |
+| `listeningMs`            | 10 s   |
+| `countdownMs`            | 3 s    |
+| `imitatingMs`            | 15 s   |
+| `submitGraceMs`          | 2 s    |
+| `revealPaddingMs`        | 3 s    |
+| `takeListeningPaddingMs` | 1 s    |
+| `resultsMs`              | 8 s    |
 
 `imitatingMs` est aussi la durée maximum d'une prise. La `deadline` de `imitating` vaut l'entrée en phase + `countdownMs` + `imitatingMs` : le front affiche un compte à rebours de `countdownMs` avant d'enregistrer, et une prise de `imitatingMs` tient dans la phase. Il n'y a pas de marge : le temps mis à cliquer (ou à autoriser le micro) est retiré d'une prise de toute la durée (un clic à 0,5 s coupe un son de 15 s à 14,5 s). La valeur n'est pas transmise dans le protocole, le front a la sienne (`TAKE_COUNTDOWN_SECONDS`) : changer les deux ensemble. Un reveal dure la durée de la prise révélée plus `revealPaddingMs`.
 

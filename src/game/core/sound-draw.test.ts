@@ -14,6 +14,7 @@ const freeMode: GameMode = {
     imitatingMs: 1,
     submitGraceMs: 1,
     revealPaddingMs: 1,
+    takeListeningPaddingMs: 5,
     resultsMs: 1,
   },
 };

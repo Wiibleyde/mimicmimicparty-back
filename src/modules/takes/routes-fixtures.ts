@@ -20,6 +20,7 @@ const slowReveal: GameMode = {
     imitatingMs: 60_000,
     submitGraceMs: 0,
     revealPaddingMs: 60_000,
+    takeListeningPaddingMs: 5,
     resultsMs: 60_000,
   },
 };

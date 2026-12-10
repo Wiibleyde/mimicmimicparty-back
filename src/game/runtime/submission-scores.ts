@@ -12,6 +12,7 @@ const scoreAgainst = (heard: SoundFeatures | undefined, features: SoundFeatures)
 export function submissionScores(
   room: Room,
   round: GameRound,
+  playerId: string,
   features: SoundFeatures,
 ): { score: TakeScore; chain?: ChainSubmission } {
   const reference = round.soundId ? room.references.get(round.soundId) : undefined;
@@ -20,5 +21,7 @@ export function submissionScores(
   if (!round.chain) return { score: originalScore };
   const sourceId = chainSourceId(round);
   const heard = sourceId === null ? reference : round.chain.features.get(sourceId);
-  return { score: scoreAgainst(heard, features), chain: { originalScore, features } };
+  const { takeAudio } = room;
+  const hasAudio = takeAudio?.roundId === round.id && takeAudio.playerIds.has(playerId);
+  return { score: scoreAgainst(heard, features), chain: { originalScore, features, hasAudio } };
 }

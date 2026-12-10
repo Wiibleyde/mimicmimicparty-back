@@ -9,8 +9,6 @@ import type {
   TransitionContext,
 } from "./types";
 
-const TAKE_LISTENING_PADDING_MS = 1_000;
-
 function revealChain(
   state: GameState,
   round: GameRound,
@@ -73,7 +71,8 @@ export function chainReady(
   const next = { ...round, readyIds: new Set([playerId]) };
   const sourceId = chainSourceId(round);
   if (sourceId === null) return listen(state, next, ctx);
-  const sourceMs = (round.takeDurationsMs.get(sourceId) ?? 0) + TAKE_LISTENING_PADDING_MS;
+  const { takeListeningPaddingMs } = state.mode.durations;
+  const sourceMs = (round.takeDurationsMs.get(sourceId) ?? 0) + takeListeningPaddingMs;
   return listen(state, next, ctx, sourceMs);
 }
 
@@ -100,6 +99,7 @@ export function chainSubmit(
     ...chain,
     originalScores: { ...chain.originalScores, [playerId]: event.chain.originalScore },
     features: new Map(chain.features).set(playerId, event.chain.features),
+    audioIds: event.chain.hasAudio ? new Set([...chain.audioIds, playerId]) : chain.audioIds,
   };
   return nextLink(state, { ...next, chain: linked }, linked, ctx);
 }

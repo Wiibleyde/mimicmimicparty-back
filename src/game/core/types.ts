@@ -27,6 +27,7 @@ export type GameMode = {
     imitatingMs: number;
     submitGraceMs: number;
     revealPaddingMs: number;
+    takeListeningPaddingMs: number;
     resultsMs: number;
   };
 };
@@ -36,6 +37,8 @@ export type ChainState = {
   activeIndex: number;
   originalScores: Readonly<Record<string, TakeScore>>;
   features: ReadonlyMap<string, SoundFeatures>;
+  /** Maillons dont l'audio est stocké : seuls eux peuvent servir de source. */
+  audioIds: ReadonlySet<string>;
 };
 
 export type GameRound = {
@@ -68,7 +71,11 @@ export type GameState = {
   round?: GameRound;
 };
 
-export type ChainSubmission = { originalScore: TakeScore; features: SoundFeatures };
+export type ChainSubmission = {
+  originalScore: TakeScore;
+  features: SoundFeatures;
+  hasAudio: boolean;
+};
 
 export type GameEvent =
   | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }

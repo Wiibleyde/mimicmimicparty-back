@@ -20,13 +20,15 @@ Le joueur A imite le son, B imite l'imitation de A, C celle de B, etc. À la fin
 
 La roue est inchangée. Ensuite, pour chaque maillon dans l'ordre de la chaîne, un seul joueur (le joueur actif) passe par :
 
-| Phase       | Entrée                                          | Sortie                                                                                             |
-| ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `loading`   | Fin de la roue, ou fin du maillon précédent     | `ready` du joueur actif (les autres `ready` sont ignorés), ou délai de chargement : maillon manqué |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + `listeningMs` (original) ou durée de la prise source + 1 s                |
-| `imitating` | Fin de l'écoute                                 | Soumission du joueur actif, ou `deadline` + `submitGraceMs` : maillon manqué                       |
+| Phase       | Entrée                                          | Sortie                                                                                                         |
+| ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `loading`   | Fin de la roue, ou fin du maillon précédent     | `ready` du joueur actif (les autres `ready` sont ignorés), ou délai de chargement : maillon manqué             |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + `listeningMs` (original) ou durée de la prise source + `takeListeningPaddingMs` (1 s) |
+| `imitating` | Fin de l'écoute                                 | Soumission du joueur actif, ou `deadline` + `submitGraceMs` : maillon manqué                                   |
 
-- Le premier maillon écoute le son original ; les suivants écoutent la prise du dernier maillon réussi avant eux (le maillon source). Un maillon manqué ne casse pas la chaîne : le suivant écoute la même source.
+- Le premier maillon écoute le son original ; les suivants écoutent la prise du dernier maillon avant eux dont l'audio est stocké sur le serveur (le maillon source). Un maillon manqué ne casse pas la chaîne : le suivant écoute la même source.
+- Un maillon soumis sans audio stocké à ce moment (envoi raté ou pas encore converti) est réussi : il est scoré et révélé (score seul, sans prise), mais ne sert jamais de source. La source, sa durée d'écoute et le score du maillon suivant restent ainsi cohérents avec ce que le joueur entend. Le service des prises signale chaque prise stockée au `roomManager` (`recordTakeAudio`).
+- Un joueur parti avant son tour a un maillon `missed`.
 - `ready_progress` ne compte que le joueur actif (`{ ready: 0 | 1, total: 1 }`).
 - `imitation_submitted` d'un autre joueur est refusé avec `NOT_YOUR_TURN`. L'envoi de l'audio suit les mêmes règles, voir [takes.md](takes.md#téléphone-arabe-scrum-135).
 - Un joueur qui part pendant son tour fait passer au maillon suivant ; un joueur parti avant son tour est sauté.

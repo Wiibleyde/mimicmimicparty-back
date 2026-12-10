@@ -16,12 +16,22 @@ const features: SoundFeatures = {
   onsets: [],
 };
 
-const link = (playerId: string, durationMs = 100, total = 60, originalTotal = 40): GameEvent => ({
+const link = (
+  playerId: string,
+  durationMs = 100,
+  total = 60,
+  originalTotal = 40,
+  hasAudio = true,
+): GameEvent => ({
   type: "submit",
   playerId,
   durationMs,
   score: { total, pitch: total, rhythm: null },
-  chain: { originalScore: { total: originalTotal, pitch: null, rhythm: null }, features },
+  chain: {
+    originalScore: { total: originalTotal, pitch: null, rhythm: null },
+    features,
+    hasAudio,
+  },
 });
 
 const play = (steps: Step[]) => run(steps, context(), telephone);
@@ -50,7 +60,7 @@ describe("transition en mode Téléphone arabe", () => {
     expect(second.state.round && chainSourceId(second.state.round)).toBe("a");
 
     const heard = play([start, "tick", ready("a"), "tick", link("a", 150), ready("b")]);
-    expect(heard.state.round).toMatchObject({ startAt: 1_010, deadline: 1_010 + 150 + 1_000 });
+    expect(heard.state.round).toMatchObject({ startAt: 1_010, deadline: 1_010 + 150 + 5 });
   });
 
   test("révèle les maillons dans l'ordre de la chaîne, l'original avant le premier", () => {
@@ -66,6 +76,23 @@ describe("transition en mode Téléphone arabe", () => {
     expect(second.state.round?.deadline).toBe(1_000 + 100 + 30);
   });
 
+  test("un maillon sans audio stocké est révélé mais ne sert pas de source", () => {
+    const { state } = play([
+      start,
+      "tick",
+      ready("a"),
+      "tick",
+      link("a", 120),
+      ready("b"),
+      "tick",
+      link("b", 100, 60, 40, false),
+      ready("c"),
+    ]);
+    expect(state.round && chainSourceId(state.round)).toBe("a");
+    expect(state.round).toMatchObject({ startAt: 1_010, deadline: 1_010 + 120 + 5 });
+    expect(chainLinks(state).map((l) => l.sourcePlayerId)).toEqual([null, "a", "a"]);
+  });
+
   test("passe au maillon suivant sur un chargement ou une imitation manqués", () => {
     const { state } = play([start, "tick", "tick", ready("b"), "tick", "tick"]);
     expect(turn(state)).toEqual({ phase: "loading", active: "c" });
@@ -79,6 +106,8 @@ describe("transition en mode Téléphone arabe", () => {
 
     const waiting = play([start, "tick", leave("b"), ready("a"), "tick", link("a")]);
     expect(turn(waiting.state)).toEqual({ phase: "loading", active: "c" });
+    const gone = play([start, "tick", leave("c")]);
+    expect(chainLinks(gone.state).map((l) => l.status)).toEqual(["active", "waiting", "missed"]);
   });
 
   test("aucun maillon réussi : résultats directement", () => {

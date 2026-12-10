@@ -13,6 +13,7 @@ export const mode: GameMode = {
     imitatingMs: 200,
     submitGraceMs: 20,
     revealPaddingMs: 30,
+    takeListeningPaddingMs: 5,
     resultsMs: 300,
   },
 };

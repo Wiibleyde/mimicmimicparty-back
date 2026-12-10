@@ -55,6 +55,7 @@ export function spin(state: GameState, index: number, ctx: TransitionContext): T
             activeIndex: 0,
             originalScores: {},
             features: new Map(),
+            audioIds: new Set(),
           }
         : undefined,
   };

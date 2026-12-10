@@ -144,9 +144,16 @@ export function createGameCommands({
       if (round.chain && activePlayerId(room.game) !== playerId) {
         return { ok: false, code: "NOT_YOUR_TURN" };
       }
-      const scores = submissionScores(room, round, features);
+      const scores = submissionScores(room, round, playerId, features);
       dispatch(room, { type: "submit", playerId, durationMs: features.durationMs, ...scores });
       return { ok: true };
+    },
+
+    recordTakeAudio(code: string, roundId: string, playerId: string) {
+      const room = rooms.get(code);
+      if (room?.game.round?.id !== roundId) return;
+      if (room.takeAudio?.roundId !== roundId) room.takeAudio = { roundId, playerIds: new Set() };
+      room.takeAudio.playerIds.add(playerId);
     },
 
     reportPlayback(

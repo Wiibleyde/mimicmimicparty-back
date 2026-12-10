@@ -24,7 +24,7 @@ const ROUND_OVER_PHASES: Phase[] = ["results", "finished", "lobby"];
 
 type Rooms = Pick<
   ReturnType<typeof createRoomManager>,
-  "get" | "authenticate" | "onPhaseChange" | "onRoomClosed"
+  "get" | "authenticate" | "onPhaseChange" | "onRoomClosed" | "recordTakeAudio"
 >;
 
 export type TakeService = ReturnType<typeof createTakeService>;
@@ -110,6 +110,7 @@ export function createTakeService({
         saved = store.save(code, roundId, playerId, mp3);
         // Le store a été vidé ou remplacé pendant la conversion : le round est terminé.
         if (!saved) return { ok: false, code: "INVALID_PHASE" };
+        rooms.recordTakeAudio(code, roundId, playerId);
         return { ok: true, url: takeUrl(code, roundId, playerId) };
       } finally {
         if (!saved) store.release(code, roundId, playerId);

@@ -77,6 +77,7 @@ export const quickMode: GameMode = {
     imitatingMs: 5,
     submitGraceMs: 0,
     revealPaddingMs: 5,
+    takeListeningPaddingMs: 5,
     resultsMs: 5,
   },
 };
