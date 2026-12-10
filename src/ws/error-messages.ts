@@ -24,6 +24,12 @@ export const revealPlayerErrors = {
   INVALID_REVEAL_TARGET: "Ce joueur n'est ni déjà révélé ni le prochain à révéler",
 } as const;
 
+export const favoriteErrors = {
+  UNKNOWN_ROUND: "Aucun round en cours avec cet id",
+  VOTE_CLOSED: "Le vote n'est ouvert que pendant le reveal",
+  INVALID_TARGET: "Choisis la prise déjà révélée d'un joueur présent, pas la tienne",
+} as const;
+
 export const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",

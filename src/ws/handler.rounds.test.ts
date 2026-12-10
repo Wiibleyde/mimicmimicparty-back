@@ -208,6 +208,16 @@ describe("serveur WebSocket", () => {
       type: "phase_changed",
       payload: { phase: "reveal", round: { revealedPlayerId: host.playerId } },
     });
+    const roundId = host.room.game.round?.id ?? "";
+    expect(await abel.next()).toMatchObject({ type: "phase_changed" });
+    const favorite = (playerId: string) =>
+      JSON.stringify({ type: "favorite", payload: { roundId, playerId } });
+    abel.ws.send(favorite(host.playerId));
+    abel.ws.send(favorite(guest.playerId));
+    expect(await abel.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_FAVORITE" },
+    });
     zoe.ws.send(JSON.stringify({ type: "next" }));
     expect(await zoe.next()).toMatchObject({
       type: "phase_changed",
@@ -217,6 +227,10 @@ describe("serveur WebSocket", () => {
     expect(await zoe.next()).toMatchObject({
       type: "leaderboard",
       payload: { entries: [{ total: 50 }, { total: 50 }] },
+    });
+    expect(await zoe.next()).toEqual({
+      type: "favorites",
+      payload: { roundId, votes: { [host.playerId]: 1 }, totals: { [host.playerId]: 1 } },
     });
     zoe.ws.send(JSON.stringify({ type: "next" }));
     expect(await zoe.next()).toMatchObject({
@@ -248,8 +262,12 @@ describe("serveur WebSocket", () => {
         ],
       },
     };
+    const favorites: ServerMessage = {
+      type: "favorites",
+      payload: { roundId: roundId ?? "", votes: {}, totals: {} },
+    };
     const atResults = await rejoinMessages(host.room.code, guest.sessionToken);
-    expect(atResults.slice(-3)).toEqual([
+    expect(atResults.slice(-4)).toEqual([
       expect.objectContaining({
         type: "phase_changed",
         payload: expect.objectContaining({
@@ -267,12 +285,17 @@ describe("serveur WebSocket", () => {
         },
       },
       leaderboard,
+      favorites,
     ]);
 
     host.room.game = { ...results, phase: "finished" };
     const atFinished = await rejoinMessages(host.room.code, guest.sessionToken);
-    expect(atFinished.slice(-2).map((m) => m.type)).toEqual(["phase_changed", "leaderboard"]);
-    expect(atFinished.at(-1)).toEqual(leaderboard);
+    expect(atFinished.slice(-3).map((m) => m.type)).toEqual([
+      "phase_changed",
+      "leaderboard",
+      "favorites",
+    ]);
+    expect(atFinished.slice(-2)).toEqual([leaderboard, favorites]);
     roomManager.leave(host.room.code, guest.playerId);
     roomManager.leave(host.room.code, host.playerId);
   });

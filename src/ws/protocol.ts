@@ -1,3 +1,4 @@
+import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { Phase } from "../game/core/types";
 import type { Player } from "../game/runtime/room";
@@ -28,6 +29,7 @@ export type ClientMessage =
   | { type: "start_game"; payload?: { rounds?: number } }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
+  | { type: "favorite"; payload: { roundId: string; playerId: string } }
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "play_again" }
   | { type: "ready"; payload: { roundId: string } }
@@ -52,6 +54,7 @@ export type ServerMessage =
   | { type: "round_started"; payload: { roundId: string; startAt: number } }
   | { type: "round_results"; payload: RoundResults }
   | { type: "leaderboard"; payload: { entries: LeaderboardEntry[] } }
+  | { type: "favorites"; payload: FavoriteResults }
   | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
@@ -99,6 +102,7 @@ export type ErrorCode =
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
   | "INVALID_REVEAL_TARGET"
+  | "INVALID_FAVORITE"
   | "PLAYER_SKIPPED"
   | "INVALID_SESSION"
   | "INTERNAL_ERROR";
@@ -179,6 +183,20 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         ok: false,
         code: "INVALID_MESSAGE",
         message: "`reveal_player` requires a string `payload.playerId`",
+      };
+    case "favorite":
+      if (
+        isRecord(payload) &&
+        typeof payload.roundId === "string" &&
+        typeof payload.playerId === "string"
+      ) {
+        const { roundId, playerId } = payload;
+        return { ok: true, message: { type: "favorite", payload: { roundId, playerId } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`favorite` requires string `payload.roundId` and `payload.playerId`",
       };
     case "lobby_ready":
       if (isRecord(payload) && typeof payload.ready === "boolean") {

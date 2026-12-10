@@ -25,6 +25,10 @@ export type RevealPlayerResult =
   | { ok: true }
   | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" | "INVALID_REVEAL_TARGET" };
 
+export type FavoriteResult =
+  | { ok: true }
+  | { ok: false; reason: "UNKNOWN_ROUND" | "VOTE_CLOSED" | "INVALID_TARGET" };
+
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
 export type SubmitResult =

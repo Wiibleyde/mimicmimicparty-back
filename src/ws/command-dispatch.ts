@@ -3,6 +3,7 @@ import type { Session } from "../game/runtime/room";
 import type { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
 import {
+  favoriteErrors,
   nextErrors,
   playAgainErrors,
   playbackErrors,
@@ -57,6 +58,12 @@ export function dispatchCommand(
     case "reveal_player": {
       const revealed = roomManager.revealPlayer(code, playerId, message.payload.playerId);
       if (!revealed.ok) sendError(ws, revealed.code, revealPlayerErrors[revealed.code]);
+      break;
+    }
+    case "favorite": {
+      const { roundId, playerId: targetId } = message.payload;
+      const favorite = roomManager.favorite(code, playerId, roundId, targetId);
+      if (!favorite.ok) sendError(ws, "INVALID_FAVORITE", favoriteErrors[favorite.reason]);
       break;
     }
     case "rejoin":
