@@ -82,6 +82,19 @@ describe("parseClientMessage", () => {
     ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
   });
 
+  test("parse un reveal_player et refuse un playerId manquant", () => {
+    expect(parseClientMessage('{"type":"reveal_player","payload":{"playerId":"p1"}}')).toEqual({
+      ok: true,
+      message: { type: "reveal_player", payload: { playerId: "p1" } },
+    });
+    for (const payload of ["{}", '{"playerId":42}']) {
+      expect(parseClientMessage(`{"type":"reveal_player","payload":${payload}}`)).toMatchObject({
+        ok: false,
+        code: "INVALID_MESSAGE",
+      });
+    }
+  });
+
   test("rejette un lobby_ready sans booléen", () => {
     expect(parseClientMessage('{"type":"lobby_ready","payload":{"ready":"yes"}}')).toMatchObject({
       ok: false,

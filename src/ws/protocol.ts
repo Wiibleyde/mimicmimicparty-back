@@ -27,6 +27,7 @@ export type ClientMessage =
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
   | { type: "start_game"; payload?: { rounds?: number } }
   | { type: "next" }
+  | { type: "reveal_player"; payload: { playerId: string } }
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "play_again" }
   | { type: "ready"; payload: { roundId: string } }
@@ -97,6 +98,7 @@ export type ErrorCode =
   | "NOT_ENOUGH_SOUNDS"
   | "ROUND_NOT_FOUND"
   | "INVALID_PHASE"
+  | "INVALID_REVEAL_TARGET"
   | "PLAYER_SKIPPED"
   | "INVALID_SESSION"
   | "INTERNAL_ERROR";
@@ -168,6 +170,16 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       return { ok: true, message: { type: "play_again" } };
     case "next":
       return { ok: true, message: { type: "next" } };
+    case "reveal_player":
+      if (isRecord(payload) && typeof payload.playerId === "string") {
+        const { playerId } = payload;
+        return { ok: true, message: { type: "reveal_player", payload: { playerId } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`reveal_player` requires a string `payload.playerId`",
+      };
     case "lobby_ready":
       if (isRecord(payload) && typeof payload.ready === "boolean") {
         return { ok: true, message: { type: "lobby_ready", payload: { ready: payload.ready } } };

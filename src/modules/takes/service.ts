@@ -34,7 +34,7 @@ const isRevealed = (room: Room, roundId: string, playerId: string) => {
   const { phase, round } = room.game;
   if (phase !== "reveal" || round?.id !== roundId) return false;
   const position = round.revealOrder.indexOf(playerId);
-  return position !== -1 && position <= round.revealIndex;
+  return position !== -1 && position <= round.maxRevealIndex;
 };
 
 export function createTakeService({
