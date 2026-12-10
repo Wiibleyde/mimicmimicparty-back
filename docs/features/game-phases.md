@@ -11,7 +11,7 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 | `src/game/core/favorites.ts`        | Coups de cœur : vote autorisé, décompte de la manche, totaux de la partie   |
 | `src/game/core/wheel-rules.ts`      | Roue : catalogue des règles, tirage, effet sur le score                     |
 | `src/game/modes/classic.ts`         | Mode classique : nombre de rounds et durée des phases                       |
-| `src/game/modes/game-modes.ts`      | Identifiants des modes, mode par défaut, registre des modes jouables        |
+| `src/game/modes/game-modes.ts`      | Identifiants des modes, registre des modes jouables                         |
 | `src/game/runtime/room-dispatch.ts` | Exécute les effets : timer de phase, notification des changements           |
 | `src/ws/room-broadcast.ts`          | S'abonne aux changements de salle et diffuse les messages                   |
 | `src/ws/room-messages.ts`           | Construit `phase_changed` et les messages associés                          |

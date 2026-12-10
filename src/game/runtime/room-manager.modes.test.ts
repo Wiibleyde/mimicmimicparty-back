@@ -14,12 +14,12 @@ function lobby() {
 }
 
 describe("roomManager.updateSettings : mode de jeu", () => {
-  test("bascule la partie sur le mode choisi et le diffuse", () => {
+  test("bascule la partie sur le mode choisi, avec son nombre de rounds, et le diffuse", () => {
     const { rooms, room, playerId, notified } = lobby();
 
     expect(rooms.updateSettings(room.code, playerId, { mode: "mystery" })).toEqual({ ok: true });
     expect(room.settings).toEqual({ packIds: [], mode: "mystery" });
-    expect(room.game.mode).toBe(mysteryMode);
+    expect(room.game).toMatchObject({ mode: mysteryMode, rounds: 2 });
 
     rooms.updateSettings(room.code, playerId, { mode: "mystery" });
     rooms.updateSettings(room.code, playerId, { packIds: ["animals"] });

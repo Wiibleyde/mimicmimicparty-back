@@ -1,3 +1,4 @@
+import { initialState } from "../core/machine";
 import type { GameModeRegistry } from "../modes/game-modes";
 import type { Room, RoomSettings } from "./room";
 import type { RoomEvents } from "./room-events";
@@ -25,7 +26,7 @@ export function createSettingsCommands({
       if (modeId && !mode) return { ok: false, code: "MODE_UNAVAILABLE" };
       const packIds = changes.packIds ?? room.settings.packIds;
       if (!mode && samePacks(packIds, room.settings.packIds)) return { ok: true };
-      if (mode) room.game = { ...room.game, mode };
+      if (mode) room.game = initialState(mode);
       room.settings = { packIds: [...packIds], mode: room.game.mode.id };
       events.emit.settingsChanged(room);
       return { ok: true };

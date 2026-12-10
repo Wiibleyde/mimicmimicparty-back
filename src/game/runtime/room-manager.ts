@@ -1,7 +1,7 @@
 import { env } from "../../lib/env";
 import type { GameMode } from "../core/types";
 import { classicMode } from "../modes/classic";
-import { type GameModeRegistry, playableModes } from "../modes/game-modes";
+import { playableModes } from "../modes/game-modes";
 import { createFavoriteCommands } from "./favorite-commands";
 import { createGameCommands } from "./game-commands";
 import type { Room, SoundCatalog } from "./room";
@@ -24,7 +24,7 @@ export function createRoomManager(
     reconnectGraceMs = RECONNECT_GRACE_MS,
     startDelayMs = env.roundStartDelayMs,
     mode = classicMode as GameMode,
-    modes = playableModes as GameModeRegistry,
+    modes = playableModes,
     newId = () => crypto.randomUUID(),
     random = Math.random,
   } = {},
