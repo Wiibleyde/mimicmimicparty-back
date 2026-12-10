@@ -1,5 +1,6 @@
 import { chainReady, chainSubmit } from "./chain-steps";
 import { canFavorite } from "./favorites";
+import { mysteryGuess, mysteryReady, mysterySubmit } from "./mystery-steps";
 import { allIn, allSubmitted, onPlayerLeft, onTimeout } from "./round-events";
 import { finish, listen, reveal, spin, startReveals, takeDuration, unchanged } from "./round-steps";
 import { reachableRevealIndex } from "./selectors";
@@ -27,12 +28,13 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
   switch (event.type) {
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
-      const { playerIds, soundIds, rounds = state.mode.rounds } = event;
+      const { playerIds, soundIds, rounds = state.mode.rounds, mystery } = event;
       const fresh = {
         ...state,
         playerIds,
         soundIds,
         rounds,
+        mystery,
         roundTotals: [],
         roundFavorites: [],
         funnyVotes: new Map<string, string>(),
@@ -43,6 +45,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
 
     case "ready": {
       if (round?.chain) return chainReady(state, round, event.playerId, ctx);
+      if (round?.mystery) return mysteryReady(state, round, round.mystery, event.playerId, ctx);
       if (state.phase !== "loading" || !round || round.readyIds.has(event.playerId)) {
         return unchanged(state);
       }
@@ -53,6 +56,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
 
     case "submit": {
       if (round?.chain) return chainSubmit(state, round, round.chain, event, ctx);
+      if (round?.mystery) return mysterySubmit(state, round, round.mystery, event, ctx);
       if (
         state.phase !== "imitating" ||
         !round ||
@@ -102,6 +106,10 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       if (allIn(new Set(funnyVotes.keys()), state.playerIds)) return finish(next, round, ctx);
       return unchanged(next);
     }
+
+    case "guess":
+      if (!round?.mystery) return unchanged(state);
+      return mysteryGuess(state, round, round.mystery, event, ctx);
 
     case "timeout":
       if (!round || event.phase !== state.phase || event.stepId !== round.stepId) {

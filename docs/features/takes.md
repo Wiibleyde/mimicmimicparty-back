@@ -67,6 +67,16 @@ En mode Téléphone arabe ([telephone-arabe.md](telephone-arabe.md)), la prise d
 
 Une prise stockée est signalée au `roomManager` (`recordTakeAudio`) : un maillon soumis sans prise stockée ne sert pas de source, le suivant écoute le dernier maillon avec audio, ou l'original.
 
+## Son mystère (SCRUM-142)
+
+En mode Son mystère ([son-mystere.md](son-mystere.md)), seule la prise de l'imitateur existe :
+
+- seul l'imitateur peut envoyer sa prise : un devineur reçoit `409 INVALID_PHASE` ;
+- pendant `guessing`, sa prise est servie par le `GET` à tous les joueurs de la salle. Son chemin est dans `phase_changed.round.mystery.takeUrl`. Les devineurs l'écoutent et peuvent la réécouter jusqu'à la fin de la devinette ;
+- la prise est supprimée à l'entrée en `results`, comme en classique.
+
+Le choix d'envoyer la prise enregistrée plutôt que de diffuser l'imitation en direct est décrit dans l'ADR 0003 du dépôt parent ([0003-son-mystere-prise-enregistree.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/adr/0003-son-mystere-prise-enregistree.md)).
+
 ## Stockage et nettoyage
 
 Les prises vivent en mémoire (`src/modules/takes/store.ts`), une entrée par salle qui ne garde que le round en cours. Elles sont supprimées :

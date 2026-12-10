@@ -1,6 +1,6 @@
-import { activePlayerId } from "../game/core/chain-selectors";
 import { favoriteResults } from "../game/core/favorites";
 import { computeLeaderboard } from "../game/core/leaderboard";
+import { turnPlayerId } from "../game/core/mystery-selectors";
 import {
   revealedPlayerId,
   revealedScore,
@@ -13,6 +13,7 @@ import { roundResults } from "../game/scoring/take";
 import { playbackPath } from "../modules/sounds/service";
 import { takeService } from "../modules/takes/service";
 import { phaseChain } from "./chain-messages";
+import { hidesSound, phaseMystery } from "./mystery-messages";
 import type { ServerMessage } from "./protocol";
 
 export function playersUpdated({ hostId, players }: Room): ServerMessage {
@@ -23,8 +24,9 @@ export function settingsUpdated({ settings }: Room): ServerMessage {
   return { type: "settings_updated", payload: settings };
 }
 
-function phaseChanged(room: Room): ServerMessage {
+function phaseChanged(room: Room, viewerId: string): ServerMessage {
   const { phase, round, rounds, mode } = room.game;
+  const soundId = hidesSound(room, viewerId) ? null : (round?.soundId ?? null);
   return {
     type: "phase_changed",
     payload: {
@@ -36,8 +38,8 @@ function phaseChanged(room: Room): ServerMessage {
             total: rounds,
             mode: mode.id,
             rule: round.rule,
-            soundId: round.soundId,
-            soundUrl: round.soundId ? playbackPath(round.soundId) : null,
+            soundId,
+            soundUrl: soundId ? playbackPath(soundId) : null,
             startAt: round.startAt ?? null,
             skippedIds: [...round.skippedIds],
             revealOrder: [...round.revealOrder],
@@ -47,6 +49,7 @@ function phaseChanged(room: Room): ServerMessage {
             revealedTotal: revealedTotal(room.game),
             scores: visibleScores(room.game),
             chain: phaseChain(room),
+            mystery: phaseMystery(room, viewerId),
           }
         : null,
       deadline: round?.deadline ?? null,
@@ -55,8 +58,10 @@ function phaseChanged(room: Room): ServerMessage {
 }
 
 function readyCounts({ round, playerIds, ...game }: Room["game"]) {
-  if (!round?.chain) return { ready: round?.readyIds.size ?? 0, total: playerIds.length };
-  const active = activePlayerId({ round, playerIds, ...game });
+  if (!round?.chain && !round?.mystery) {
+    return { ready: round?.readyIds.size ?? 0, total: playerIds.length };
+  }
+  const active = turnPlayerId({ round, playerIds, ...game });
   return { ready: active && round.readyIds.has(active) ? 1 : 0, total: 1 };
 }
 
@@ -65,11 +70,12 @@ export function readyProgress({ game }: Room): ServerMessage | undefined {
   return { type: "ready_progress", payload: { roundId: game.round.id, ...readyCounts(game) } };
 }
 
-export function phaseMessages(room: Room): ServerMessage[] {
+/** `phase_changed` dépend du destinataire en Son mystère : il se construit par joueur. */
+export function phaseMessages(room: Room, viewerId: string): ServerMessage[] {
   const { phase, round, playerIds } = room.game;
   const messages: ServerMessage[] = [];
   if (phase === "wheel" && round?.index === 0) messages.push({ type: "game_started" });
-  messages.push(phaseChanged(room));
+  messages.push(phaseChanged(room, viewerId));
   const progress = readyProgress(room);
   if (phase === "loading" && progress) messages.push(progress);
   if (phase === "listening" && round?.startAt !== undefined) {

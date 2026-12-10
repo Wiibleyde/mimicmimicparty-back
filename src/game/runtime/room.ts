@@ -39,6 +39,8 @@ export type Room = {
   playback?: { roundId: string; startAt: number; playedAt: Map<string, number> };
   takeAudio?: { roundId: string; playerIds: Set<string> };
   references: ReadonlyMap<string, SoundFeatures>;
+  /** Noms des sons proposés en Son mystère, révélés seulement aux devineurs puis aux résultats. */
+  soundNames: ReadonlyMap<string, string>;
 };
 
 export type Session = { code: string; playerId: string };
@@ -52,4 +54,5 @@ export type SoundPool = { ok: true; soundIds: string[] } | { ok: false; code: Pa
 export type SoundCatalog = {
   soundPool(packIds?: readonly string[]): Promise<SoundPool>;
   referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
+  soundNames(ids: readonly string[]): Promise<Map<string, string>>;
 };

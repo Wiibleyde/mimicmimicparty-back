@@ -122,6 +122,10 @@ export function createSoundService({
       return repository.findFeatures(ids);
     },
 
+    soundNames(ids: readonly string[]): Promise<Map<string, string>> {
+      return repository.findNames(ids);
+    },
+
     playback(id: string): Promise<StoredFile | null> {
       return storage.read(playbackKey(id));
     },

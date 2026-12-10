@@ -5,6 +5,7 @@ import type { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
 import {
   favoriteErrors,
+  guessErrors,
   nextErrors,
   playAgainErrors,
   playbackErrors,
@@ -96,6 +97,12 @@ export function dispatchCommand(
       const { roundId, features } = message.payload;
       const submitted = roomManager.submit(code, playerId, roundId, features);
       if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
+      break;
+    }
+    case "guess": {
+      const { roundId, choice } = message.payload;
+      const guessed = roomManager.guess(code, playerId, roundId, choice);
+      if (!guessed.ok) sendError(ws, guessed.code, guessErrors[guessed.code]);
       break;
     }
     case "playback_started": {

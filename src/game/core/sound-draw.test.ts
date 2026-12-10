@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { drawSounds, requiredSounds } from "./sound-draw";
+import { drawChoices, drawSounds, requiredSounds } from "./sound-draw";
 import type { GameMode } from "./types";
 
 const freeMode: GameMode = {
@@ -20,6 +20,17 @@ const freeMode: GameMode = {
   },
 };
 const uniqueMode: GameMode = { ...freeMode, uniqueSounds: true };
+const mysteryMode: GameMode = {
+  ...uniqueMode,
+  id: "mystery",
+  mystery: {
+    guessingMs: 1,
+    choiceCount: 4,
+    guesserMaxPoints: 100,
+    guesserMinPoints: 50,
+    imitatorMaxPoints: 100,
+  },
+};
 
 function sequence(...values: number[]) {
   return () => values.shift() ?? 0;
@@ -57,5 +68,25 @@ describe("requiredSounds", () => {
   test("un son suffit en tirage libre, un par round en sons uniques", () => {
     expect(requiredSounds(freeMode)).toBe(1);
     expect(requiredSounds(uniqueMode)).toBe(3);
+  });
+
+  test("Son mystère : un son par round plus les leurres d'une question", () => {
+    expect(requiredSounds(mysteryMode)).toBe(6);
+    expect(drawSounds(["a", "b", "c", "d", "e"], mysteryMode, Math.random)).toBeNull();
+  });
+});
+
+describe("drawChoices", () => {
+  test("propose le son du round parmi des leurres qui ne sont le son d'aucun round", () => {
+    const pool = ["a", "b", "c", "d", "e", "f"];
+    for (let i = 0; i < 50; i++) {
+      const choices = drawChoices(pool, ["a", "b"], 4, Math.random);
+      expect(choices).toHaveLength(2);
+      choices.forEach((question, index) => {
+        expect(new Set(question).size).toBe(4);
+        expect(question).toContain(["a", "b"][index] as string);
+        expect(question.filter((id) => id === "a" || id === "b")).toHaveLength(1);
+      });
+    }
   });
 });

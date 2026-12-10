@@ -24,7 +24,7 @@ lobby -> wheel -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) ->
                                                                                         \-> funny_vote (dernier round) -> finished -> lobby (play_again)
 ```
 
-Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
+Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard. Le Son mystère remplace le reveal par une phase `guessing`, voir [son-mystere.md](son-mystere.md).
 
 | Phase        | Entrée                                                                                                             | Sortie                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,7 +42,7 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Le Son mystère (`mystery`) joue un round par joueur, 3 joueurs minimum, avec son barème dans `mystery` ; voir [son-mystere.md](son-mystere.md). Mode classique :
 
 | Paramètre                | Valeur |
 | ------------------------ | ------ |
@@ -69,7 +69,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 
 ### Choix du mode (SCRUM-152)
 
-`GAME_MODE_IDS` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `gameModes` sont jouables (aujourd'hui `classic` et `telephone`) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
+`GAME_MODE_IDS` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `gameModes` sont jouables (aujourd'hui `classic`, `telephone` et `mystery`) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
 
 L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le choix remet l'état du lobby à `initialState(mode)`, nombre de rounds par défaut compris : le lancement, le tirage des sons et `play_again` utilisent donc ce mode. `room.settings.mode` reflète le choix pour la diffusion aux joueurs. Une salle commence en `classic` ; `createRoomManager({ modes })` remplace le registre (les tests y passent des modes aux durées courtes).
 
@@ -102,7 +102,7 @@ L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [room
 }
 ```
 
-- `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic` ou `telephone`). `chain` : état de la chaîne en Téléphone arabe, `null` en classique (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
+- `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic`, `telephone` ou `mystery`). `chain` : état de la chaîne en Téléphone arabe, `null` sinon (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `mystery` : état du Son mystère, propre à chaque destinataire, `null` sinon (voir [son-mystere.md](son-mystere.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.

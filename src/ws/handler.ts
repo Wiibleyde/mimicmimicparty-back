@@ -70,7 +70,8 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       if (!room) return;
       send(ws, playersUpdated(room));
       send(ws, settingsUpdated(room));
-      if (room.game.phase !== "lobby") for (const message of phaseMessages(room)) send(ws, message);
+      if (room.game.phase === "lobby") return;
+      for (const message of phaseMessages(room, playerId)) send(ws, message);
     }
 
     function rejoin(ws: WSContext, code: string, sessionToken: string) {
