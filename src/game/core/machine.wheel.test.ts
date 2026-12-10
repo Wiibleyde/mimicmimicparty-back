@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { context, imitating, leave, ready, run, start, submit } from "./machine-fixtures";
+import { revealedScore, revealedTotal, visibleScores } from "./selectors";
 
 const DOUBLE = 0.2;
 const ECHO = 0.3;
@@ -20,7 +21,7 @@ describe("roue des règles", () => {
     expect(second).toMatchObject({ phase: "wheel", round: { index: 1, rule: "bonus" } });
   });
 
-  test("applique la règle du round au score de chaque prise", () => {
+  test("garde la note de la prise et applique la règle au total révélé", () => {
     const cases = [
       [DOUBLE, 80],
       [BONUS, 90],
@@ -28,10 +29,12 @@ describe("roue des règles", () => {
     ] as const;
     for (const [random, total] of cases) {
       const { state } = run(
-        [...imitating, submit("a", 100, 40)],
+        [...imitating, submit("a", 100, 40), "tick"],
         context(1_000, () => random),
       );
-      expect(state.round?.scores.a).toEqual({ total, pitch: 40, rhythm: null });
+      expect(state.phase).toBe("reveal");
+      expect(revealedScore(state)).toEqual({ total: 40, pitch: 40, rhythm: null });
+      expect(revealedTotal(state)).toBe(total);
     }
   });
 
@@ -42,6 +45,8 @@ describe("roue des règles", () => {
       context(1_000, () => DOUBLE),
     );
     expect(state).toMatchObject({ phase: "results", roundTotals: [{ a: 80, b: 60 }] });
+    expect(visibleScores(state)).toEqual({ a: 80, b: 60 });
+    expect(state.round?.scores.a).toEqual({ total: 40, pitch: 40, rhythm: null });
   });
 
   test("un joueur parti pendant la roue n'est pas attendu au chargement", () => {

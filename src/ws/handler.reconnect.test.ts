@@ -102,6 +102,7 @@ describe("serveur WebSocket", () => {
           revealedPlayerId: guest.playerId,
           takeUrl,
           revealedScore: score(40),
+          revealedTotal: 40,
           scores: { [guest.playerId]: 40 },
         },
         deadline: expect.any(Number),

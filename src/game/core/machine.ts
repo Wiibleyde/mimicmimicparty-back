@@ -19,7 +19,6 @@ import type {
   Transition,
   TransitionContext,
 } from "./types";
-import { applyRule } from "./wheel-rules";
 
 export function initialState(mode: GameMode): GameState {
   return {
@@ -123,7 +122,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       const { imitatingMs } = state.mode.durations;
       const durationMs = Math.min(Math.max(0, event.durationMs), imitatingMs);
       const takeDurationsMs = new Map(round.takeDurationsMs).set(event.playerId, durationMs);
-      const scores = { ...round.scores, [event.playerId]: applyRule(round.rule, event.score) };
+      const scores = { ...round.scores, [event.playerId]: event.score };
       const next = { ...round, takeDurationsMs, scores };
       if (allSubmitted(next, state.playerIds)) return startReveals(state, next, ctx);
       return unchanged({ ...state, round: next });

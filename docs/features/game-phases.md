@@ -137,7 +137,7 @@ Avant chaque round, y compris le premier, la phase `wheel` tire une règle et la
 | `fart`         | Sabotage : bruit de pet par-dessus le son original pendant l'écoute (front)              |
 
 - Un sabotage ne change rien côté serveur : la prise est toujours comparée au son original, non modifié.
-- Les règles de score (`double`, `bonus`) s'appliquent au `total` de chaque prise soumise, à la soumission (`applyRule`). `pitch` et `rhythm` restent ceux de la prise. Le score modifié est celui de `revealedScore`, `scores`, `round_results` et du classement. Un joueur qui n'a pas soumis garde 0, et `bonus` ne s'applique pas à une prise sans pitch ni rythme (prise muette, référence absente).
+- Les règles de score (`double`, `bonus`) s'appliquent au `total` de chaque prise (`applyRule`). L'état du round garde la note de la prise (`round.scores`, sur 100) ; la règle est appliquée là où les totaux sont dérivés (`ruledScores` et `revealedTotal` de `selectors.ts`). `revealedScore` reste la note de la prise, pour le verdict ; `revealedTotal`, `scores`, `round_results` et le classement portent le total modifié. Le front n'a donc pas à connaître les facteurs des règles. Un joueur qui n'a pas soumis garde 0, et `bonus` ne s'applique pas à une prise sans pitch ni rythme (prise muette, référence absente).
 
 ## Passer à la suite (SCRUM-125)
 

@@ -1,5 +1,5 @@
 import { tallyFavorites } from "./favorites";
-import { revealedPlayerId } from "./selectors";
+import { revealedPlayerId, ruledScores } from "./selectors";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
 import { drawRule } from "./wheel-rules";
 
@@ -68,7 +68,9 @@ export function imitate(state: GameState, round: GameRound, ctx: TransitionConte
 }
 
 export function results(state: GameState, round: GameRound, ctx: TransitionContext) {
-  const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
+  const totals = Object.fromEntries(
+    Object.entries(ruledScores(round)).map(([id, score]) => [id, score.total]),
+  );
   const { resultsMs } = state.mode.durations;
   const next = {
     ...state,

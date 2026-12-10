@@ -104,6 +104,7 @@ describe("serveur WebSocket", () => {
           revealedPlayerId: null,
           takeUrl: null,
           revealedScore: null,
+          revealedTotal: null,
           scores: {},
         },
         deadline: expect.any(Number),

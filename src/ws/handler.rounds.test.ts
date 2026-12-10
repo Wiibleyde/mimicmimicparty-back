@@ -273,6 +273,7 @@ describe("serveur WebSocket", () => {
         payload: expect.objectContaining({
           round: expect.objectContaining({
             revealedScore: null,
+            revealedTotal: null,
             scores: { [host.playerId]: 70, [guest.playerId]: 40 },
           }),
         }),

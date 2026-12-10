@@ -1,5 +1,6 @@
 import type { TakeScore } from "../scoring/take";
 import type { GameRound, GameState } from "./types";
+import { applyRule } from "./wheel-rules";
 
 export const revealedPlayerId = (round: GameRound): string | null =>
   round.revealOrder[round.revealIndex] ?? null;
@@ -18,6 +19,17 @@ export function revealedScore({ phase, round }: GameState): TakeScore | null {
   return (playerId && round?.scores[playerId]) || null;
 }
 
+export function revealedTotal(state: GameState): number | null {
+  const score = revealedScore(state);
+  return score && state.round ? applyRule(state.round.rule, score).total : null;
+}
+
+export function ruledScores(round: GameRound): Record<string, TakeScore> {
+  return Object.fromEntries(
+    Object.entries(round.scores).map(([id, score]) => [id, applyRule(round.rule, score)]),
+  );
+}
+
 export function visibleScores({ phase, round, playerIds }: GameState): Record<string, number> {
   if (!round) return {};
   const visibleIds =
@@ -26,5 +38,6 @@ export function visibleScores({ phase, round, playerIds }: GameState): Record<st
       : phase === "results" || phase === "finished"
         ? playerIds
         : [];
-  return Object.fromEntries(visibleIds.map((id) => [id, round.scores[id]?.total ?? 0]));
+  const scores = ruledScores(round);
+  return Object.fromEntries(visibleIds.map((id) => [id, scores[id]?.total ?? 0]));
 }
