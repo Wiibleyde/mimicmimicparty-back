@@ -6,6 +6,7 @@ import {
   nextErrors,
   playAgainErrors,
   playbackErrors,
+  revealPlayerErrors,
   startErrorMessage,
   startErrors,
   submitErrors,
@@ -51,6 +52,11 @@ export function dispatchCommand(
     case "next": {
       const next = roomManager.next(code, playerId);
       if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);
+      break;
+    }
+    case "reveal_player": {
+      const revealed = roomManager.revealPlayer(code, playerId, message.payload.playerId);
+      if (!revealed.ok) sendError(ws, revealed.code, revealPlayerErrors[revealed.code]);
       break;
     }
     case "rejoin":

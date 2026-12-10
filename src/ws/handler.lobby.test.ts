@@ -160,6 +160,8 @@ describe("serveur WebSocket", () => {
 
     yann.ws.send(JSON.stringify({ type: "next" }));
     expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
+    yann.ws.send(JSON.stringify({ type: "reveal_player", payload: { playerId: host.playerId } }));
+    expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
     yann.ws.close();
     roomManager.leave(host.room.code, host.playerId);
   });

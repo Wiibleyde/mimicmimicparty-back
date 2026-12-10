@@ -36,6 +36,7 @@ export function load(state: GameState, index: number, ctx: TransitionContext): T
     skippedIds: new Set(),
     revealOrder: [],
     revealIndex: 0,
+    maxRevealIndex: 0,
     scores: {},
     deadline: ctx.now + ctx.loadingTimeoutMs,
   };
@@ -70,13 +71,14 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
   return shuffled;
 }
 
-export function reveal(
-  state: GameState,
-  round: GameRound,
-  revealIndex: number,
-  ctx: TransitionContext,
-) {
-  const next = { ...round, revealIndex };
+export function reveal(state: GameState, round: GameRound, from: number, ctx: TransitionContext) {
+  const offset = round.revealOrder.slice(from).findIndex((id) => state.playerIds.includes(id));
+  const revealIndex = offset === -1 ? round.revealOrder.length : from + offset;
+  const next = {
+    ...round,
+    revealIndex,
+    maxRevealIndex: Math.max(round.maxRevealIndex, revealIndex),
+  };
   const playerId = revealedPlayerId(next);
   if (playerId === null) return results(state, next, ctx);
   const durationMs =

@@ -1,4 +1,5 @@
 import { logger } from "../../lib/logger";
+import { reachableRevealIndex } from "../core/selectors";
 import { drawSounds, requiredSounds } from "../core/sound-draw";
 import type { SoundFeatures } from "../scoring/features";
 import { NOT_SUBMITTED, scoreTake } from "../scoring/take";
@@ -12,6 +13,7 @@ import type {
   PlayAgainResult,
   PlaybackResult,
   ReadyResult,
+  RevealPlayerResult,
   StartRefusal,
   StartResult,
   SubmitResult,
@@ -100,6 +102,17 @@ export function createGameCommands({
       const { phase } = room.game;
       if (phase !== "reveal" && phase !== "results") return { ok: false, code: "INVALID_PHASE" };
       dispatch(room, { type: "next" });
+      return { ok: true };
+    },
+
+    revealPlayer(code: string, playerId: string, targetId: string): RevealPlayerResult {
+      const room = rooms.get(code);
+      if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
+      if (room.game.phase !== "reveal") return { ok: false, code: "INVALID_PHASE" };
+      if (reachableRevealIndex(room.game, targetId) === null) {
+        return { ok: false, code: "INVALID_REVEAL_TARGET" };
+      }
+      dispatch(room, { type: "reveal_player", playerId: targetId });
       return { ok: true };
     },
 

@@ -32,6 +32,7 @@ export type GameRound = {
   skippedIds: ReadonlySet<string>;
   revealOrder: readonly string[];
   revealIndex: number;
+  maxRevealIndex: number;
   stepId?: string;
   startAt?: number;
   deadline?: number;
@@ -55,6 +56,7 @@ export type GameEvent =
   | { type: "player_left"; playerId: string }
   | { type: "play_again" }
   | { type: "next" }
+  | { type: "reveal_player"; playerId: string }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 type Effect =

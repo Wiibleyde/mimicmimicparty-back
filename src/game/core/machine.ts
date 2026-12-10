@@ -8,6 +8,7 @@ import {
   startReveals,
   unchanged,
 } from "./round-steps";
+import { reachableRevealIndex } from "./selectors";
 import type {
   GameEvent,
   GameMode,
@@ -72,8 +73,13 @@ function onPlayerLeft(state: GameState, playerId: string, ctx: TransitionContext
     return startReveals(left, round, ctx);
   }
   const position = round.revealOrder.indexOf(playerId);
-  if (state.phase === "reveal" && position >= round.revealIndex) {
-    const next = { ...round, revealOrder: round.revealOrder.filter((id) => id !== playerId) };
+  const unrevealed = position > round.maxRevealIndex;
+  if (state.phase === "reveal" && (unrevealed || position === round.revealIndex)) {
+    const next = {
+      ...round,
+      revealOrder: round.revealOrder.filter((id) => id !== playerId),
+      maxRevealIndex: unrevealed ? round.maxRevealIndex : round.maxRevealIndex - 1,
+    };
     if (position === round.revealIndex) return reveal(left, next, round.revealIndex, ctx);
     return { state: { ...left, round: next }, effects: [{ type: "phase_changed" }] };
   }
@@ -128,6 +134,12 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
         return unchanged(state);
       }
       return onTimeout(state, round, ctx);
+
+    case "reveal_player": {
+      const index = reachableRevealIndex(state, event.playerId);
+      if (state.phase !== "reveal" || !round || index === null) return unchanged(state);
+      return reveal(state, round, index, ctx);
+    }
 
     case "timeout":
       if (!round || event.phase !== state.phase || event.stepId !== round.stepId) {

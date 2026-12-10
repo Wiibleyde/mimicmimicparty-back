@@ -36,12 +36,18 @@ const takeFeatures: SoundFeatures = {
 
 const fakeMp3: Transcode = async () => new Uint8Array([1, 2, 3, 4]).buffer;
 
-export type Options = { transcode?: Transcode; mode?: GameMode; maxTranscodes?: number };
+export type Options = {
+  transcode?: Transcode;
+  mode?: GameMode;
+  maxTranscodes?: number;
+  guestNames?: string[];
+};
 
 export async function imitating({
   transcode = fakeMp3,
   mode = slowReveal,
   maxTranscodes,
+  guestNames = ["Bob"],
 }: Options = {}) {
   const rooms = createRoomManager(
     { activeSoundIds: async () => ["sound-a"], referenceFeatures: async () => new Map() },
@@ -50,16 +56,20 @@ export async function imitating({
   const service = createTakeService({ rooms, transcode, maxTranscodes });
   const router = createTakeRoutes(service);
   const host = rooms.create("Alice");
-  const guest = rooms.join(host.room.code, "Bob");
-  if (!guest.ok) throw new Error(guest.code);
   const { room } = host;
-  rooms.setLobbyReady(room.code, guest.playerId, true);
+  const guests = guestNames.map((name) => {
+    const guest = rooms.join(room.code, name);
+    if (!guest.ok) throw new Error(guest.code);
+    rooms.setLobbyReady(room.code, guest.playerId, true);
+    return guest;
+  });
+  const [guest] = guests;
+  if (!guest) throw new Error("Aucun invité");
   await rooms.start(room.code, host.playerId);
   const roundId = room.game.round?.id ?? "";
-  rooms.ready(room.code, host.playerId, roundId);
-  rooms.ready(room.code, guest.playerId, roundId);
+  for (const { playerId } of [host, ...guests]) rooms.ready(room.code, playerId, roundId);
   await waitFor(() => room.game.phase === "imitating");
-  return { rooms, service, router, room, host, guest, roundId };
+  return { rooms, service, router, room, host, guest, guests, roundId };
 }
 
 export type Ctx = Awaited<ReturnType<typeof imitating>>;
@@ -90,8 +100,8 @@ export function upload(
   });
 }
 
-export function submitAll({ rooms, room, roundId, host, guest }: Ctx) {
-  for (const { playerId } of [host, guest])
+export function submitAll({ rooms, room, roundId, host, guests }: Ctx) {
+  for (const { playerId } of [host, ...guests])
     rooms.submit(room.code, playerId, roundId, takeFeatures);
 }
 
