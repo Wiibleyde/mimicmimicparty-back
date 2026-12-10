@@ -71,6 +71,11 @@ export type NewSubmission = Pick<
 
 export type SubmitInput = Pick<Submission, "name" | "category" | "source"> & { file: Blob };
 
-export type SubmitError = AnalysisError | "FILE_TOO_LARGE" | "TOO_MANY_PENDING" | "DUPLICATE_SOUND";
+export type SubmitError =
+  | AnalysisError
+  | "ACCOUNT_MUTED"
+  | "FILE_TOO_LARGE"
+  | "TOO_MANY_PENDING"
+  | "DUPLICATE_SOUND";
 
 export type SubmitResult = { ok: true; submission: Submission } | { ok: false; code: SubmitError };

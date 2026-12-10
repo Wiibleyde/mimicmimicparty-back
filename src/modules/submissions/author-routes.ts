@@ -12,6 +12,10 @@ import type { Submission, SubmitError } from "./types";
 
 const submitErrors = {
   ...addSoundErrors,
+  ACCOUNT_MUTED: {
+    status: 403,
+    message: "Ton compte est rendu muet : tu ne peux pas proposer de son",
+  },
   DUPLICATE_SOUND: {
     status: 409,
     message: "Ce son est déjà dans la bibliothèque ou en attente de modération",

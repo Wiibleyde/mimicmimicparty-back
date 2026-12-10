@@ -16,6 +16,7 @@ describe("proposition d'un son", () => {
       repository: createMemorySubmissionRepository(),
       files: createMemoryStorage(),
       sounds: noSounds,
+      isMuted: async () => false,
       audio: fakeAudio({
         probe: async () => {
           probed = true;
@@ -42,6 +43,7 @@ describe("proposition d'un son", () => {
       },
       files,
       sounds: noSounds,
+      isMuted: async () => false,
       audio: fakeAudio(),
       newId: () => "submission-1",
     });

@@ -48,11 +48,11 @@ Chaque action d'administration ou de modération écrit une ligne `AuditLog` : a
 - `POST /admin/users/{id}/sanctions` : `{ type, reason, durationHours? }`.
 - `DELETE /admin/users/{id}/restrictions` lève le ban et le mute en cours. L'historique reste.
 
-| Type      | Durée                             | Effet                                                                                                                          |
-| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `WARNING` | aucune                            | Message `sanction_received` sur `/ws/account`                                                                                  |
-| `MUTE`    | obligatoire                       | `User.mutedUntil` : l'envoi d'une prise répond 403 `ACCOUNT_MUTED`, les autres joueurs n'entendent pas ses imitations          |
-| `BAN`     | facultative (absente : définitif) | `User.bannedAt` et `bannedUntil` ; sessions supprimées, connexions `/ws/account` et de salle fermées (1008), départ des salles |
+| Type      | Durée                             | Effet                                                                                                                                             |
+| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WARNING` | aucune                            | Message `sanction_received` sur `/ws/account`                                                                                                     |
+| `MUTE`    | obligatoire                       | `User.mutedUntil` : l'envoi d'une prise ou d'une proposition de son répond 403 `ACCOUNT_MUTED`, les autres joueurs n'entendent pas ses imitations |
+| `BAN`     | facultative (absente : définitif) | `User.bannedAt` et `bannedUntil` ; sessions supprimées, connexions `/ws/account` et de salle fermées (1008), départ des salles                    |
 
 Le ban et le mute sont recopiés sur `User` pour être lus sans jointure. Ils prennent fin d'eux-mêmes à leur date, comparée à chaque lecture, sans tâche planifiée. Un ban ne vise qu'un compte : la même personne peut encore jouer en invité.
 
@@ -65,6 +65,7 @@ Une proposition (`SoundSubmission`) a un auteur, un nom, une catégorie, un fich
 `POST /submissions`, authentifié par le cookie de session (401 `UNAUTHENTICATED` sinon), en `multipart/form-data` : `file` (MP3, WAV, OGG ou FLAC, 15 s et 5 Mio maximum), `name` (60 caractères), `category` facultative (40 caractères), `source` facultative (lien ou origine du son, 300 caractères, `limits.submissionSourceMaxLength`). Une catégorie ou une source vide est enregistrée comme absente. Réponse 201 avec la vue auteur de la proposition, en `PENDING`.
 
 - La session est vérifiée avant la limite de corps de 5 Mio (413 `FILE_TOO_LARGE`) : un client sans compte ne fait pas lire 5 Mio au serveur.
+- Un compte rendu muet (sanction `MUTE` en cours) ne peut pas proposer de son : 403 `ACCOUNT_MUTED`, avant tout contrôle du fichier.
 - Débit : 10 envois par heure et par compte (`limits.submissionRate`), comptés même quand l'envoi est refusé, quelle que soit l'IP. Au-delà : 429 `TOO_MANY_REQUESTS` avec `Retry-After`. La limite globale par IP s'applique en plus.
 - Au plus 10 propositions `PENDING` par compte (`limits.pendingSubmissionsMax`) : au-delà, 409 `TOO_MANY_PENDING` jusqu'à ce que la modération en traite une.
 - Le fichier est conservé tel quel dans Garage, sous `submissions/<id>/original.<ext>`, avec l'extension et le `Content-Type` de son format réel. Il n'est pas réencodé à l'envoi : le MP3 de lecture (volume normalisé par `loudnorm`) n'est produit qu'à l'acceptation, par le même service que `POST /admin/sounds`. Le son ne subit ainsi qu'un seul encodage avec perte.

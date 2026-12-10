@@ -20,6 +20,10 @@ export const submitSoundRoute = createRoute({
     },
     400: invalidRequest,
     401: unauthenticated,
+    403: {
+      description: "`ACCOUNT_MUTED` : le compte est rendu muet (sanction `MUTE` en cours)",
+      content: errorContent,
+    },
     409: {
       description:
         "`DUPLICATE_SOUND` : même fichier (empreinte SHA-256) qu'un son de la bibliothèque ou qu'une proposition en attente ou acceptée ; `TOO_MANY_PENDING` : 10 propositions déjà en attente pour ce compte",

@@ -4,6 +4,7 @@ import { prisma } from "../../infra/prisma";
 import { type Storage, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
 import type { Page, PageQuery } from "../../lib/pagination";
+import { moderationService } from "../moderation/service";
 import { checkSound } from "../sounds/analysis";
 import { fingerprint } from "../sounds/fingerprint";
 import { type SoundService, soundService } from "../sounds/service";
@@ -17,12 +18,14 @@ export function createAuthorSubmissionService({
   files,
   audio,
   sounds,
+  isMuted,
   newId = () => crypto.randomUUID(),
 }: {
   repository: SubmissionRepository;
   files: Storage;
   audio: AudioProcessor;
   sounds: Pick<SoundService, "hasFileHash">;
+  isMuted: (userId: string) => Promise<boolean>;
   newId?: () => string;
 }) {
   async function isDuplicate(fileHash: string) {
@@ -65,6 +68,7 @@ export function createAuthorSubmissionService({
 
   return {
     async submit(authorId: string, input: SubmitInput): Promise<SubmitResult> {
+      if (await isMuted(authorId)) return { ok: false, code: "ACCOUNT_MUTED" };
       if (input.file.size > limits.soundMaxBytes) return { ok: false, code: "FILE_TOO_LARGE" };
       if ((await repository.countPending(authorId)) >= limits.pendingSubmissionsMax) {
         return { ok: false, code: "TOO_MANY_PENDING" };
@@ -85,4 +89,5 @@ export const authorSubmissionService = createAuthorSubmissionService({
   files: storage,
   audio: ffmpegAudio,
   sounds: soundService,
+  isMuted: (userId) => moderationService.isMuted(userId),
 });

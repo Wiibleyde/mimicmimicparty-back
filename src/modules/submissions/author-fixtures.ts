@@ -22,7 +22,14 @@ export async function authorSetup(audio: AudioProcessor = fakeAudio()) {
     storage: files,
     audio,
   });
-  const service = createAuthorSubmissionService({ repository, files, audio, sounds });
+  const mutedIds = new Set<string>();
+  const service = createAuthorSubmissionService({
+    repository,
+    files,
+    audio,
+    sounds,
+    isMuted: async (userId) => mutedIds.has(userId),
+  });
   const router = createAuthorSubmissionRoutes({
     submissions: service,
     accounts: admin.accounts.service,
@@ -54,5 +61,5 @@ export async function authorSetup(audio: AudioProcessor = fakeAudio()) {
     );
   }
 
-  return { ...admin, router, adminRouter, files, repository, sounds, submit };
+  return { ...admin, router, adminRouter, files, repository, sounds, mutedIds, submit };
 }

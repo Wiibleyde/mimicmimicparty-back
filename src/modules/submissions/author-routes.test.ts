@@ -58,6 +58,15 @@ describe("POST /submissions", () => {
     expect(await res.json()).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
   });
 
+  test("refuse un compte rendu muet sans rien stocker", async () => {
+    const ctx = await authorSetup();
+    ctx.mutedIds.add(ctx.player.id);
+    const res = await ctx.submit();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "ACCOUNT_MUTED" } });
+    expect((await ctx.repository.list(undefined, { page: 1, pageSize: 10 })).total).toBe(0);
+  });
+
   test.each([
     ["sans fichier", { file: "" }],
     ["sans nom", { name: " " }],
