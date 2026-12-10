@@ -15,6 +15,9 @@ const FORMATS: Record<string, { extension: string; type: string }> = {
   flac: { extension: "flac", type: "audio/flac" },
 };
 
+export const audioTypeOfKey = (key: string) =>
+  FORMATS[key.split(".").pop() ?? ""]?.type ?? "application/octet-stream";
+
 const DURATION_TOLERANCE_MS = 250;
 const SILENCE_PEAK = 1e-4;
 

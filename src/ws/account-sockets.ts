@@ -23,3 +23,7 @@ export function releaseAccountSocket(userId: string, ws: WSContext) {
   for (const socket of sockets) if (socket.raw === ws.raw) sockets.delete(socket);
   if (sockets.size === 0) socketsByAccount.delete(userId);
 }
+
+export function closeAccountSockets(userId: string, code: number, reason: string) {
+  for (const ws of socketsByAccount.get(userId) ?? []) ws.close(code, reason);
+}

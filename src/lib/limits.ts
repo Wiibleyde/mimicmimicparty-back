@@ -33,4 +33,12 @@ export const limits = {
   takeUploadRate: { max: 30, windowMs: MINUTE_MS },
   takeTranscodesMax: 4,
   maxRounds: 10,
+  adminPageSizeMax: 100,
+  adminSearchMaxLength: 100,
+  moderationTextMaxLength: 500,
+  sanctionMaxHours: 365 * 24,
+  reportRate: { max: 10, windowMs: MINUTE_MS },
+  packNameMaxLength: 60,
+  packSoundsMax: 200,
+  reviewClaimTimeoutMs: 5 * MINUTE_MS,
 } satisfies Record<string, number | RateWindow>;

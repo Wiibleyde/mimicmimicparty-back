@@ -6,6 +6,7 @@ import { type TakeDemuxer, transcodeTake } from "../../infra/audio";
 import { FfmpegError, withTempFile } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
+import { moderationService } from "../moderation/service";
 import { roomManager } from "../rooms/manager";
 import { takeDemuxer } from "./formats";
 import { createTakeStore } from "./store";
@@ -40,10 +41,12 @@ export function createTakeService({
   rooms,
   transcode = transcodeTake,
   maxTranscodes = limits.takeTranscodesMax,
+  isMuted = (userId) => moderationService.isMuted(userId),
 }: {
   rooms: Rooms;
   transcode?: Transcode;
   maxTranscodes?: number;
+  isMuted?: (userId: string) => Promise<boolean>;
 }) {
   const store = createTakeStore();
   let transcoding = 0;
@@ -88,6 +91,8 @@ export function createTakeService({
       if (!demuxer) return { ok: false, code: "UNSUPPORTED_FORMAT" };
       const { code, roundId } = input;
       const { playerId } = checked;
+      const userId = rooms.get(code)?.players.find((p) => p.id === playerId)?.userId;
+      if (userId && (await isMuted(userId))) return { ok: false, code: "ACCOUNT_MUTED" };
       if (!store.claim(code, roundId, playerId)) {
         return { ok: false, code: "TAKE_ALREADY_UPLOADED" };
       }
@@ -110,6 +115,10 @@ export function createTakeService({
     playable(code: string, roundId: string, playerId: string): ArrayBuffer | undefined {
       const room = rooms.get(code);
       if (!room || !isRevealed(room, roundId, playerId)) return undefined;
+      return store.get(code, roundId, playerId);
+    },
+
+    recording(code: string, roundId: string, playerId: string): ArrayBuffer | undefined {
       return store.get(code, roundId, playerId);
     },
 

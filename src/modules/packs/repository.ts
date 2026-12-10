@@ -1,0 +1,91 @@
+import type { PrismaClient } from "../../generated/prisma/client";
+import { isUniqueViolation } from "../../infra/prisma-errors";
+import type { NewPack, Pack, PackPatch } from "./types";
+
+export interface PackRepository {
+  list(filter?: { published: boolean }): Promise<Pack[]>;
+  findById(id: string): Promise<Pack | null>;
+  create(pack: NewPack): Promise<Pack | "CONFLICT">;
+  update(id: string, patch: PackPatch): Promise<Pack | "CONFLICT" | null>;
+  setSounds(id: string, soundIds: readonly string[]): Promise<Pack | null>;
+  delete(id: string): Promise<boolean>;
+  existingSoundIds(ids: readonly string[]): Promise<Set<string>>;
+  countActive(ids: readonly string[]): Promise<number>;
+}
+
+const packInclude = {
+  sounds: {
+    orderBy: { position: "asc" },
+    select: { soundId: true, sound: { select: { active: true } } },
+  },
+} as const;
+
+type StoredPack = Omit<Pack, "soundIds" | "activeSoundCount"> & {
+  sounds: { soundId: string; sound: { active: boolean } }[];
+};
+
+const toPack = ({ sounds, ...pack }: StoredPack): Pack => ({
+  ...pack,
+  soundIds: sounds.map((s) => s.soundId),
+  activeSoundCount: sounds.filter((s) => s.sound.active).length,
+});
+
+export function createPrismaPackRepository(prisma: PrismaClient): PackRepository {
+  const find = (id: string) => prisma.pack.findUnique({ where: { id }, include: packInclude });
+  return {
+    async list(filter) {
+      const packs = await prisma.pack.findMany({
+        where: filter,
+        orderBy: { name: "asc" },
+        include: packInclude,
+      });
+      return packs.map(toPack);
+    },
+    async findById(id) {
+      const pack = await find(id);
+      return pack && toPack(pack);
+    },
+    async create(pack) {
+      try {
+        return toPack(await prisma.pack.create({ data: pack, include: packInclude }));
+      } catch (err) {
+        if (isUniqueViolation(err)) return "CONFLICT";
+        throw err;
+      }
+    },
+    async update(id, patch) {
+      try {
+        const { count } = await prisma.pack.updateMany({ where: { id }, data: patch });
+        if (count === 0) return null;
+      } catch (err) {
+        if (isUniqueViolation(err)) return "CONFLICT";
+        throw err;
+      }
+      return this.findById(id);
+    },
+    async setSounds(id, soundIds) {
+      if (!(await prisma.pack.findUnique({ where: { id }, select: { id: true } }))) return null;
+      await prisma.$transaction([
+        prisma.packSound.deleteMany({ where: { packId: id } }),
+        prisma.packSound.createMany({
+          data: soundIds.map((soundId, position) => ({ packId: id, soundId, position })),
+        }),
+      ]);
+      return this.findById(id);
+    },
+    async delete(id) {
+      const { count } = await prisma.pack.deleteMany({ where: { id } });
+      return count > 0;
+    },
+    async existingSoundIds(ids) {
+      const sounds = await prisma.sound.findMany({
+        where: { id: { in: [...ids] } },
+        select: { id: true },
+      });
+      return new Set(sounds.map((s) => s.id));
+    },
+    countActive(ids) {
+      return prisma.sound.count({ where: { id: { in: [...ids] }, active: true } });
+    },
+  };
+}

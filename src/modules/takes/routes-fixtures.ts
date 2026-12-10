@@ -40,6 +40,8 @@ export type Options = {
   transcode?: Transcode;
   mode?: GameMode;
   maxTranscodes?: number;
+  isMuted?: (userId: string) => Promise<boolean>;
+  account?: { userId: string; avatarUrl: null };
   guestNames?: string[];
 };
 
@@ -47,15 +49,17 @@ export async function imitating({
   transcode = fakeMp3,
   mode = slowReveal,
   maxTranscodes,
+  isMuted,
+  account,
   guestNames = ["Bob"],
 }: Options = {}) {
   const rooms = createRoomManager(
     { activeSoundIds: async () => ["sound-a"], referenceFeatures: async () => new Map() },
     { mode, loadingTimeoutMs: 5, startDelayMs: 0, random: () => 0 },
   );
-  const service = createTakeService({ rooms, transcode, maxTranscodes });
+  const service = createTakeService({ rooms, transcode, maxTranscodes, isMuted });
   const router = createTakeRoutes(service);
-  const host = rooms.create("Alice");
+  const host = rooms.create("Alice", undefined, { account });
   const { room } = host;
   const guests = guestNames.map((name) => {
     const guest = rooms.join(room.code, name);
