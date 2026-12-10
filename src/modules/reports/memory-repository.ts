@@ -1,0 +1,37 @@
+import { paginate } from "../../lib/pagination";
+import type { ReportRepository } from "./repository";
+import type { Report } from "./types";
+
+export function createMemoryReportRepository(): ReportRepository {
+  const reports = new Map<string, Report>();
+  return {
+    async create(input) {
+      const report: Report = {
+        ...input,
+        status: "OPEN",
+        handledById: null,
+        handledAt: null,
+        resolution: null,
+        createdAt: new Date(),
+      };
+      reports.set(report.id, report);
+      return { ...report };
+    },
+    async list({ status, ...page }) {
+      return paginate(
+        [...reports.values()].filter((r) => !status || r.status === status),
+        page,
+      );
+    },
+    async findById(id) {
+      const report = reports.get(id);
+      return report ? { ...report } : null;
+    },
+    async handle(id, handling) {
+      const report = reports.get(id);
+      if (report?.status !== "OPEN") return null;
+      Object.assign(report, handling);
+      return { ...report };
+    },
+  };
+}

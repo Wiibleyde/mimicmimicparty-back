@@ -1,0 +1,54 @@
+import { z } from "@hono/zod-openapi";
+import { limits } from "../../lib/limits";
+import { PACK_ACCESS } from "./types";
+
+const packNameSchema = z.string().trim().min(1).max(limits.packNameMaxLength);
+const accessSchema = z.enum(PACK_ACCESS).openapi({
+  description: "`FREE` : ouvert à tous ; `SHOP` : réservé aux joueurs qui l'ont obtenu en boutique",
+});
+
+export const packSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    accessType: accessSchema,
+    published: z.boolean(),
+    soundIds: z.array(z.uuid()).openapi({ description: "Dans l'ordre du pack" }),
+    activeSoundCount: z.number().int(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("Pack");
+
+export const publicPackSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    accessType: accessSchema,
+    soundCount: z.number().int(),
+  })
+  .openapi("PublicPack");
+
+export const newPackSchema = z
+  .object({ name: packNameSchema, accessType: accessSchema.default("FREE") })
+  .openapi("NewPack");
+
+export const packPatchSchema = z
+  .object({
+    name: packNameSchema.optional(),
+    accessType: accessSchema.optional(),
+    published: z.boolean().optional().openapi({
+      description: "Publier exige au moins un son actif. Une salle déjà lancée garde ses sons.",
+    }),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, { message: "au moins un champ à modifier" })
+  .openapi("PackPatch");
+
+export const packSoundsSchema = z
+  .object({
+    soundIds: z
+      .array(z.uuid())
+      .max(limits.packSoundsMax)
+      .refine((ids) => new Set(ids).size === ids.length, { message: "sons en double" }),
+  })
+  .openapi("PackSounds");

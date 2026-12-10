@@ -52,6 +52,7 @@ Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mém
 | `PATCH /me`, `/me/avatar`                         | 20 / min                                                |
 | `POST` et `DELETE` de `/friends/*` et `/blocks/*` | 30 / min (compteur commun)                              |
 | `POST /rooms/{code}/invitations`                  | 20 / min                                                |
+| `POST /rooms/{code}/reports`                      | 10 / min                                                |
 
 Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances (un seul serveur, voir [ADR 0005](../adr/0005-deploiement-mono-serveur.md)).
 
@@ -102,7 +103,7 @@ En production, `docker-compose.prod.yml` exige son propre `GARAGE_RPC_SECRET` (p
 
 ## Routes admin
 
-Les routes `/admin/*` exigent `Authorization: Bearer <ADMIN_API_KEY>`, comparée en temps constant (empreintes SHA-256). Sans `ADMIN_API_KEY`, elles répondent 404 : c'est la configuration par défaut, en local comme en production. En production, choisir une clé longue et aléatoire (`openssl rand -hex 32`). Cette clé sert aux scripts d'import des sons. Les personnes passeront par le rôle de leur compte (voir [`comptes.md`](comptes.md#rôles)) avec l'interface admin (SCRUM-187).
+Les routes `/admin/*` exigent une session dont le rôle a la permission de la route, ou `Authorization: Bearer <ADMIN_API_KEY>`, comparée en temps constant (empreintes SHA-256). Sans `ADMIN_API_KEY`, toute clé est refusée (401). En production, choisir une clé longue et aléatoire (`openssl rand -hex 32`). Cette clé sert aux scripts d'import des sons ; les personnes passent par le rôle de leur compte. Les refus sont journalisés. Voir [`admin.md`](admin.md).
 
 ## Dépôt GitHub
 

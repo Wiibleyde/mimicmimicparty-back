@@ -12,8 +12,11 @@ import { accountConnected, accountDisconnected, forwardAccountEvents } from "./a
 import { registerAccountSocket, releaseAccountSocket } from "./account-sockets";
 import { POLICY_VIOLATION } from "./handler";
 import { messageQuota } from "./message-quota";
+import { enforceSanctions, notifySubmissionReviews } from "./moderation-notices";
 
 forwardAccountEvents();
+enforceSanctions();
+notifySubmissionReviews();
 
 export const accountWsRoutes = new Hono().get(
   "/ws/account",

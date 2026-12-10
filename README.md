@@ -99,7 +99,7 @@ Comptes joueurs avec e-mail et mot de passe, session en cookie `HttpOnly`, profi
 
 ## Sons
 
-Catalogue de sons (table `Sound`, fichiers dans Garage), routes `/admin/sounds` protégées par `ADMIN_API_KEY` (vide par défaut : routes désactivées) et import en lot : [`docs/features/sounds.md`](docs/features/sounds.md). ffmpeg est requis pour lancer le back hors Docker.
+Catalogue de sons (table `Sound`, fichiers dans Garage), routes `/admin/sounds` réservées aux admins (compte avec rôle, ou `ADMIN_API_KEY` pour les scripts) et import en lot : [`docs/features/sounds.md`](docs/features/sounds.md). ffmpeg est requis pour lancer le back hors Docker.
 
 ## Audio des prises
 

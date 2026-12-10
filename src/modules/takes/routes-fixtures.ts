@@ -36,20 +36,28 @@ const takeFeatures: SoundFeatures = {
 
 const fakeMp3: Transcode = async () => new Uint8Array([1, 2, 3, 4]).buffer;
 
-export type Options = { transcode?: Transcode; mode?: GameMode; maxTranscodes?: number };
+export type Options = {
+  transcode?: Transcode;
+  mode?: GameMode;
+  maxTranscodes?: number;
+  isMuted?: (userId: string) => Promise<boolean>;
+  account?: { userId: string; avatarUrl: null };
+};
 
 export async function imitating({
   transcode = fakeMp3,
   mode = slowReveal,
   maxTranscodes,
+  isMuted,
+  account,
 }: Options = {}) {
   const rooms = createRoomManager(
     { activeSoundIds: async () => ["sound-a"], referenceFeatures: async () => new Map() },
     { mode, loadingTimeoutMs: 5, startDelayMs: 0, random: () => 0 },
   );
-  const service = createTakeService({ rooms, transcode, maxTranscodes });
+  const service = createTakeService({ rooms, transcode, maxTranscodes, isMuted });
   const router = createTakeRoutes(service);
-  const host = rooms.create("Alice");
+  const host = rooms.create("Alice", undefined, { account });
   const guest = rooms.join(host.room.code, "Bob");
   if (!guest.ok) throw new Error(guest.code);
   const { room } = host;
