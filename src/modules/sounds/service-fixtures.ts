@@ -42,3 +42,5 @@ export const input = {
   aliases: ["miaou"],
   category: "animaux",
 };
+
+export const ALL = { page: 1, pageSize: 100 };

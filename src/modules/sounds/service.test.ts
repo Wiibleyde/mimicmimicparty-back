@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createMemoryStorage } from "../../infra/storage";
 import { createMemorySoundRepository } from "./memory-repository";
 import { createSoundService } from "./service";
-import { fakeAudio, input, setup } from "./service-fixtures";
+import { ALL, fakeAudio, input, setup } from "./service-fixtures";
 
 describe("sound service", () => {
   test("ajoute un son : fichiers dans le stockage, features en base", async () => {
@@ -83,7 +83,9 @@ describe("sound service", () => {
   test("liste les sons sans les clés de stockage", async () => {
     const { service } = setup();
     await service.add(input);
-    const [sound] = await service.list();
+    const {
+      items: [sound],
+    } = await service.list({}, ALL);
     expect(sound).toMatchObject({ id: "sound-1", name: "Chat" });
     expect(sound).not.toHaveProperty("originalKey");
     expect(sound).not.toHaveProperty("features");
