@@ -79,6 +79,7 @@ export const quickMode: GameMode = {
     revealPaddingMs: 5,
     takeListeningPaddingMs: 5,
     resultsMs: 5,
+    funnyVoteMs: 5,
   },
 };
 
@@ -96,11 +97,19 @@ export async function playingRoom(mode = quickMode, autoReady = true) {
   return { rooms, room, phases, aliceId: playerId };
 }
 
-export async function revealingRoom(random: () => number) {
+export async function revealingRoom(
+  random: () => number,
+  durations: Partial<GameMode["durations"]> = {},
+) {
   const rooms = testRoomManager({
     mode: {
       ...quickMode,
-      durations: { ...quickMode.durations, imitatingMs: 60_000, revealPaddingMs: 60_000 },
+      durations: {
+        ...quickMode.durations,
+        imitatingMs: 60_000,
+        revealPaddingMs: 60_000,
+        ...durations,
+      },
     },
     loadingTimeoutMs: 5,
     startDelayMs: 0,

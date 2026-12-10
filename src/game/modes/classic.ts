@@ -14,5 +14,6 @@ export const classicMode: GameMode = {
     revealPaddingMs: 3_000,
     takeListeningPaddingMs: 1_000,
     resultsMs: 8_000,
+    funnyVoteMs: 15_000,
   },
 };

@@ -41,7 +41,10 @@ export type RevealPlayerResult =
 
 export type FavoriteResult =
   | { ok: true }
-  | { ok: false; reason: "UNKNOWN_ROUND" | "VOTE_CLOSED" | "INVALID_TARGET" };
+  | {
+      ok: false;
+      reason: "UNKNOWN_ROUND" | "VOTE_CLOSED" | "INVALID_TARGET" | "INVALID_FUNNY_TARGET";
+    };
 
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 

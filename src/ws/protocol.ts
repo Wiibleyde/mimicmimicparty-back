@@ -1,6 +1,7 @@
 import type { ChainLinkStatus } from "../game/core/chain-selectors";
 import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
+import type { GameTitle } from "../game/core/titles";
 import type { GameModeId, Phase } from "../game/core/types";
 import type { WheelRuleId } from "../game/core/wheel-rules";
 import { GAME_MODE_IDS } from "../game/modes/game-modes";
@@ -81,6 +82,7 @@ export type ServerMessage =
   | { type: "round_results"; payload: RoundResults }
   | { type: "leaderboard"; payload: { entries: LeaderboardEntry[] } }
   | { type: "favorites"; payload: FavoriteResults }
+  | { type: "titles"; payload: { titles: GameTitle[] } }
   | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }

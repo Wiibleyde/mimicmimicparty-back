@@ -25,7 +25,6 @@ La roue est inchangée. Ensuite, pour chaque maillon dans l'ordre de la chaîne,
 | `loading`   | Fin de la roue, ou fin du maillon précédent     | `ready` du joueur actif (les autres `ready` sont ignorés), ou délai de chargement : maillon manqué             |
 | `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + `listeningMs` (original) ou durée de la prise source + `takeListeningPaddingMs` (1 s) |
 | `imitating` | Fin de l'écoute                                 | Soumission du joueur actif, ou `deadline` + `submitGraceMs` : maillon manqué                                   |
-
 - Le premier maillon écoute le son original ; les suivants écoutent la prise du dernier maillon avant eux dont l'audio est stocké sur le serveur (le maillon source). Un maillon manqué ne casse pas la chaîne : le suivant écoute la même source.
 - Un maillon soumis sans audio stocké à ce moment (envoi raté ou pas encore converti) est réussi : il est scoré et révélé (score seul, sans prise), mais ne sert jamais de source. La source, sa durée d'écoute et le score du maillon suivant restent ainsi cohérents avec ce que le joueur entend. Le service des prises signale chaque prise stockée au `roomManager` (`recordTakeAudio`).
 - Un joueur parti avant son tour a un maillon `missed`.
@@ -73,3 +72,7 @@ La roue est inchangée. Ensuite, pour chaque maillon dans l'ordre de la chaîne,
 
 - Durée d'écoute de l'original fixe (`listeningMs`), comme en classique.
 - `sourceUrl` est diffusé à toute la salle : un joueur en attente qui lirait le message pourrait écouter la prise avant son tour. Les chemins ne sont pas devinables, et le front ne les joue pas.
+
+## Fin de partie
+
+Le mode passe comme le classique par la phase `funny_vote` après les résultats du dernier round (durée `funnyVoteMs`, héritée du mode classique), puis par `finished` avec le message `titles`. Voir [game-phases.md](game-phases.md#titres-de-fin-de-partie--le-plus-drôle-scrum-224).

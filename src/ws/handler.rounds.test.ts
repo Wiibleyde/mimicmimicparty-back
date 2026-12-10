@@ -291,12 +291,17 @@ describe("serveur WebSocket", () => {
 
     host.room.game = { ...results, phase: "finished" };
     const atFinished = await rejoinMessages(host.room.code, guest.sessionToken);
-    expect(atFinished.slice(-3).map((m) => m.type)).toEqual([
+    expect(atFinished.slice(-4).map((m) => m.type)).toEqual([
       "phase_changed",
       "leaderboard",
       "favorites",
+      "titles",
     ]);
-    expect(atFinished.slice(-2)).toEqual([leaderboard, favorites]);
+    expect(atFinished.slice(-3)).toEqual([
+      leaderboard,
+      favorites,
+      { type: "titles", payload: { titles: [] } },
+    ]);
     roomManager.leave(host.room.code, guest.playerId);
     roomManager.leave(host.room.code, host.playerId);
   });

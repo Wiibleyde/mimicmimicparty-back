@@ -100,7 +100,7 @@ describe("coup de cœur", () => {
     expect(state.phase).toBe("results");
     expect(favoriteResults(state)).toMatchObject({ votes: { a: 1 }, totals: { a: 2 } });
 
-    const finished = run(["tick", { type: "play_again" }, start], undefined, state).state;
+    const finished = run(["tick", "tick", { type: "play_again" }, start], undefined, state).state;
     expect(finished.roundFavorites).toEqual([]);
   });
 });

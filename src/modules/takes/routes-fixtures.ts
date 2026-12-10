@@ -22,6 +22,7 @@ const slowReveal: GameMode = {
     revealPaddingMs: 60_000,
     takeListeningPaddingMs: 5,
     resultsMs: 60_000,
+    funnyVoteMs: 60_000,
   },
 };
 export const quickReveal: GameMode = {

@@ -1,6 +1,7 @@
 import type { SoundFeatures } from "../scoring/features";
 import type { TakeScore } from "../scoring/take";
 import type { RoundTotals } from "./leaderboard";
+import type { GameTitle } from "./titles";
 import type { WheelRuleId } from "./wheel-rules";
 
 export type Phase =
@@ -11,6 +12,7 @@ export type Phase =
   | "imitating"
   | "reveal"
   | "results"
+  | "funny_vote"
   | "finished";
 
 export type GameModeId = "classic" | "telephone" | "public_vote" | "mystery";
@@ -29,6 +31,7 @@ export type GameMode = {
     revealPaddingMs: number;
     takeListeningPaddingMs: number;
     resultsMs: number;
+    funnyVoteMs: number;
   };
 };
 
@@ -68,6 +71,8 @@ export type GameState = {
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
   roundFavorites: readonly RoundTotals[];
+  funnyVotes: ReadonlyMap<string, string>;
+  titles: readonly GameTitle[];
   round?: GameRound;
 };
 
@@ -92,6 +97,7 @@ export type GameEvent =
   | { type: "next" }
   | { type: "reveal_player"; playerId: string }
   | { type: "favorite"; playerId: string; targetId: string }
+  | { type: "funny_vote"; playerId: string; targetId: string }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 type Effect =
