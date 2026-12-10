@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createMemoryStorage } from "../src/infra/storage";
 import { createMemorySoundRepository } from "../src/modules/sounds/memory-repository";
 import { createSoundService } from "../src/modules/sounds/service";
+import { ALL } from "../src/modules/sounds/service-fixtures";
 import { importSounds } from "./sounds-import";
 
 const beep = Float32Array.from({ length: 16_000 }, (_, i) =>
@@ -47,15 +48,18 @@ describe("importSounds", () => {
       "notes.txt": "d",
     });
     expect(await importSounds(dir, sounds)).toBe(0);
-    expect((await sounds.list()).map((sound) => sound.name).sort()).toEqual(["Chat", "Chien"]);
+    expect((await sounds.list({}, ALL)).items.map((sound) => sound.name).sort()).toEqual([
+      "Chat",
+      "Chien",
+    ]);
     expect(await importSounds(dir, sounds)).toBe(0);
-    expect(await sounds.list()).toHaveLength(2);
+    expect((await sounds.list({}, ALL)).items).toHaveLength(2);
   });
 
   test("refuse un nom trop long et sort avec le code 1", async () => {
     const sounds = service();
     const dir = await folder({ [`${"a".repeat(61)}.wav`]: "a", "Chat.wav": "b" });
     expect(await importSounds(dir, sounds)).toBe(1);
-    expect((await sounds.list()).map((sound) => sound.name)).toEqual(["Chat"]);
+    expect((await sounds.list({}, ALL)).items.map((sound) => sound.name)).toEqual(["Chat"]);
   });
 });

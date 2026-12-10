@@ -1,14 +1,15 @@
 import { bodyLimit } from "hono/body-limit";
 import { errorBody } from "../../http/errors";
+import { pageBody } from "../../http/pagination";
 import { sendRanged } from "../../http/range";
 import { createRouter } from "../../http/router";
 import { limits } from "../../lib/limits";
 import { type AdminAuthOptions, adminActor, adminAuth } from "../admin/admin-auth";
 import { adminAuthOptions } from "../admin/auth-options";
 import { type AuditLog, auditLog } from "../audit/service";
+import { featuresRoute, regenerateFeaturesRoute } from "./features-route-definitions";
 import {
   addSoundRoute,
-  featuresRoute,
   listSoundsRoute,
   playbackRoute,
   updateSoundRoute,
@@ -91,14 +92,27 @@ export function createSoundRoutes({
       return c.json(toBody(result.sound), 201);
     })
     .openapi(listSoundsRoute, async (c) => {
-      const sounds = await service.list();
-      return c.json({ sounds: sounds.map(toBody) }, 200);
+      const { page, pageSize, ...filters } = c.req.valid("query");
+      const sounds = await service.list(filters, { page, pageSize });
+      const categories = await service.categories();
+      return c.json({ ...pageBody(sounds, { page, pageSize }, toBody), categories }, 200);
     })
     .openapi(featuresRoute, async (c) => {
       const { id } = c.req.valid("param");
       const features = (await service.referenceFeatures([id])).get(id);
       if (!features) return c.json(soundNotFound, 404);
       return c.json({ features }, 200);
+    })
+    .openapi(regenerateFeaturesRoute, async (c) => {
+      const { id } = c.req.valid("param");
+      const result = await service.regenerateFeatures(id);
+      if (result.ok) {
+        await audit.record(adminActor(c), "sound.regenerate_features", soundTarget(id), {});
+        return c.json(toBody(result.sound), 200);
+      }
+      if (result.code === "SOUND_NOT_FOUND") return c.json(soundNotFound, 404);
+      const { status, message } = addSoundErrors[result.code];
+      return c.json(errorBody(result.code, message), status);
     })
     .openapi(updateSoundRoute, async (c) => {
       const { category: newCategory, ...patch } = c.req.valid("json");
