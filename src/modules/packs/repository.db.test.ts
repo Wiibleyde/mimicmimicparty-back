@@ -17,6 +17,11 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     expect(await repository.setSounds(pack.id, [inactive.id, active.id])).toMatchObject({
       soundIds: [inactive.id, active.id],
       activeSoundCount: 1,
+      previewSoundId: active.id,
+      coverKey: null,
+    });
+    expect(await repository.setCover(pack.id, "pack-covers/x.webp")).toMatchObject({
+      coverKey: "pack-covers/x.webp",
     });
     expect(await repository.existingSoundIds([active.id, crypto.randomUUID()])).toEqual(
       new Set([active.id]),
@@ -35,6 +40,7 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     expect(await repository.delete(pack.id)).toBe(true);
     expect(await repository.findById(pack.id)).toBeNull();
     expect(await repository.setSounds(pack.id, [active.id])).toBeNull();
+    expect(await repository.setCover(pack.id, null)).toBeNull();
   });
 
   test("lit les packs à tirer avec leurs seuls sons actifs, ignore un id inconnu ou invalide", async () => {

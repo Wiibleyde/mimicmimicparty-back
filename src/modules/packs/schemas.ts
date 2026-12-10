@@ -15,6 +15,10 @@ export const packSchema = z
     published: z.boolean(),
     soundIds: z.array(z.uuid()).openapi({ description: "Dans l'ordre du pack" }),
     activeSoundCount: z.number().int(),
+    coverUrl: z
+      .string()
+      .nullable()
+      .openapi({ example: "/pack-covers/5f0c6d1e-6a3b-4c1f-9e2a-1f2d3c4b5a69.webp" }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
@@ -26,6 +30,14 @@ export const publicPackSchema = z
     name: z.string(),
     accessType: accessSchema,
     soundCount: z.number().int(),
+    coverUrl: z
+      .string()
+      .nullable()
+      .openapi({ description: "Visuel WebP 512 x 512, `null` sans visuel" }),
+    previewUrl: z.string().openapi({
+      description: "MP3 du premier son actif du pack, pour l'aperçu",
+      example: "/sounds/5f0c6d1e-6a3b-4c1f-9e2a-1f2d3c4b5a69/playback.mp3",
+    }),
   })
   .openapi("PublicPack");
 

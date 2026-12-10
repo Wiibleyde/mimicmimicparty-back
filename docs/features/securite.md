@@ -16,7 +16,7 @@ Protections du back contre les abus et les failles courantes. Les seuils sont re
 | `Cross-Origin-Resource-Policy` | `same-origin`                         |
 | `X-XSS-Protection`             | `0`                                   |
 
-Exception : sur `/sounds/*`, sur `GET /rooms/{code}/rounds/{roundId}/takes/*` et sur `/avatars/*`, `Cross-Origin-Resource-Policy` vaut `cross-origin`, pour que le front puisse lire les sons et les prises avec `<audio>` et afficher les avatars avec `<img>` (voir [`sounds.md`](sounds.md#lecture-dun-son), [`takes.md`](takes.md#lecture) et [`comptes.md`](comptes.md#avatar)).
+Exception : sur `/sounds/*`, sur `GET /rooms/{code}/rounds/{roundId}/takes/*` sur `/avatars/*` et sur `/pack-covers/*`, `Cross-Origin-Resource-Policy` vaut `cross-origin`, pour que le front puisse lire les sons et les prises avec `<audio>` et afficher les avatars et les visuels de pack avec `<img>` (voir [`sounds.md`](sounds.md#lecture-dun-son), [`takes.md`](takes.md#lecture) et [`comptes.md`](comptes.md#avatar)).
 
 Vérification : `curl -I http://localhost:3000/health`.
 
@@ -31,11 +31,12 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 | Proposition d'un son (`POST /submissions`)                     | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                     |
 | Envoi d'une prise (`POST /rooms/{code}/rounds/{roundId}/take`) | 512 Kio, audio coupé à 16 s          | 413 `TAKE_TOO_LARGE`                                     |
 | Avatar (`POST /me/avatar`)                                     | 2 Mio, 4096 px de côté               | 413 `AVATAR_TOO_LARGE`, 422 `IMAGE_DIMENSIONS_TOO_LARGE` |
+| Visuel de pack (`PUT /admin/packs/{id}/cover`)                 | 2 Mio, 4096 px de côté               | 413 `COVER_TOO_LARGE`, 422 `IMAGE_DIMENSIONS_TOO_LARGE`  |
 | Message WebSocket                                              | 16 Kio (`maxPayloadLength`)          | Connexion coupée par Bun (le client voit le code 1006)   |
 
 16 Kio (kibioctets) = 16 × 1024 = 16 384 octets, soit environ 16 000 caractères. Les messages du jeu font quelques dizaines d'octets (`{"type":"ping","payload":{"ts":123}}`) : la limite ne gêne jamais un usage normal (le plus gros, `imitation_submitted` avec ses features, fait au plus 7,5 Kio à 20 ms, voir [`scoring.md`](scoring.md#features-venant-du-client)), elle empêche seulement d'envoyer un énorme message pour saturer la mémoire du serveur.
 
-L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)). La proposition d'un son par un joueur aussi, après la vérification de la session (voir [`admin.md`](admin.md#envoi-par-un-joueur-scrum-282)). L'envoi d'une prise y échappe aussi, avec sa propre limite de 512 Kio ; la session, le round et la phase sont vérifiés avant cette limite, donc avant toute lecture du corps, même en chunked. Au plus 4 conversions ffmpeg de prises tournent en même temps (`limits.takeTranscodesMax`), au-delà 503 `SERVER_BUSY` (voir [`takes.md`](takes.md)). L'avatar y échappe aussi : la session est vérifiée avant sa limite de 2 Mio (voir [`comptes.md`](comptes.md#avatar)).
+L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)). La proposition d'un son par un joueur aussi, après la vérification de la session (voir [`admin.md`](admin.md#envoi-par-un-joueur-scrum-282)). L'envoi d'une prise y échappe aussi, avec sa propre limite de 512 Kio ; la session, le round et la phase sont vérifiés avant cette limite, donc avant toute lecture du corps, même en chunked. Au plus 4 conversions ffmpeg de prises tournent en même temps (`limits.takeTranscodesMax`), au-delà 503 `SERVER_BUSY` (voir [`takes.md`](takes.md)). L'avatar y échappe aussi : la session est vérifiée avant sa limite de 2 Mio (voir [`comptes.md`](comptes.md#avatar)). De même pour le visuel d'un pack, après la vérification admin (voir [`admin.md`](admin.md#packs-scrum-202-scrum-204)).
 
 ## Limite de débit HTTP
 

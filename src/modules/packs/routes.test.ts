@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createMemoryStorage } from "../../infra/storage";
+import { fakeImages, PNG } from "../../testing/image-fixtures";
 import { adminSetup } from "../admin/admin-fixtures";
 import { postJson } from "../moderation/moderation-fixtures";
 import { createMemoryPackRepository } from "./memory-repository";
@@ -14,9 +16,12 @@ async function setup() {
     [ACTIVE, { active: true }],
     [INACTIVE, { active: false }],
   ]);
+  const storage = createMemoryStorage();
   const packs = createPackService({
     repository: createMemoryPackRepository(sounds),
     audit: admin.audit,
+    storage,
+    images: fakeImages(),
   });
   const router = createPackRoutes({ packs, auth: admin.auth });
   const send = (method: string, url: string, body: unknown) =>
@@ -25,7 +30,13 @@ async function setup() {
     const res = await send("POST", "/admin/packs", { name });
     return ((await res.json()) as { id: string }).id;
   };
-  return { ...admin, router, send, create, sounds };
+  const uploadCover = (id: string, body: Uint8Array) =>
+    router.request(`/admin/packs/${id}/cover`, {
+      method: "PUT",
+      headers: { ...admin.admin.headers, "Content-Type": "image/png" },
+      body,
+    });
+  return { ...admin, router, send, create, sounds, storage, uploadCover };
 }
 
 describe("gestion des packs", () => {
@@ -102,6 +113,82 @@ test("GET /packs ne liste que les packs publiés, sans authentification", async 
   await send("PATCH", `/admin/packs/${published}`, { published: true });
   const res = await router.request("/packs");
   expect(await res.json()).toEqual({
-    packs: [{ id: published, name: "Animaux", accessType: "FREE", soundCount: 1 }],
+    packs: [
+      {
+        id: published,
+        name: "Animaux",
+        accessType: "FREE",
+        soundCount: 1,
+        coverUrl: null,
+        previewUrl: `/sounds/${ACTIVE}/playback.mp3`,
+      },
+    ],
+  });
+});
+
+describe("visuel de pack", () => {
+  const coverKey = (url: string) => url.slice(1);
+
+  test("convertit le visuel, le sert en public et l'expose dans GET /packs", async () => {
+    const { router, send, create, uploadCover, auditEntries } = await setup();
+    const id = await create();
+    const res = await uploadCover(id, PNG);
+    expect(res.status).toBe(200);
+    const { coverUrl } = (await res.json()) as { coverUrl: string };
+    expect(coverUrl).toMatch(/^\/pack-covers\/[0-9a-f-]{36}\.webp$/);
+    const cover = await router.request(coverUrl);
+    expect(cover.headers.get("Content-Type")).toBe("image/webp");
+    expect(await cover.text()).toBe("RIFF....WEBP");
+    await send("PUT", `/admin/packs/${id}/sounds`, { soundIds: [ACTIVE] });
+    await send("PATCH", `/admin/packs/${id}`, { published: true });
+    expect(await (await router.request("/packs")).json()).toMatchObject({ packs: [{ coverUrl }] });
+    expect(auditEntries.map((e) => e.action)).toContain("pack.cover");
+  });
+
+  test("supprime l'ancien visuel au remplacement, au retrait et avec le pack", async () => {
+    const { router, create, uploadCover, storage, admin } = await setup();
+    const id = await create();
+    const first = ((await (await uploadCover(id, PNG)).json()) as { coverUrl: string }).coverUrl;
+    const second = ((await (await uploadCover(id, PNG)).json()) as { coverUrl: string }).coverUrl;
+    expect(await storage.read(coverKey(first))).toBeNull();
+    const removed = await router.request(`/admin/packs/${id}/cover`, {
+      method: "DELETE",
+      headers: admin.headers,
+    });
+    expect(await removed.json()).toMatchObject({ coverUrl: null });
+    expect((await router.request(second)).status).toBe(404);
+    const third = ((await (await uploadCover(id, PNG)).json()) as { coverUrl: string }).coverUrl;
+    await router.request(`/admin/packs/${id}`, { method: "DELETE", headers: admin.headers });
+    expect(await storage.read(coverKey(third))).toBeNull();
+  });
+
+  test.each([
+    ["un format non supporté", new TextEncoder().encode("GIF89a......"), 415],
+    ["un pack inconnu", PNG, 404],
+  ])("refuse %s", async (_, body, status) => {
+    const { create, uploadCover } = await setup();
+    const id = status === 404 ? crypto.randomUUID() : await create();
+    expect((await uploadCover(id, body)).status).toBe(status);
+  });
+
+  test("répond 404 au retrait du visuel d'un pack inconnu", async () => {
+    const { router, admin } = await setup();
+    const res = await router.request(`/admin/packs/${crypto.randomUUID()}/cover`, {
+      method: "DELETE",
+      headers: admin.headers,
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+test("GET /packs prend l'aperçu sur le premier son actif dans l'ordre du pack", async () => {
+  const { router, send, create, sounds } = await setup();
+  const second = "00000000-0000-4000-8000-0000000000e3";
+  sounds.set(second, { active: true });
+  const id = await create();
+  await send("PUT", `/admin/packs/${id}/sounds`, { soundIds: [INACTIVE, second, ACTIVE] });
+  await send("PATCH", `/admin/packs/${id}`, { published: true });
+  expect(await (await router.request("/packs")).json()).toMatchObject({
+    packs: [{ previewUrl: `/sounds/${second}/playback.mp3`, soundCount: 2 }],
   });
 });

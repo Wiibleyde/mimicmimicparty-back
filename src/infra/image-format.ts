@@ -1,4 +1,4 @@
-import type { ImageFormat } from "../../infra/image";
+import type { ImageFormat } from "./image";
 
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
   signature.every((byte, i) => bytes[offset + i] === byte);

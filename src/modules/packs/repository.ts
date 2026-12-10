@@ -9,6 +9,7 @@ export interface PackRepository {
   create(pack: NewPack): Promise<Pack | "CONFLICT">;
   update(id: string, patch: PackPatch): Promise<Pack | "CONFLICT" | null>;
   setSounds(id: string, soundIds: readonly string[]): Promise<Pack | null>;
+  setCover(id: string, coverKey: string | null): Promise<Pack | null>;
   delete(id: string): Promise<boolean>;
   existingSoundIds(ids: readonly string[]): Promise<Set<string>>;
   countActive(ids: readonly string[]): Promise<number>;
@@ -24,7 +25,7 @@ const packInclude = {
   },
 } as const;
 
-type StoredPack = Omit<Pack, "soundIds" | "activeSoundCount"> & {
+type StoredPack = Omit<Pack, "soundIds" | "activeSoundCount" | "previewSoundId"> & {
   sounds: { soundId: string; sound: { active: boolean } }[];
 };
 
@@ -32,6 +33,7 @@ const toPack = ({ sounds, ...pack }: StoredPack): Pack => ({
   ...pack,
   soundIds: sounds.map((s) => s.soundId),
   activeSoundCount: sounds.filter((s) => s.sound.active).length,
+  previewSoundId: sounds.find((s) => s.sound.active)?.soundId ?? null,
 });
 
 export function createPrismaPackRepository(prisma: PrismaClient): PackRepository {
@@ -76,6 +78,10 @@ export function createPrismaPackRepository(prisma: PrismaClient): PackRepository
         }),
       ]);
       return this.findById(id);
+    },
+    async setCover(id, coverKey) {
+      const { count } = await prisma.pack.updateMany({ where: { id }, data: { coverKey } });
+      return count === 0 ? null : this.findById(id);
     },
     async delete(id) {
       const { count } = await prisma.pack.deleteMany({ where: { id } });

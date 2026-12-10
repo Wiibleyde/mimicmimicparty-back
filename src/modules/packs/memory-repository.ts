@@ -4,12 +4,16 @@ import type { Pack } from "./types";
 export function createMemoryPackRepository(
   sounds: Map<string, { active: boolean }>,
 ): PackRepository {
-  const packs = new Map<string, Omit<Pack, "activeSoundCount">>();
-  const view = (pack: Omit<Pack, "activeSoundCount">): Pack => ({
-    ...pack,
-    soundIds: [...pack.soundIds],
-    activeSoundCount: pack.soundIds.filter((id) => sounds.get(id)?.active).length,
-  });
+  const packs = new Map<string, Omit<Pack, "activeSoundCount" | "previewSoundId">>();
+  const view = (pack: Omit<Pack, "activeSoundCount" | "previewSoundId">): Pack => {
+    const active = pack.soundIds.filter((id) => sounds.get(id)?.active);
+    return {
+      ...pack,
+      soundIds: [...pack.soundIds],
+      activeSoundCount: active.length,
+      previewSoundId: active[0] ?? null,
+    };
+  };
   const nameTaken = (name: string, exceptId?: string) =>
     [...packs.values()].some((p) => p.name === name && p.id !== exceptId);
 
@@ -32,6 +36,7 @@ export function createMemoryPackRepository(
         id: crypto.randomUUID(),
         published: false,
         soundIds: [],
+        coverKey: null,
         createdAt: at,
         updatedAt: at,
       };
@@ -49,6 +54,12 @@ export function createMemoryPackRepository(
       const pack = packs.get(id);
       if (!pack) return null;
       pack.soundIds = [...soundIds];
+      return view(pack);
+    },
+    async setCover(id, coverKey) {
+      const pack = packs.get(id);
+      if (!pack) return null;
+      Object.assign(pack, { coverKey, updatedAt: new Date() });
       return view(pack);
     },
     async delete(id) {

@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { imageUploadBody, imageUploadErrors, webpContent, webpFileParams } from "../../http/images";
 import { errorContent, idParams, invalidRequest, jsonContent } from "../../http/openapi";
 import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
 import {
@@ -103,5 +104,44 @@ export const publicPacksRoute = createRoute({
       description: "Packs publiés, par nom, avec leur nombre de sons actifs",
       content: jsonContent(z.object({ packs: z.array(publicPackSchema) })),
     },
+  },
+});
+
+export const setPackCoverRoute = createRoute({
+  ...admin,
+  method: "put",
+  path: "/admin/packs/{id}/cover",
+  request: { params: idParams, body: imageUploadBody },
+  responses: {
+    200: pack("Visuel recadré au carré, redimensionné en 512 px et converti en WebP"),
+    400: invalidRequest,
+    ...adminAuthResponses,
+    404: notFound,
+    413: { description: "`COVER_TOO_LARGE` : plus de 2 Mio", content: errorContent },
+    ...imageUploadErrors,
+  },
+});
+
+export const deletePackCoverRoute = createRoute({
+  ...admin,
+  method: "delete",
+  path: "/admin/packs/{id}/cover",
+  request: { params: idParams },
+  responses: {
+    200: pack("Visuel retiré"),
+    400: invalidRequest,
+    ...adminAuthResponses,
+    404: notFound,
+  },
+});
+
+export const packCoverRoute = createRoute({
+  method: "get",
+  path: "/pack-covers/{file}",
+  request: { params: webpFileParams },
+  responses: {
+    200: { description: "Visuel de pack WebP 512 x 512", content: webpContent },
+    400: invalidRequest,
+    404: { description: "`COVER_NOT_FOUND`", content: errorContent },
   },
 });

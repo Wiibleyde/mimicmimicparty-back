@@ -1,4 +1,9 @@
+import { ffmpegImage, type ImageProcessor } from "../../infra/image";
+import { type ImageError, toSquareWebpUpload } from "../../infra/image-upload";
 import { prisma } from "../../infra/prisma";
+import { type Storage, type StoredFile, storage } from "../../infra/storage";
+import { limits } from "../../lib/limits";
+import { logger } from "../../lib/logger";
 import type { AdminActor } from "../admin/admin-auth";
 import { type AuditLog, auditLog } from "../audit/service";
 import { createPrismaPackRepository, type PackRepository } from "./repository";
@@ -6,15 +11,42 @@ import type { NewPack, PackError, PackPatch, PackResult } from "./types";
 
 export type PackService = ReturnType<typeof createPackService>;
 
+const COVER_PREFIX = "pack-covers/";
+
 const packTarget = (id: string) => ({ type: "pack", id });
 
 export function createPackService({
   repository,
   audit,
+  storage,
+  images,
+  newId = () => crypto.randomUUID(),
 }: {
   repository: PackRepository;
   audit: AuditLog;
+  storage: Storage;
+  images: ImageProcessor;
+  newId?: () => string;
 }) {
+  const deleteCover = (key: string | null) =>
+    key && storage.delete(key).catch((err) => logger.warn({ err, key }, "Pack cover not deleted"));
+
+  async function replaceCover(
+    actor: AdminActor,
+    id: string,
+    coverKey: string | null,
+  ): Promise<PackResult<"PACK_NOT_FOUND">> {
+    const current = await repository.findById(id);
+    const pack = current && (await repository.setCover(id, coverKey));
+    if (!current || !pack) {
+      await deleteCover(coverKey);
+      return { ok: false, code: "PACK_NOT_FOUND" };
+    }
+    await deleteCover(current.coverKey);
+    await audit.record(actor, "pack.cover", packTarget(id), { removed: coverKey === null });
+    return { ok: true, pack };
+  }
+
   return {
     list() {
       return repository.list();
@@ -22,7 +54,9 @@ export function createPackService({
 
     async listPublished() {
       const published = await repository.list({ published: true });
-      return published.filter((pack) => pack.activeSoundCount > 0);
+      return published.flatMap(({ previewSoundId, ...pack }) =>
+        previewSoundId ? [{ ...pack, previewSoundId }] : [],
+      );
     },
 
     async get(id: string): Promise<PackResult<"PACK_NOT_FOUND">> {
@@ -72,8 +106,31 @@ export function createPackService({
       return { ok: true, pack };
     },
 
+    async setCover(
+      actor: AdminActor,
+      id: string,
+      data: ArrayBuffer,
+    ): Promise<PackResult<"PACK_NOT_FOUND" | ImageError>> {
+      if (!(await repository.findById(id))) return { ok: false, code: "PACK_NOT_FOUND" };
+      const converted = await toSquareWebpUpload(data, images, limits.packCoverSize);
+      if (!converted.ok) return converted;
+      const key = `${COVER_PREFIX}${newId()}.webp`;
+      await storage.upload(key, converted.webp, "image/webp");
+      return replaceCover(actor, id, key);
+    },
+
+    removeCover(actor: AdminActor, id: string): Promise<PackResult<"PACK_NOT_FOUND">> {
+      return replaceCover(actor, id, null);
+    },
+
+    readCover(file: string): Promise<StoredFile | null> {
+      return storage.read(`${COVER_PREFIX}${file}`);
+    },
+
     async remove(actor: AdminActor, id: string): Promise<boolean> {
-      if (!(await repository.delete(id))) return false;
+      const pack = await repository.findById(id);
+      if (!pack || !(await repository.delete(id))) return false;
+      await deleteCover(pack.coverKey);
       await audit.record(actor, "pack.delete", packTarget(id));
       return true;
     },
@@ -83,4 +140,6 @@ export function createPackService({
 export const packService = createPackService({
   repository: createPrismaPackRepository(prisma),
   audit: auditLog,
+  storage,
+  images: ffmpegImage,
 });

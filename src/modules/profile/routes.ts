@@ -1,5 +1,6 @@
 import { bodyLimit } from "hono/body-limit";
 import { errorBody } from "../../http/errors";
+import { imageErrors, webpResponse } from "../../http/images";
 import { rateLimit } from "../../http/middlewares/rate-limit";
 import { createRouter } from "../../http/router";
 import { limits } from "../../lib/limits";
@@ -13,13 +14,6 @@ import {
   uploadAvatarRoute,
 } from "./route-definitions";
 import { type ProfileService, profileService } from "./service";
-import type { AvatarError } from "./types";
-
-const avatarErrors = {
-  UNSUPPORTED_FORMAT: { status: 415, message: "Formats acceptés : PNG, JPEG, WebP" },
-  INVALID_IMAGE: { status: 422, message: "L'image est illisible" },
-  IMAGE_DIMENSIONS_TOO_LARGE: { status: 422, message: "L'image dépasse 4096 px de côté" },
-} as const satisfies Record<AvatarError, { status: number; message: string }>;
 
 export function createProfileRoutes({
   profile,
@@ -50,7 +44,7 @@ export function createProfileRoutes({
     .openapi(uploadAvatarRoute, async (c) => {
       const result = await profile.setAvatar(currentAccount(c), await c.req.arrayBuffer());
       if (!result.ok) {
-        const { status, message } = avatarErrors[result.code];
+        const { status, message } = imageErrors[result.code];
         return c.json(errorBody(result.code, message), status);
       }
       return c.json(toAccountView(result.account), 200);
@@ -61,11 +55,7 @@ export function createProfileRoutes({
     .openapi(avatarRoute, async (c) => {
       const file = await profile.readAvatar(c.req.valid("param").file);
       if (!file) return c.json(errorBody("AVATAR_NOT_FOUND", "Aucun avatar à cette adresse"), 404);
-      // Un avatar fait quelques Ko : il est lu en entier en mémoire.
-      return c.body(await file.slice(0, file.size).arrayBuffer(), 200, {
-        "Content-Type": "image/webp",
-        "Cache-Control": "public, max-age=31536000, immutable",
-      });
+      return webpResponse(file);
     });
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { limits } from "../../lib/limits";
-import { brokenImages, fakeImages, PNG, profileSetup } from "./routes-fixtures";
+import { brokenImages, fakeImages, PNG } from "../../testing/image-fixtures";
+import { profileSetup } from "./routes-fixtures";
 
 type AccountBody = { pseudo: string; avatarUrl: string | null };
 

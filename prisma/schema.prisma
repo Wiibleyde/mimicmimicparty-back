@@ -229,6 +229,7 @@ model Pack {
   name       String      @unique
   accessType PackAccess  @default(FREE)
   published  Boolean     @default(false)
+  coverKey   String?
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
   sounds     PackSound[]

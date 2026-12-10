@@ -37,7 +37,7 @@ Les listes sont paginées : `page` (à partir de 1) et `pageSize` (20 par défau
 
 ## Journal d'audit (SCRUM-198)
 
-Chaque action d'administration ou de modération écrit une ligne `AuditLog` : acteur, action, cible (`targetType`, `targetId`), détails en JSON, date. Si l'écriture de cette ligne échoue, l'action reste faite et répond normalement : l'échec est journalisé et envoyé à Sentry, pour qu'un client ne rejoue pas une sanction déjà appliquée. Actions : `sound.create`, `sound.update`, `pack.create`, `pack.update`, `pack.sounds`, `pack.delete`, `sanction.create`, `sanction.lift`, `submission.accept`, `submission.reject`, `submission.request_changes`, `report.resolve`.
+Chaque action d'administration ou de modération écrit une ligne `AuditLog` : acteur, action, cible (`targetType`, `targetId`), détails en JSON, date. Si l'écriture de cette ligne échoue, l'action reste faite et répond normalement : l'échec est journalisé et envoyé à Sentry, pour qu'un client ne rejoue pas une sanction déjà appliquée. Actions : `sound.create`, `sound.update`, `pack.create`, `pack.update`, `pack.sounds`, `pack.cover`, `pack.delete`, `sanction.create`, `sanction.lift`, `submission.accept`, `submission.reject`, `submission.request_changes`, `report.resolve`.
 
 `GET /admin/audit` filtre par `actorId`, `action`, `targetType` et `targetId`, du plus récent au plus ancien.
 
@@ -121,12 +121,13 @@ Un pack a un nom unique, un type d'accès (`FREE` ou `SHOP`), un état publié, 
 
 - `GET`, `POST /admin/packs`, `GET`, `PATCH`, `DELETE /admin/packs/{id}`, `PUT /admin/packs/{id}/sounds` (`{ soundIds }`, dans l'ordre, sans doublon).
 - Publier exige au moins un son actif (422 `PACK_EMPTY`), et un pack publié ne peut pas être vidé de ses sons actifs.
-- `GET /packs`, public : packs publiés qui ont encore au moins un son actif, avec ce nombre. Un son désactivé ou supprimé ailleurs (`/admin/sounds`, traitement d'un signalement) peut vider un pack publié : il disparaît alors de la liste sans être dépublié. Les règles d'achat d'un pack `SHOP` dépendent de la boutique (SCRUM-279).
-- Dans le lobby, l'hôte choisit des packs au lancement (`start_game { packIds }`, voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232)) : seuls les packs `FREE` publiés sont jouables, un pack `SHOP` est refusé (`PACK_LOCKED`) jusqu'à SCRUM-279. Dépublier ou supprimer un pack ne touche pas une partie déjà lancée, mais refuse le lancement d'une salle qui l'avait choisi (`PACK_UNAVAILABLE`).
+- `PUT /admin/packs/{id}/cover` reçoit le visuel brut dans le corps, PNG, JPEG ou WebP, comme un avatar (voir [comptes.md](comptes.md#avatar)) : la clé admin ou la session est vérifiée avant de lire le corps, limité à 2 Mio (413 `COVER_TOO_LARGE`), 415 `UNSUPPORTED_FORMAT`, 422 `INVALID_IMAGE` ou `IMAGE_DIMENSIONS_TOO_LARGE` (plus de 4096 px de côté). L'image est recadrée au carré en 512 px, convertie en WebP et rangée dans Garage sous `pack-covers/<uuid>.webp` ; l'ancien visuel est supprimé. `DELETE /admin/packs/{id}/cover` le retire. Les deux répondent le `Pack` avec `coverUrl` (`null` sans visuel) et sont audités en `pack.cover` (`{ removed }`). Supprimer un pack supprime aussi son visuel.
+- `GET /pack-covers/{file}`, public, sert le visuel avec un cache d'un an (le nom change à chaque envoi) et `Cross-Origin-Resource-Policy: cross-origin`, 404 `COVER_NOT_FOUND`.
+- `GET /packs`, public : packs publiés qui ont encore au moins un son actif, avec ce nombre, `coverUrl` (ou `null`) et `previewUrl`, le MP3 du premier son actif dans l'ordre du pack, pour l'aperçu audio du lobby. Comme `avatarUrl`, ce sont des chemins relatifs à l'API. Un son désactivé ou supprimé ailleurs (`/admin/sounds`, traitement d'un signalement) peut vider un pack publié : il disparaît alors de la liste sans être dépublié. Les règles d'achat d'un pack `SHOP` dépendent de la boutique (SCRUM-279).
+- Dans le lobby, l'hôte choisit des packs (`update_settings { packIds }`, diffusé à la salle, voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232)) : seuls les packs `FREE` publiés sont jouables, un pack `SHOP` est refusé (`PACK_LOCKED`) jusqu'à SCRUM-279. Dépublier ou supprimer un pack ne touche pas une partie déjà lancée, mais refuse le lancement d'une salle qui l'avait choisi (`PACK_UNAVAILABLE`).
 
 ## Limites connues
 
-- Pas de visuel de pack : l'envoi d'image demande d'extraire la conversion des avatars (`src/modules/profile/service.ts`) pour la partager.
 - La fiche d'un compte n'a pas de nombre de parties jouées : aucune partie n'est enregistrée en base.
 - Une imitation n'est conservée que si le signalement arrive avant la fin du round : les prises sont effacées de la mémoire ensuite.
 - Les messages `sanction_received` et `submission_reviewed` changent le protocole : `src/lib/ws/protocol.ts` du front et [`websocket.md`](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/protocole/websocket.md) du dépôt parent sont à mettre à jour.

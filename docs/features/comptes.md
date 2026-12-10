@@ -69,9 +69,9 @@ Un cookie dont la session n'existe plus est effacé dans la réponse.
 `POST /me/avatar` reçoit l'image brute dans le corps (pas de multipart), PNG, JPEG ou WebP :
 
 1. La session est vérifiée avant de lire le corps, limité à 2 Mio (`413 AVATAR_TOO_LARGE`).
-2. Le format est reconnu à la signature du fichier, pas au `Content-Type` : `415 UNSUPPORTED_FORMAT` sinon.
+2. Le format est reconnu à la signature du fichier, pas au `Content-Type` (`src/infra/image-format.ts`) : `415 UNSUPPORTED_FORMAT` sinon.
 3. ffprobe lit les dimensions avec le démuxeur imposé par le format. `422 INVALID_IMAGE` s'il n'y arrive pas, `422 IMAGE_DIMENSIONS_TOO_LARGE` au-delà de 4096 px de côté : une petite image très grande en pixels prendrait beaucoup de mémoire une fois décodée.
-4. ffmpeg recadre l'image au carré (centre), la redimensionne en 256 px et la convertit en WebP (`src/infra/image.ts`).
+4. ffmpeg recadre l'image au carré (centre), la redimensionne en 256 px et la convertit en WebP (`src/infra/image.ts`). Les étapes 2 à 4 sont dans `src/infra/image-upload.ts`, partagé avec le visuel de pack (voir [`admin.md`](admin.md#packs-scrum-202-scrum-204)).
 5. Le fichier va dans Garage sous `avatars/<uuid>.webp`, le compte garde la clé (`avatarKey`), et l'ancien avatar est supprimé.
 
 `DELETE /me/avatar` retire l'avatar. `GET /avatars/{file}` le sert, public, avec un cache d'un an : le nom change à chaque envoi. Comme les sons, l'avatar est servi avec `Cross-Origin-Resource-Policy: cross-origin` pour que le front l'affiche avec `<img>` en dev. `avatarUrl` est un chemin relatif à l'API, que le client préfixe par l'URL de l'API.
