@@ -44,9 +44,12 @@ describe("GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3", () => {
     expect(partial.status).toBe(206);
     expect(partial.headers.get("content-range")).toBe("bytes 1-2/4");
 
-    const round = ctx.room.game.round;
-    if (round) ctx.room.game = { ...ctx.room.game, round: { ...round, revealIndex: 1 } };
+    ctx.rooms.next(ctx.room.code, ctx.host.playerId);
     expect((await ctx.router.request(takePath(ctx, first))).status).toBe(200);
+    expect((await ctx.router.request(takePath(ctx, second))).status).toBe(200);
+
+    ctx.rooms.revealPlayer(ctx.room.code, ctx.host.playerId, first);
+    expect(ctx.service.revealedTakeUrl(ctx.room)).toBe(takePath(ctx, first));
     expect((await ctx.router.request(takePath(ctx, second))).status).toBe(200);
   });
 

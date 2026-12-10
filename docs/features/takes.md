@@ -52,7 +52,7 @@ Une prise refusée en 413, 422 ou 503 libère la place : le joueur peut renvoyer
 
 ## Lecture
 
-`GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3` sert le MP3 en `audio/mpeg`, sans authentification : l'URL n'est pas devinable (`roundId` et `playerId` sont des UUID). Il ne le sert qu'en phase `reveal` du round, pour un joueur déjà révélé ou en cours de reveal (position dans `revealOrder` inférieure ou égale à `revealIndex`) : aucune prise ne fuit pendant l'imitation ni avant son tour. Sinon, ou sans prise : 404 `TAKE_NOT_FOUND`.
+`GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3` sert le MP3 en `audio/mpeg`, sans authentification : l'URL n'est pas devinable (`roundId` et `playerId` sont des UUID). Il ne le sert qu'en phase `reveal` du round, pour un joueur déjà révélé ou en cours de reveal (position dans `revealOrder` inférieure ou égale à `maxRevealIndex`, qui ne recule pas quand l'hôte revient sur un joueur, voir [game-phases.md](game-phases.md#naviguer-dans-le-reveal)) : aucune prise ne fuit pendant l'imitation ni avant son tour. Sinon, ou sans prise : 404 `TAKE_NOT_FOUND`.
 
 Mêmes en-têtes que la lecture d'un son pour `<audio>` (`Content-Length`, `Accept-Ranges`, plages `Range`, `Cross-Origin-Resource-Policy: cross-origin` sur ce `GET` seulement, voir [`sounds.md`](sounds.md#lecture-dun-son)), mais `Cache-Control: no-store` : la prise disparaît à la fin du round.
 

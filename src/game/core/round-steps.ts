@@ -36,6 +36,7 @@ export function load(state: GameState, index: number, ctx: TransitionContext): T
     skippedIds: new Set(),
     revealOrder: [],
     revealIndex: 0,
+    maxRevealIndex: 0,
     scores: {},
     deadline: ctx.now + ctx.loadingTimeoutMs,
   };
@@ -76,7 +77,11 @@ export function reveal(
   revealIndex: number,
   ctx: TransitionContext,
 ) {
-  const next = { ...round, revealIndex };
+  const next = {
+    ...round,
+    revealIndex,
+    maxRevealIndex: Math.max(round.maxRevealIndex, revealIndex),
+  };
   const playerId = revealedPlayerId(next);
   if (playerId === null) return results(state, next, ctx);
   const durationMs =

@@ -120,6 +120,28 @@ En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "ty
 | `NOT_HOST`      | L'expéditeur n'est pas l'hôte             |
 | `INVALID_PHASE` | `next` en dehors de `reveal` et `results` |
 
+## Naviguer dans le reveal
+
+L'hôte peut revenir sur un joueur déjà révélé pour rejouer sa prise, ou révéler le suivant, avec `{ "type": "reveal_player", "payload": { "playerId": "..." } }`.
+
+Le round garde deux positions dans `revealOrder` :
+
+- `revealIndex` : joueur affiché (`revealedPlayerId`, `revealedScore`, `takeUrl`). Il se déplace librement.
+- `maxRevealIndex` : dernier joueur révélé. Il ne recule jamais pendant le round. Les scores visibles (`revealOrder[0..maxRevealIndex]`) et l'accès aux prises ([takes.md](takes.md)) se basent dessus : revenir en arrière ne masque aucun score déjà montré et la prise d'un joueur déjà révélé reste lisible.
+
+Règles :
+
+- La cible doit être dans `revealOrder` à une position inférieure ou égale à `maxRevealIndex + 1` : un joueur déjà révélé, ou le prochain à révéler. On ne saute pas au-delà sans révéler les joueurs intermédiaires.
+- Chaque `reveal_player` est un nouveau reveal : nouveau `stepId`, `deadline` = durée de la prise + `revealPaddingMs`, `phase_changed` diffusé (le front relance la lecture). Viser le joueur déjà affiché rejoue sa prise.
+- À la `deadline` ou sur `next`, on passe à `revealIndex + 1` : après un retour en arrière, l'enchaînement reprend au joueur suivant (déjà révélé ou non), et `results` n'arrive qu'après le dernier joueur de `revealOrder`.
+- Départ pendant un retour en arrière : si le joueur affiché part, on passe au suivant à la même position et `maxRevealIndex` diminue de 1 (l'ordre a raccourci) ; un joueur déjà révélé mais non affiché reste dans `revealOrder`.
+
+| `error.code`            | Cas                                                          |
+| ----------------------- | ------------------------------------------------------------ |
+| `NOT_HOST`              | L'expéditeur n'est pas l'hôte                                |
+| `INVALID_PHASE`         | `reveal_player` en dehors de `reveal`                        |
+| `INVALID_REVEAL_TARGET` | Joueur absent de `revealOrder` ou au-delà du prochain joueur |
+
 ## Classement (SCRUM-126)
 
 `computeLeaderboard(rounds, playerIds)` (`src/game/core/leaderboard.ts`, pur) calcule le classement cumulé à partir des totaux de chaque round joué (`rounds[i][playerId]`).
@@ -138,11 +160,11 @@ Le score de chaque prise est calculé à la soumission (voir [scoring.md](scorin
 
 Pas de fuite avant le reveal : `visibleScores(state)` (cœur, pur) choisit les scores mis dans `phase_changed.round.scores` :
 
-| Phase                               | Scores visibles                                                            |
-| ----------------------------------- | -------------------------------------------------------------------------- |
-| `loading`, `listening`, `imitating` | aucun                                                                      |
-| `reveal`                            | joueurs déjà révélés ou en cours de reveal (`revealOrder[0..revealIndex]`) |
-| `results`, `finished`               | tous les joueurs de la partie, 0 pour un joueur sans prise                 |
+| Phase                               | Scores visibles                                                               |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| `loading`, `listening`, `imitating` | aucun                                                                         |
+| `reveal`                            | joueurs déjà révélés ou en cours de reveal (`revealOrder[0..maxRevealIndex]`) |
+| `results`, `finished`               | tous les joueurs de la partie, 0 pour un joueur sans prise                    |
 
 En `reveal`, `phase_changed.round.revealedScore` donne en plus le détail (`TakeScore`) du joueur révélé (`revealedScore(state)`, cœur, pur), `null` dans toutes les autres phases.
 
@@ -162,7 +184,7 @@ En `reveal`, `phase_changed.round.revealedScore` donne en plus le détail (`Take
 - À la fin de `imitating` (`deadline`, ou tous les joueurs non exclus ont soumis), l'ordre de reveal est tiré au hasard parmi les joueurs encore présents qui ont soumis. Les autres ne sont pas révélés (score 0 dans les résultats). Le cœur reste pur : le hasard vient de `context.random` (`Math.random` dans le runtime), mélange de Fisher-Yates.
 - Personne n'a soumis : `results` directement.
 - L'événement `submit` du cœur porte la durée de la prise (`durationMs`), bornée à `[0, imitatingMs]` et conservée dans `round.takeDurationsMs`. Le runtime la prend dans `features.durationMs` de `imitation_submitted` (SCRUM-107).
-- Un joueur qui part pendant `reveal` : s'il n'a pas encore été révélé, il est retiré de `revealOrder` et `phase_changed` est rediffusé (même phase, même `deadline`) ; si sa prise est en cours de reveal, on passe directement à la suivante (ou à `results`) ; s'il a déjà été révélé, rien ne change.
+- Un joueur qui part pendant `reveal` : s'il n'a pas encore été révélé, il est retiré de `revealOrder` et `phase_changed` est rediffusé (même phase, même `deadline`) ; si sa prise est en cours de reveal, on passe directement à la suivante (ou à `results`) ; s'il a déjà été révélé et que sa prise n'est pas celle affichée, rien ne change.
 - Le son de la prise révélée est servi à `round.takeUrl` (SCRUM-420), voir [takes.md](takes.md).
 
 ## Règles

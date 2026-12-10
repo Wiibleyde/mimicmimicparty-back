@@ -18,6 +18,12 @@ export const nextErrors = {
   INVALID_PHASE: "Rien à passer en dehors du reveal et des résultats",
 } as const;
 
+export const revealPlayerErrors = {
+  NOT_HOST: "Seul l'hôte peut choisir le joueur révélé",
+  INVALID_PHASE: "Aucun reveal en cours",
+  INVALID_REVEAL_TARGET: "Ce joueur n'est ni déjà révélé ni le prochain à révéler",
+} as const;
+
 export const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",
