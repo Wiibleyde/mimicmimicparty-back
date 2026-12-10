@@ -1,3 +1,4 @@
+import { activePlayerId, chainSourceId } from "../../game/core/chain-selectors";
 import { revealedPlayerId } from "../../game/core/selectors";
 import type { Phase } from "../../game/core/types";
 import type { Room } from "../../game/runtime/room";
@@ -8,6 +9,7 @@ import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 import { moderationService } from "../moderation/service";
 import { roomManager } from "../rooms/manager";
+import { isChainSource, isRevealed, takeUrl } from "./access";
 import { takeDemuxer } from "./formats";
 import { createTakeStore } from "./store";
 import type {
@@ -26,16 +28,6 @@ type Rooms = Pick<
 >;
 
 export type TakeService = ReturnType<typeof createTakeService>;
-
-const takeUrl = (code: string, roundId: string, playerId: string) =>
-  `/rooms/${code}/rounds/${roundId}/takes/${playerId}.mp3`;
-
-const isRevealed = (room: Room, roundId: string, playerId: string) => {
-  const { phase, round } = room.game;
-  if (phase !== "reveal" || round?.id !== roundId) return false;
-  const position = round.revealOrder.indexOf(playerId);
-  return position !== -1 && position <= round.maxRevealIndex;
-};
 
 export function createTakeService({
   rooms,
@@ -71,6 +63,16 @@ export function createTakeService({
     }
   }
 
+  function storedTakeUrl(
+    room: Room,
+    playerId: string,
+    allowed: (room: Room, roundId: string, playerId: string) => boolean,
+  ): string | null {
+    const roundId = room.game.round?.id;
+    if (!roundId || !allowed(room, roundId, playerId)) return null;
+    return store.get(room.code, roundId, playerId) ? takeUrl(room.code, roundId, playerId) : null;
+  }
+
   function check({ code, roundId, sessionToken }: TakeTarget): CheckTakeResult {
     const room = rooms.get(code);
     if (!room) return { ok: false, code: "ROOM_NOT_FOUND" };
@@ -78,6 +80,9 @@ export function createTakeService({
     if (!session) return { ok: false, code: "INVALID_SESSION" };
     if (room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
     if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
+    if (room.game.round?.chain && activePlayerId(room.game) !== session.playerId) {
+      return { ok: false, code: "INVALID_PHASE" };
+    }
     return { ok: true, playerId: session.playerId };
   }
 
@@ -114,7 +119,10 @@ export function createTakeService({
     /** Le MP3 n'est servi qu'en `reveal`, une fois le joueur révélé : rien ne fuit pendant l'imitation. */
     playable(code: string, roundId: string, playerId: string): ArrayBuffer | undefined {
       const room = rooms.get(code);
-      if (!room || !isRevealed(room, roundId, playerId)) return undefined;
+      if (!room) return undefined;
+      if (!isRevealed(room, roundId, playerId) && !isChainSource(room, roundId, playerId)) {
+        return undefined;
+      }
       return store.get(code, roundId, playerId);
     },
 
@@ -123,11 +131,17 @@ export function createTakeService({
     },
 
     revealedTakeUrl(room: Room): string | null {
-      const { phase, round } = room.game;
-      const playerId = round && revealedPlayerId(round);
-      if (phase !== "reveal" || !round || !playerId) return null;
-      if (!store.get(room.code, round.id, playerId)) return null;
-      return takeUrl(room.code, round.id, playerId);
+      const playerId = room.game.round && revealedPlayerId(room.game.round);
+      return playerId ? storedTakeUrl(room, playerId, isRevealed) : null;
+    },
+
+    revealedTakeUrlOf(room: Room, playerId: string): string | null {
+      return storedTakeUrl(room, playerId, isRevealed);
+    },
+
+    sourceTakeUrl(room: Room): string | null {
+      const playerId = room.game.round && chainSourceId(room.game.round);
+      return playerId ? storedTakeUrl(room, playerId, isChainSource) : null;
     },
   };
 }

@@ -31,13 +31,13 @@ describe("roomManager.updateSettings", () => {
     const notified: Room[] = [];
     rooms.onSettingsChange((changed) => notified.push(changed));
 
-    expect(room.settings).toEqual({ packIds: [] });
+    expect(room.settings).toEqual({ packIds: [], mode: "classic" });
     rooms.updateSettings(room.code, playerId, { packIds: ["animals", "tiny"] });
     rooms.updateSettings(room.code, playerId, { packIds: ["animals", "tiny"] });
     rooms.updateSettings(room.code, playerId, { packIds: [] });
 
     expect(notified).toEqual([room, room]);
-    expect(room.settings).toEqual({ packIds: [] });
+    expect(room.settings).toEqual({ packIds: [], mode: "classic" });
   });
 
   test("refuse un invité et une partie lancée", async () => {
@@ -54,7 +54,7 @@ describe("roomManager.updateSettings", () => {
       ok: false,
       code: "GAME_ALREADY_STARTED",
     });
-    expect(room.settings).toEqual({ packIds: ["animals"] });
+    expect(room.settings).toEqual({ packIds: ["animals"], mode: "classic" });
   });
 });
 

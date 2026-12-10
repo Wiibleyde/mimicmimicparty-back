@@ -6,6 +6,7 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | `src/game/core/types.ts`            | Types de l'état, des événements et des effets                               |
 | `src/game/core/machine.ts`          | `transition(state, event, context)` : fonction pure, nouvel état + effets   |
+| `src/game/core/round-events.ts`     | Fin d'une phase (timer ou `next`) et départ d'un joueur                     |
 | `src/game/core/round-steps.ts`      | Entrée dans chaque phase d'un round (chargement, écoute, imitation, reveal) |
 | `src/game/core/selectors.ts`        | Lecture de l'état : joueur révélé, score révélé, scores visibles            |
 | `src/game/core/favorites.ts`        | Coups de cœur : vote autorisé, décompte de la manche, totaux de la partie   |
@@ -39,11 +40,12 @@ Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le tirage des sons. Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#packs-de-la-partie-scrum-232)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Mode classique :
 
 | Paramètre         | Valeur |
 | ----------------- | ------ |
 | `rounds`          | 3      |
+| `minPlayers`      | 1      |
 | `uniqueSounds`    | oui    |
 | `wheelMs`         | 6 s    |
 | `listeningMs`     | 10 s   |
@@ -59,7 +61,7 @@ Un mode (`GameMode`) fixe le nombre de rounds, la durée de chaque phase et le t
 
 Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir un autre au lancement (`start_game { rounds }`, entier de 1 à `limits.maxRounds` = 10, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)). Il est gardé dans l'état de la partie (`GameState.rounds`), le mode partagé n'est pas modifié ; `play_again` le remet à la valeur du mode.
 
-`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/` et à le passer à `createRoomManager({ mode })`.
+`uniqueSounds` : ne pas rejouer un son dans la même partie, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent. Ces valeurs sont provisoires, en attendant les sons (durée d'écoute) et le scoring. Ajouter un mode revient à ajouter un fichier dans `src/game/modes/`, à l'inscrire dans `gameModes` (`game-modes.ts`) et dans `GameModeId`.
 
 ## Messages
 
@@ -90,7 +92,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 }
 ```
 
-- `round` vaut `null` en `lobby`. `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
+- `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic` ou `telephone`). `chain` : état de la chaîne en Téléphone arabe, `null` en classique (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.

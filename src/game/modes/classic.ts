@@ -3,6 +3,7 @@ import type { GameMode } from "../core/types";
 export const classicMode: GameMode = {
   id: "classic",
   rounds: 3,
+  minPlayers: 1,
   uniqueSounds: true,
   durations: {
     wheelMs: 6_000,

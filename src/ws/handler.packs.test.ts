@@ -20,14 +20,17 @@ describe("serveur WebSocket : packs de la partie", () => {
     const iris = await openClientInRoom(guest.token);
 
     paul.ws.send(JSON.stringify({ type: "update_settings", payload: { packIds: ["a", "b"] } }));
-    const selected: ServerMessage = { type: "settings_updated", payload: { packIds: ["a", "b"] } };
+    const selected: ServerMessage = {
+      type: "settings_updated",
+      payload: { packIds: ["a", "b"], mode: "classic" },
+    };
     expect(await nextAfterPlayers(paul.next)).toEqual(selected);
     expect(await nextAfterPlayers(iris.next)).toEqual(selected);
 
     iris.ws.send(JSON.stringify({ type: "update_settings", payload: { packIds: [] } }));
     expect(await nextAfterPlayers(iris.next)).toEqual({
       type: "error",
-      payload: { code: "NOT_HOST", message: "Seul l'hôte peut choisir les packs" },
+      payload: { code: "NOT_HOST", message: "Seul l'hôte peut changer les réglages de la partie" },
     });
 
     const late = roomManager.join(host.room.code, "Jade");
