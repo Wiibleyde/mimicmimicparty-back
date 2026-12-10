@@ -2,9 +2,10 @@ import { bodyLimit } from "hono/body-limit";
 import { errorBody } from "../../http/errors";
 import { sendRanged } from "../../http/range";
 import { createRouter } from "../../http/router";
-import { env } from "../../lib/env";
 import { limits } from "../../lib/limits";
-import { adminAuth } from "./admin-auth";
+import { type AdminAuthOptions, adminActor, adminAuth } from "../admin/admin-auth";
+import { adminAuthOptions } from "../admin/auth-options";
+import { type AuditLog, auditLog } from "../audit/service";
 import {
   addSoundRoute,
   featuresRoute,
@@ -20,7 +21,7 @@ const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 const soundNotFound = errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id");
 
-const addErrors = {
+export const addSoundErrors = {
   FILE_TOO_LARGE: { status: 413, message: "Le fichier dépasse 5 Mio" },
   UNSUPPORTED_FORMAT: { status: 415, message: "Formats acceptés : MP3, WAV, OGG, FLAC" },
   INVALID_AUDIO: { status: 422, message: "Le fichier audio est illisible" },
@@ -34,12 +35,16 @@ function toBody({ createdAt, updatedAt, ...sound }: SoundView) {
   return { ...sound, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
 }
 
+const soundTarget = (id: string) => ({ type: "sound", id });
+
 export function createSoundRoutes({
   service,
-  adminApiKey,
+  auth,
+  audit,
 }: {
   service: SoundService;
-  adminApiKey: () => string | undefined;
+  auth: AdminAuthOptions;
+  audit: AuditLog;
 }) {
   const router = createRouter();
   router.openAPIRegistry.registerComponent("securitySchemes", "adminApiKey", {
@@ -47,12 +52,13 @@ export function createSoundRoutes({
     scheme: "bearer",
     description: "Valeur de `ADMIN_API_KEY`",
   });
-  router.use("/admin/*", adminAuth(adminApiKey));
+  router.use("/admin/sounds/*", ...adminAuth("sounds", auth));
   router.post(
     "/admin/sounds",
     bodyLimit({
       maxSize: limits.soundMaxBytes + MULTIPART_OVERHEAD_BYTES,
-      onError: (c) => c.json(errorBody("FILE_TOO_LARGE", addErrors.FILE_TOO_LARGE.message), 413),
+      onError: (c) =>
+        c.json(errorBody("FILE_TOO_LARGE", addSoundErrors.FILE_TOO_LARGE.message), 413),
     }),
   );
 
@@ -76,9 +82,12 @@ export function createSoundRoutes({
         category: form.category || null,
       });
       if (!result.ok) {
-        const { status, message } = addErrors[result.code];
+        const { status, message } = addSoundErrors[result.code];
         return c.json(errorBody(result.code, message), status);
       }
+      await audit.record(adminActor(c), "sound.create", soundTarget(result.sound.id), {
+        name: result.sound.name,
+      });
       return c.json(toBody(result.sound), 201);
     })
     .openapi(listSoundsRoute, async (c) => {
@@ -93,13 +102,18 @@ export function createSoundRoutes({
     })
     .openapi(updateSoundRoute, async (c) => {
       const { category: newCategory, ...patch } = c.req.valid("json");
-      const result = await service.update(c.req.valid("param").id, {
+      const { id } = c.req.valid("param");
+      const changes = {
         ...patch,
         ...(newCategory !== undefined && { category: newCategory || null }),
-      });
-      if (result.ok) return c.json(toBody(result.sound), 200);
+      };
+      const result = await service.update(id, changes);
+      if (result.ok) {
+        await audit.record(adminActor(c), "sound.update", soundTarget(id), changes);
+        return c.json(toBody(result.sound), 200);
+      }
       if (result.code === "NAME_TAKEN") {
-        return c.json(errorBody(result.code, addErrors.NAME_TAKEN.message), 409);
+        return c.json(errorBody(result.code, addSoundErrors.NAME_TAKEN.message), 409);
       }
       return c.json(soundNotFound, 404);
     })
@@ -116,5 +130,6 @@ export function createSoundRoutes({
 
 export const soundRoutes = createSoundRoutes({
   service: soundService,
-  adminApiKey: () => env.adminApiKey,
+  auth: adminAuthOptions,
+  audit: auditLog,
 });

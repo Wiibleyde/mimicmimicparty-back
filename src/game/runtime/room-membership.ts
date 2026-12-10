@@ -187,5 +187,17 @@ export function createRoomMembership({
     },
 
     leave,
+
+    /** Retire un compte de toutes ses salles, et renvoie les ids de joueur qu'il y occupait. */
+    leaveAccount(userId: string): string[] {
+      const left: string[] = [];
+      for (const room of [...rooms.values()]) {
+        const player = room.players.find((p) => p.userId === userId);
+        if (!player) continue;
+        leave(room.code, player.id);
+        left.push(player.id);
+      }
+      return left;
+    },
   };
 }

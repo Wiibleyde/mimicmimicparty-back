@@ -8,7 +8,8 @@ export type UploadTakeError =
   | "UNSUPPORTED_FORMAT"
   | "TAKE_ALREADY_UPLOADED"
   | "INVALID_AUDIO"
-  | "SERVER_BUSY";
+  | "SERVER_BUSY"
+  | "ACCOUNT_MUTED";
 
 export type CheckTakeResult =
   | { ok: true; playerId: string }

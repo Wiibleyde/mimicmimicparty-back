@@ -2,16 +2,16 @@
 
 Les sons à imiter sont stockés dans Garage, et leurs features de référence (contour de pitch, onsets) en base, dans la table `Sound`. Un son s'ajoute par une route admin ou par un import en lot. Conception : [ADR 0008](../adr/0008-catalogue-de-sons-et-scoring.md). Calcul des features : [scoring.md](scoring.md).
 
-| Fichier                                   | Rôle                                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `prisma/schema.prisma`                    | Modèle `Sound`                                                                                             |
-| `src/infra/audio.ts`                      | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture (lancement dans `src/infra/ffmpeg.ts`)  |
-| `src/modules/sounds/repository.ts`        | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                |
-| `src/modules/sounds/analysis.ts`          | Contrôles d'un fichier (format, durée, silence, onsets), features et MP3 de lecture                        |
-| `src/modules/sounds/service.ts`           | Ajout d'un son (analyse, Garage, base), liste, modification                                                |
-| `src/modules/sounds/route-definitions.ts` | Déclaration OpenAPI des routes `/admin/sounds` (clé admin, `admin-auth.ts`) et `/sounds/{id}/playback.mp3` |
-| `src/modules/sounds/routes.ts`            | Handlers de ces routes                                                                                     |
-| `scripts/sounds-import.ts`                | `bun run sounds:import <dossier>`                                                                          |
+| Fichier                                   | Rôle                                                                                                           |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                    | Modèle `Sound`                                                                                                 |
+| `src/infra/audio.ts`                      | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture (lancement dans `src/infra/ffmpeg.ts`)      |
+| `src/modules/sounds/repository.ts`        | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                    |
+| `src/modules/sounds/analysis.ts`          | Contrôles d'un fichier (format, durée, silence, onsets), features et MP3 de lecture                            |
+| `src/modules/sounds/service.ts`           | Ajout d'un son (analyse, Garage, base), liste, modification                                                    |
+| `src/modules/sounds/route-definitions.ts` | Déclaration OpenAPI des routes `/admin/sounds` (rôle admin ou clé, `adminAuth`) et `/sounds/{id}/playback.mp3` |
+| `src/modules/sounds/routes.ts`            | Handlers de ces routes                                                                                         |
+| `scripts/sounds-import.ts`                | `bun run sounds:import <dossier>`                                                                              |
 
 ## Stockage
 
@@ -35,7 +35,7 @@ ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte qu
 
 ## Routes admin
 
-Toutes les routes `/admin` exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>` (schéma `Bearer` sans tenir compte de la casse). Sans `ADMIN_API_KEY` configurée, elles répondent 404 comme une route inexistante ; avec une clé absente ou fausse, 401 `UNAUTHORIZED`. La clé est comparée en temps constant. Elle sera remplacée par les rôles quand les comptes existeront (SCRUM-228).
+Les routes `/admin/sounds` sont réservées au rôle `ADMIN` : session d'un compte admin, ou en-tête `Authorization: Bearer <ADMIN_API_KEY>` pour les scripts (schéma `Bearer` sans tenir compte de la casse, clé comparée en temps constant). Sans authentification : 401 `UNAUTHENTICATED` ; clé fausse ou non configurée : 401 `UNAUTHORIZED` ; autre rôle : 403 `FORBIDDEN`. Ajouts et modifications sont écrits dans le journal d'audit. Voir [`admin.md`](admin.md).
 
 | Route                             | Corps                                                                                                       | Réponse                          |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- |

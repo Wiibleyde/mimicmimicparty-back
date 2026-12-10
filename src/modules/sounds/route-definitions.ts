@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { binarySchema, errorContent, rangeHeaders } from "../../http/openapi";
+import { errorContent, idParams, mp3Content, rangeHeaders } from "../../http/openapi";
+import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
 import {
   aliasesSchema,
   categorySchema,
@@ -9,18 +10,11 @@ import {
 } from "./schemas";
 
 const soundContent = { "application/json": { schema: soundSchema } };
-const authResponses = {
-  401: { description: "`UNAUTHORIZED` : clé admin absente ou fausse", content: errorContent },
-  404: { description: "`NOT_FOUND` : `ADMIN_API_KEY` n'est pas configurée", content: errorContent },
-} as const;
-const security = [{ adminApiKey: [] }];
-const idParams = z.object({ id: z.uuid() });
-const mp3Content = { "audio/mpeg": { schema: binarySchema } };
 
 export const addSoundRoute = createRoute({
   method: "post",
   path: "/admin/sounds",
-  security,
+  security: adminSecurity,
   request: {
     body: {
       required: true,
@@ -46,7 +40,7 @@ export const addSoundRoute = createRoute({
   responses: {
     201: { description: "Son ajouté, features calculées", content: soundContent },
     400: { description: "`INVALID_REQUEST`", content: errorContent },
-    ...authResponses,
+    ...adminAuthResponses,
     409: {
       description: "`NAME_TAKEN` : un son porte déjà ce nom (casse ignorée)",
       content: errorContent,
@@ -68,20 +62,20 @@ export const addSoundRoute = createRoute({
 export const listSoundsRoute = createRoute({
   method: "get",
   path: "/admin/sounds",
-  security,
+  security: adminSecurity,
   responses: {
     200: {
       description: "Tous les sons, actifs ou non, du plus récent au plus ancien",
       content: { "application/json": { schema: z.object({ sounds: z.array(soundSchema) }) } },
     },
-    ...authResponses,
+    ...adminAuthResponses,
   },
 });
 
 export const featuresRoute = createRoute({
   method: "get",
   path: "/admin/sounds/{id}/features",
-  security,
+  security: adminSecurity,
   request: { params: idParams },
   responses: {
     200: {
@@ -89,10 +83,9 @@ export const featuresRoute = createRoute({
       content: { "application/json": { schema: z.object({ features: soundFeaturesSchema }) } },
     },
     400: { description: "`INVALID_REQUEST` : id invalide", content: errorContent },
-    401: authResponses[401],
+    ...adminAuthResponses,
     404: {
-      description:
-        "`SOUND_NOT_FOUND` (id inconnu ou features invalides), ou `NOT_FOUND` si `ADMIN_API_KEY` n'est pas configurée",
+      description: "`SOUND_NOT_FOUND` : id inconnu ou features invalides",
       content: errorContent,
     },
   },
@@ -101,7 +94,7 @@ export const featuresRoute = createRoute({
 export const updateSoundRoute = createRoute({
   method: "patch",
   path: "/admin/sounds/{id}",
-  security,
+  security: adminSecurity,
   request: {
     params: idParams,
     body: {
@@ -125,11 +118,8 @@ export const updateSoundRoute = createRoute({
   responses: {
     200: { description: "Son modifié", content: soundContent },
     400: { description: "`INVALID_REQUEST`", content: errorContent },
-    ...authResponses,
-    404: {
-      description: "`SOUND_NOT_FOUND`, ou `NOT_FOUND` si `ADMIN_API_KEY` n'est pas configurée",
-      content: errorContent,
-    },
+    ...adminAuthResponses,
+    404: { description: "`SOUND_NOT_FOUND`", content: errorContent },
     409: { description: "`NAME_TAKEN` : un autre son porte déjà ce nom", content: errorContent },
   },
 });
