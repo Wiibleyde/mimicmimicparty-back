@@ -44,3 +44,13 @@ export function createClientIpResolver({ header, trustedProxies }: ClientIpConfi
     return client;
   };
 }
+
+export function warnMissingClientIp(
+  config: { nodeEnv: string; header?: string },
+  log: { warn: (message: string) => void },
+) {
+  if (config.nodeEnv !== "production" || config.header) return;
+  log.warn(
+    "CLIENT_IP_HEADER is not set: behind a reverse proxy, every client shares the proxy's rate limit quota",
+  );
+}

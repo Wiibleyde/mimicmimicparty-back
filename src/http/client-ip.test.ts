@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createClientIpResolver } from "./client-ip";
+import { createClientIpResolver, warnMissingClientIp } from "./client-ip";
 
 const client = "203.0.113.7";
 const reverseProxy = "172.18.0.2";
@@ -79,5 +79,22 @@ describe("IP du client", () => {
     expect(() => createClientIpResolver({ header: "X-Forwarded-For", trustedProxies: [] })).toThrow(
       "CLIENT_IP_HEADER",
     );
+  });
+});
+
+describe("avertissement d'IP client", () => {
+  const warnings = (config: Parameters<typeof warnMissingClientIp>[0]) => {
+    const messages: string[] = [];
+    warnMissingClientIp(config, { warn: (message) => messages.push(message) });
+    return messages;
+  };
+
+  test("prévient une fois en production sans en-tête", () => {
+    expect(warnings({ nodeEnv: "production" })).toHaveLength(1);
+  });
+
+  test("se tait en production avec un en-tête, et hors production", () => {
+    expect(warnings({ nodeEnv: "production", header: "X-Forwarded-For" })).toEqual([]);
+    expect(warnings({ nodeEnv: "development" })).toEqual([]);
   });
 });

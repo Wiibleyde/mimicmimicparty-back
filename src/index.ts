@@ -1,6 +1,7 @@
 import "./infra/telemetry";
 import "./infra/sentry";
 import { app } from "./http/app";
+import { warnMissingClientIp } from "./http/client-ip";
 import { observeActiveRooms } from "./infra/metrics";
 import { prisma } from "./infra/prisma";
 import { storage } from "./infra/storage";
@@ -22,6 +23,8 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
     }
   });
 }
+
+warnMissingClientIp({ nodeEnv: env.nodeEnv, header: env.clientIpHeader }, logger);
 
 await prisma.$queryRaw`SELECT 1`;
 await storage.check();
