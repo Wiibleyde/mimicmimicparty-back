@@ -236,6 +236,8 @@ jobs:
           load: true
           tags: mimic-back:scan
           build-args: SENTRY_RELEASE=${{ inputs.version || github.sha }}
+          # Sinon `apk upgrade` sort du cache et les correctifs Alpine n'arrivent jamais
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: cp .env.example .env
@@ -273,6 +275,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           build-args: SENTRY_RELEASE=${{ inputs.version || github.sha }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Sinon `apk upgrade` sort du cache et les correctifs Alpine n'arrivent jamais
+          no-cache-filters: runtime
           cache-from: type=gha
 
   docker:
