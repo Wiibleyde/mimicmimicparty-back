@@ -117,7 +117,7 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 - entrée en `loading` : `ready_progress` ;
 - entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
 - entrée en `results` : `round_results`, `leaderboard` puis `favorites` ;
-- entrée en `finished` : `leaderboard` (classement final), `favorites` puis `titles`.
+- entrée en `finished` : `leaderboard` (classement final), `favorites`, `titles` puis `replay_takes` ([takes.md](takes.md#replay-des-meilleures-prises-scrum-225)).
 
 Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results`, `leaderboard` et `favorites` en `results`, `leaderboard`, `favorites` et `titles` en `finished`).
 
@@ -308,7 +308,7 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 
 ## Titres de fin de partie : le plus drôle (SCRUM-224)
 
-Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`). Elle est sautée s'il reste moins de 2 joueurs.
+Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`, sauf les meilleures). Elle est sautée s'il reste moins de 2 joueurs.
 
 Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 
@@ -330,6 +330,26 @@ Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 { "type": "titles", "payload": { "titles": [{ "id": "funniest", "playerIds": ["<joueur>"] }] } }
 ```
 
+- Le titre `funniest`, s'il est décerné, est toujours le premier de la liste ; les [titres automatiques](#titres-automatiques-scrum-222) suivent.
 - Le titre `funniest` va au joueur le plus voté. En cas d'égalité, il est partagé : `playerIds` contient tous les ex æquo, dans l'ordre des joueurs de la partie.
-- Sans aucun vote valide, `titles` est vide.
+- Sans aucun vote valide, `funniest` est absent.
 - `titles` est dans `GameState` (`src/game/core/titles.ts`), remis à zéro au lancement d'une partie.
+
+## Titres automatiques (SCRUM-222)
+
+À l'entrée en `finished`, `computeTitles` (`src/game/core/titles.ts`, pur) ajoute des titres calculés à partir des sous-scores de la partie. Le catalogue `AUTOMATIC_TITLES` les décrit, dans leur ordre d'attribution :
+
+| `id`            | Mesure (moyenne des rounds joués) | Gagnant      | Seuil           |
+| --------------- | --------------------------------- | ------------ | --------------- |
+| `most_accurate` | score de mélodie (`pitch`)        | le plus haut | au moins 50     |
+| `steadiest`     | score de rythme (`rhythm`)        | le plus haut | au moins 50     |
+| `latest`        | retard moyen (`offsetMs`)         | le plus haut | au moins 300 ms |
+| `earliest`      | retard moyen (`offsetMs`)         | le plus bas  | au plus -100 ms |
+
+- `offsetMs` est le retard moyen des attaques sur le son écouté : `shiftMs + meanOffsetMs` du score de rythme ([scoring.md](scoring.md)), calculé à la soumission et gardé dans `round.offsetsMs`. Il ne change pas le score et n'est pas diffusé. Le seuil de `latest` est au-dessus d'un temps de réaction normal.
+- À l'entrée en `results`, les sous-scores de chaque prise du round sont ajoutés à `roundTakes`, remis à zéro comme `roundTotals`. Un round sans prise ne compte pas dans la moyenne.
+- Un joueur reçoit au plus un titre, `funniest` compris : un joueur déjà titré est ignoré et le titre passe au suivant s'il atteint le seuil. Le nombre de titres ne dépasse donc jamais le nombre de joueurs.
+- Un titre automatique va à un seul joueur. À mesure égale, le score total le plus haut l'emporte, puis l'ordre du classement.
+- En [Son mystère](son-mystere.md), les prises ne sont pas notées : seul `funniest` peut être décerné.
+- Une mesure connue pour moins de deux joueurs ne donne pas de titre : un joueur seul n'en reçoit aucun.
+- Les libellés et les icônes sont dans le front, qui ignore un `id` inconnu. Ajouter un titre : une entrée dans le catalogue, son libellé dans le front, et le type dans les deux `protocol.ts`.

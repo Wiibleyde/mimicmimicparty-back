@@ -101,6 +101,7 @@ export async function playingRoom(mode = quickMode, autoReady = true) {
 export async function revealingRoom(
   random: () => number,
   durations: Partial<GameMode["durations"]> = {},
+  features = take,
 ) {
   const rooms = testRoomManager({
     mode: {
@@ -124,6 +125,6 @@ export async function revealingRoom(
   const roundId = room.game.round?.id ?? "";
   for (const id of [aliceId, bob.playerId]) rooms.ready(room.code, id, roundId);
   await waitFor(() => room.game.phase === "imitating");
-  for (const id of [aliceId, bob.playerId]) rooms.submit(room.code, id, roundId, take);
+  for (const id of [aliceId, bob.playerId]) rooms.submit(room.code, id, roundId, features);
   return { rooms, room, aliceId, bobId: bob.playerId };
 }

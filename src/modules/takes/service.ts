@@ -12,6 +12,7 @@ import { moderationService } from "../moderation/service";
 import { roomManager } from "../rooms/manager";
 import { isChainSource, isMysteryTake, isRevealed, takeUrl } from "./access";
 import { takeDemuxer } from "./formats";
+import { createReplays } from "./replays";
 import { createTakeStore } from "./store";
 import type {
   CheckTakeResult,
@@ -25,7 +26,7 @@ const ROUND_OVER_PHASES: Phase[] = ["results", "finished", "lobby"];
 
 type Rooms = Pick<
   ReturnType<typeof createRoomManager>,
-  "get" | "authenticate" | "onPhaseChange" | "onRoomClosed" | "recordTakeAudio"
+  "get" | "authenticate" | "onPhaseChange" | "onPlayersChange" | "onRoomClosed" | "recordTakeAudio"
 >;
 
 export type TakeService = ReturnType<typeof createTakeService>;
@@ -42,6 +43,8 @@ export function createTakeService({
   isMuted?: (userId: string) => Promise<boolean>;
 }) {
   const store = createTakeStore();
+  // Abonné avant le nettoyage ci-dessous : il lit les prises du round avant leur suppression.
+  const replays = createReplays(rooms, store.get);
   let transcoding = 0;
 
   rooms.onPhaseChange((room) => {
@@ -90,6 +93,7 @@ export function createTakeService({
 
   return {
     check,
+    replays,
 
     async upload(input: UploadTakeInput): Promise<UploadTakeResult> {
       const checked = check(input);
@@ -124,12 +128,14 @@ export function createTakeService({
       const room = rooms.get(code);
       if (!room) return undefined;
       const allowed = [isRevealed, isChainSource, isMysteryTake];
-      if (!allowed.some((rule) => rule(room, roundId, playerId))) return undefined;
+      if (!allowed.some((rule) => rule(room, roundId, playerId))) {
+        return replays.audio(code, roundId, playerId);
+      }
       return store.get(code, roundId, playerId);
     },
 
     recording(code: string, roundId: string, playerId: string): ArrayBuffer | undefined {
-      return store.get(code, roundId, playerId);
+      return store.get(code, roundId, playerId) ?? replays.audio(code, roundId, playerId);
     },
 
     revealedTakeUrl(room: Room): string | null {

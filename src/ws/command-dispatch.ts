@@ -3,12 +3,14 @@ import type { Session } from "../game/runtime/room";
 import type { StartOptions } from "../game/runtime/room-results";
 import type { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
+import { takeService } from "../modules/takes/service";
 import {
   favoriteErrors,
   guessErrors,
   nextErrors,
   playAgainErrors,
   playbackErrors,
+  replayErrors,
   revealPlayerErrors,
   settingsErrors,
   startErrorMessage,
@@ -16,6 +18,7 @@ import {
   submitErrors,
 } from "./error-messages";
 import type { ClientMessage } from "./protocol";
+import { replayTakes } from "./room-messages";
 import { broadcast, send, sendError } from "./sockets";
 
 type Log = typeof logger;
@@ -86,6 +89,21 @@ export function dispatchCommand(
     case "play_again": {
       const replayed = roomManager.playAgain(code, playerId);
       if (!replayed.ok) sendError(ws, replayed.code, playAgainErrors[replayed.code]);
+      break;
+    }
+    case "keep_takes": {
+      takeService.replays.setKeepTakes(code, playerId, message.payload.keep);
+      const room = roomManager.get(code);
+      if (room?.game.phase === "finished") broadcast(room, replayTakes(room));
+      break;
+    }
+    case "replay_control": {
+      const replay = takeService.replays.control(code, playerId, message.payload);
+      if (!replay.ok) {
+        sendError(ws, "INVALID_REPLAY", replayErrors[replay.reason]);
+        break;
+      }
+      broadcast(replay.room, { type: "replay_state", payload: replay.state });
       break;
     }
     case "ready": {

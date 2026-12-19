@@ -157,6 +157,31 @@ describe("parseClientMessage", () => {
     ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
   });
 
+  test("parse un replay_control et refuse une position hors limites", () => {
+    const payload = { roundId: "r", playerId: "p", positionMs: 1_500, playing: true };
+    expect(parseClientMessage(JSON.stringify({ type: "replay_control", payload }))).toEqual({
+      ok: true,
+      message: { type: "replay_control", payload },
+    });
+    for (const positionMs of [-1, 60_001, "0", null]) {
+      const invalid = { ...payload, positionMs };
+      expect(
+        parseClientMessage(JSON.stringify({ type: "replay_control", payload: invalid })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
+  test("refuse un keep_takes sans booléen", () => {
+    expect(parseClientMessage('{"type":"keep_takes","payload":{"keep":false}}')).toEqual({
+      ok: true,
+      message: { type: "keep_takes", payload: { keep: false } },
+    });
+    expect(parseClientMessage('{"type":"keep_takes","payload":{"keep":"non"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
+  });
+
   test("parse un reveal_player et refuse un playerId manquant", () => {
     expect(parseClientMessage('{"type":"reveal_player","payload":{"playerId":"p1"}}')).toEqual({
       ok: true,

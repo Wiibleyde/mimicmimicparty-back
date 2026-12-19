@@ -19,6 +19,7 @@ export function initialState(mode: GameMode): GameState {
     soundIds: [],
     roundTotals: [],
     roundFavorites: [],
+    roundTakes: [],
     funnyVotes: new Map(),
     titles: [],
   };
@@ -39,6 +40,7 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
         advance,
         roundTotals: [],
         roundFavorites: [],
+        roundTakes: [],
         funnyVotes: new Map<string, string>(),
         titles: [],
       };
@@ -70,7 +72,8 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
       const durationMs = takeDuration(state, event.durationMs);
       const takeDurationsMs = new Map(round.takeDurationsMs).set(event.playerId, durationMs);
       const scores = { ...round.scores, [event.playerId]: event.score };
-      const next = { ...round, takeDurationsMs, scores };
+      const offsetsMs = { ...round.offsetsMs, [event.playerId]: event.offsetMs ?? null };
+      const next = { ...round, takeDurationsMs, scores, offsetsMs };
       if (allSubmitted(next, state.playerIds)) return startReveals(state, next, ctx);
       return unchanged({ ...state, round: next });
     }

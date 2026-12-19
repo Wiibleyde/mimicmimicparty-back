@@ -94,6 +94,7 @@ export function chainSubmit(
       takeDuration(state, event.durationMs),
     ),
     scores: { ...round.scores, [playerId]: event.score },
+    offsetsMs: { ...round.offsetsMs, [playerId]: event.offsetMs ?? null },
   };
   const linked: ChainState = {
     ...chain,
