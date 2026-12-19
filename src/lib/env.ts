@@ -1,3 +1,5 @@
+const livekitUrl = process.env.LIVEKIT_URL;
+
 export const env = {
   port: Number(process.env.PORT ?? 3000),
   nodeEnv: process.env.NODE_ENV ?? "development",
@@ -15,6 +17,12 @@ export const env = {
     .map((entry) => entry.trim())
     .filter(Boolean),
   adminApiKey: process.env.ADMIN_API_KEY || undefined,
+  livekit: {
+    url: livekitUrl,
+    apiUrl: process.env.LIVEKIT_API_URL || livekitUrl?.replace(/^ws/, "http"),
+    apiKey: process.env.LIVEKIT_API_KEY,
+    apiSecret: process.env.LIVEKIT_API_SECRET,
+  },
   databaseUrl: process.env.DATABASE_URL,
   garageAdmin: {
     url: process.env.GARAGE_ADMIN_URL,

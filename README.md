@@ -108,6 +108,10 @@ Catalogue de sons (table `Sound`, fichiers dans Garage), routes `/admin/sounds` 
 
 Envoi de l'enregistrement d'une imitation (`POST /rooms/{code}/rounds/{roundId}/take`, avant `imitation_submitted`), converti en MP3 et servi pendant le round pour le reveal : [`docs/features/takes.md`](docs/features/takes.md).
 
+## Chat vocal
+
+Chat vocal entre joueurs par LiveKit, désactivé sans les variables `LIVEKIT_*` : [`docs/features/chat-vocal.md`](docs/features/chat-vocal.md).
+
 ## Scoring
 
 Features d'un son (contour de pitch, onsets) et scores de pitch et de rythme, en TypeScript pur dans `src/game/scoring/` :

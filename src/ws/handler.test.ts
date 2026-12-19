@@ -35,13 +35,14 @@ describe("serveur WebSocket", () => {
             avatarUrl: null,
             lobbyReady: false,
             connected: true,
+            voiceMuted: false,
           },
         ],
       },
     });
     expect(await next()).toEqual({
       type: "settings_updated",
-      payload: { packIds: [], mode: "classic" },
+      payload: { packIds: [], mode: "classic", voiceChatMode: "between_rounds" },
     });
     expect(await next()).toEqual({
       type: "phase_changed",

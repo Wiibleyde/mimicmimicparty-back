@@ -54,6 +54,7 @@ const newPlayer = (nickname: string, color: PlayerColor, account?: PlayerAccount
   avatarUrl: account?.avatarUrl ?? null,
   lobbyReady: false,
   connected: true,
+  voiceMuted: false,
 });
 
 export function createRoomMembership({
@@ -125,7 +126,7 @@ export function createRoomMembership({
         players: [],
         spectators: new Map(),
         overlay: { token: crypto.randomUUID(), connectedIds: new Set() },
-        settings: { packIds: [], mode: mode.id },
+        settings: { packIds: [], mode: mode.id, voiceChatMode: "between_rounds" },
         game: initialState(mode),
         references: new Map(),
         soundNames: new Map(),

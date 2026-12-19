@@ -11,6 +11,7 @@ import { createRoomMembership, generateRoomCode } from "./room-membership";
 import { createSessionRegistry } from "./session-registry";
 import { createSettingsCommands } from "./settings-commands";
 import { createSpectatorMembership } from "./spectator-membership";
+import { createVoiceCommands } from "./voice-commands";
 import { createVoteCommands } from "./vote-commands";
 
 const CONNECT_TIMEOUT_MS = 30_000;
@@ -44,6 +45,7 @@ export function createRoomManager(
     ...createSettingsCommands({ rooms, events, modes }),
     ...createSpectatorMembership({ rooms, events }),
     ...createVoteCommands({ rooms, dispatch }),
+    ...createVoiceCommands({ rooms, events }),
     ...createOverlayAccess({ rooms }),
     ...events.subscribe,
 

@@ -37,7 +37,7 @@ Les listes sont paginées : `page` (à partir de 1) et `pageSize` (20 par défau
 
 ## Journal d'audit (SCRUM-198)
 
-Chaque action d'administration ou de modération écrit une ligne `AuditLog` : acteur, action, cible (`targetType`, `targetId`), détails en JSON, date. Si l'écriture de cette ligne échoue, l'action reste faite et répond normalement : l'échec est journalisé et envoyé à Sentry, pour qu'un client ne rejoue pas une sanction déjà appliquée. Actions : `sound.create`, `sound.update`, `sound.regenerate_features`, `pack.create`, `pack.update`, `pack.sounds`, `pack.cover`, `pack.delete`, `sanction.create`, `sanction.lift`, `submission.accept`, `submission.reject`, `submission.request_changes`, `report.resolve`.
+Chaque action d'administration ou de modération écrit une ligne `AuditLog` : acteur, action, cible (`targetType`, `targetId`), détails en JSON, date. Si l'écriture de cette ligne échoue, l'action reste faite et répond normalement : l'échec est journalisé et envoyé à Sentry, pour qu'un client ne rejoue pas une sanction déjà appliquée. Actions : `sound.create`, `sound.update`, `sound.regenerate_features`, `pack.create`, `pack.update`, `pack.sounds`, `pack.cover`, `pack.delete`, `sanction.create`, `sanction.lift`, `submission.accept`, `submission.reject`, `submission.request_changes`, `report.resolve`, `voice.mute`, `voice.unmute` (hôte ou modérateur, acteur `null` pour un hôte sans compte).
 
 `GET /admin/audit` filtre par `actorId`, `action`, `targetType` et `targetId`, du plus récent au plus ancien.
 

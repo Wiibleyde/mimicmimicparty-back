@@ -26,6 +26,7 @@ type Admission = {
     avatarUrl: string | null;
     lobbyReady: boolean;
     connected: boolean;
+    voiceMuted: boolean;
   }[];
   token: string;
 };
@@ -51,6 +52,7 @@ describe("POST /rooms/create", () => {
         avatarUrl: null,
         lobbyReady: false,
         connected: true,
+        voiceMuted: false,
       },
     ]);
     expect(body.token).toBeString();

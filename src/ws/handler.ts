@@ -13,13 +13,14 @@ import { env } from "../lib/env";
 import { limits } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
+import { voiceService } from "../modules/voice/service";
 import { spectatorsUpdated } from "./audience-messages";
 import { dispatchCommand } from "./command-dispatch";
 import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
 import { parseClientMessage } from "./protocol";
 import { forwardRoomEvents } from "./room-broadcast";
-import { phaseMessages, playersUpdated, settingsUpdated } from "./room-messages";
+import { phaseMessages, playersUpdated, settingsUpdated, voiceState } from "./room-messages";
 import {
   POLICY_VIOLATION,
   REJOIN_TIMEOUT_MS,
@@ -76,6 +77,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       if (!room) return;
       send(ws, playersUpdated(room));
       send(ws, settingsUpdated(room));
+      if (voiceService.available) send(ws, voiceState(room));
       if (isWatchable(room)) send(ws, spectatorsUpdated(room));
       for (const message of phaseMessages(room, playerId)) send(ws, message);
     }
