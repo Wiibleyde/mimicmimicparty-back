@@ -20,6 +20,7 @@ describe("serveur WebSocket", () => {
       lobbyReady: false,
       connected: true,
       voiceMuted: false,
+      cameraOn: false,
     };
     const gracePlayer: Player = {
       id: guest.playerId,
@@ -30,6 +31,7 @@ describe("serveur WebSocket", () => {
       lobbyReady: false,
       connected: true,
       voiceMuted: false,
+      cameraOn: false,
     };
     expect(await frank.next()).toEqual({
       type: "players_updated",

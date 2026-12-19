@@ -53,6 +53,7 @@ const admissionSchema = z
         voiceMuted: z
           .boolean()
           .openapi({ description: "Coupé du chat vocal par l'hôte ou un modérateur" }),
+        cameraOn: z.boolean().openapi({ description: "Caméra allumée, montrée à son tour" }),
       }),
     ),
     token: z

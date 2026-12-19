@@ -27,6 +27,8 @@ export type Player = {
   connected: boolean;
   /** Coupé du chat vocal par l'hôte ou un modérateur. */
   voiceMuted: boolean;
+  /** Caméra allumée par le joueur, montrée seulement à son tour. */
+  cameraOn: boolean;
 };
 
 export type RoomSettings = { packIds: string[]; mode: GameModeId; voiceChatMode: VoiceChatMode };

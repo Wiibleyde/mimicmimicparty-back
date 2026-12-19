@@ -27,13 +27,13 @@ test("l'hôte coupe puis rétablit un joueur, et l'action est journalisée", asy
 
   expect((await mute(ctx, host.sessionToken, guest.playerId)).status).toBe(204);
   await settle();
-  expect(voice.rights.get(guest.playerId)).toBe(false);
+  expect(voice.rights.get(guest.playerId)).toEqual([]);
   expect(room.players.map((p) => p.voiceMuted)).toEqual([false, true]);
 
   await mute(ctx, host.sessionToken, guest.playerId);
   await mute(ctx, host.sessionToken, guest.playerId, { muted: false });
   await settle();
-  expect(voice.rights.get(guest.playerId)).toBe(true);
+  expect(voice.rights.get(guest.playerId)).toEqual(["microphone"]);
   expect(audit.entries).toMatchObject([
     { action: "voice.unmute" },
     {

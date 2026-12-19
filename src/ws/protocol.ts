@@ -78,8 +78,11 @@ export type PhaseRound = {
   vote: PhaseVote | null;
 };
 
-/** Envoyé seulement si le chat vocal est configuré. `open` : les joueurs peuvent parler dans cette phase. */
-type VoiceState = { open: boolean };
+/**
+ * Envoyé seulement si le chat vocal est configuré. `open` : les joueurs peuvent parler dans cette phase.
+ * `cameraPlayerId` : seul joueur dont la caméra peut être montrée en ce moment.
+ */
+type VoiceState = { open: boolean; cameraPlayerId: string | null };
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
@@ -92,6 +95,7 @@ export type ClientMessage =
   | { type: "close_vote" }
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
   | { type: "lobby_ready"; payload: { ready: boolean } }
+  | { type: "set_camera"; payload: { on: boolean } }
   | { type: "play_again" }
   | { type: "keep_takes"; payload: { keep: boolean } }
   | { type: "replay_control"; payload: ReplayControl }
@@ -398,6 +402,15 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         ok: false,
         code: "INVALID_MESSAGE",
         message: "`lobby_ready` requires a boolean `payload.ready`",
+      };
+    case "set_camera":
+      if (isRecord(payload) && typeof payload.on === "boolean") {
+        return { ok: true, message: { type: "set_camera", payload: { on: payload.on } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`set_camera` requires a boolean `payload.on`",
       };
     case "ready":
       if (isRecord(payload) && typeof payload.roundId === "string") {

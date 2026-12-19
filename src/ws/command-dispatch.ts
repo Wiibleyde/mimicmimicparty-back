@@ -95,6 +95,9 @@ export function dispatchCommand(
       if (!lobbyReady.ok) sendError(ws, lobbyReady.code, startErrors[lobbyReady.code]);
       break;
     }
+    case "set_camera":
+      roomManager.setCameraOn(code, playerId, message.payload.on);
+      break;
     case "play_again": {
       const replayed = roomManager.playAgain(code, playerId);
       if (!replayed.ok) sendError(ws, replayed.code, playAgainErrors[replayed.code]);

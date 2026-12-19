@@ -62,6 +62,7 @@ Les deux routes répondent `201` avec :
       "lobbyReady": false,
       "connected": true,
       "voiceMuted": false,
+      "cameraOn": false,
       "userId": null,
       "avatarUrl": null
     }
@@ -118,6 +119,7 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
         "lobbyReady": false,
         "connected": true,
         "voiceMuted": false,
+        "cameraOn": false,
         "userId": null,
         "avatarUrl": null
       }

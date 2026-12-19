@@ -1,3 +1,4 @@
+import type { VoiceSource } from "../../game/core/voice-policy";
 import { gameModes } from "../../game/modes/game-modes";
 import { createRoomManager } from "../../game/runtime/room-manager";
 import type { VoiceServer } from "../../infra/livekit";
@@ -14,13 +15,15 @@ const STEP_MS = 5;
 const quickModes = Object.fromEntries(
   Object.entries(gameModes).map(([id, mode]) => {
     const steps = Object.keys(mode.durations).map((key) => [key, STEP_MS]);
-    return [id, { ...mode, durations: { ...Object.fromEntries(steps), resultsMs: 60_000 } }];
+    const mystery = mode.mystery && { ...mode.mystery, guessingMs: STEP_MS };
+    const durations = { ...Object.fromEntries(steps), resultsMs: 60_000 };
+    return [id, { ...mode, mystery, durations }];
   }),
 ) as typeof gameModes;
 
 /** Remplace LiveKit : garde les droits de chaque participant et lit des webhooks non signés. */
 function fakeVoiceServer() {
-  const rights = new Map<string, boolean>();
+  const rights = new Map<string, VoiceSource[]>();
   const removed: string[] = [];
   const closed: string[] = [];
   const server: VoiceServer = {
@@ -30,8 +33,8 @@ function fakeVoiceServer() {
       closed.push(room);
     },
     joinToken: async (room, identity) => `${room}:${identity}`,
-    setCanPublish: async (_room, identity, canPublish) => {
-      rights.set(identity, canPublish);
+    setPublishSources: async (_room, identity, sources) => {
+      rights.set(identity, sources);
     },
     removeParticipant: async (_room, identity) => {
       rights.delete(identity);
