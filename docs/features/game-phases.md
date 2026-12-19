@@ -268,7 +268,7 @@ Tout refus renvoie le code `INVALID_FAVORITE`, propre à ce message : le client 
 
 - Un seul timer par salle : chaque nouvelle phase remplace le précédent. Il est annulé quand la salle se vide.
 - Chaque entrée de phase minutée (et chaque reveal) tire un jeton `stepId`, porté par l'événement `timeout` : un timer périmé (étape déjà remplacée, même dans la même phase, ex. `reveal(X)` puis `reveal(Y)`) est ignoré.
-- Un joueur qui part est retiré de la partie (y compris pendant `wheel` : il n'est pas attendu au chargement) : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Départ pendant `reveal` : voir ci-dessus. Dans les autres phases, son départ ne change rien.
+- Un joueur qui part est retiré de la partie (y compris pendant `wheel` : il n'est pas attendu au chargement) : s'il était le dernier pas prêt (`loading`) ou le dernier à ne pas avoir soumis (`imitating`), la phase suivante commence aussitôt. Départ pendant `reveal` : voir ci-dessus. Dans les autres phases, son départ ne change rien, sauf celui de l'imitateur en Son mystère (voir [son-mystere.md](son-mystere.md#phases)).
 - Une soumission répétée est ignorée.
 - Les effets `schedule` sont exécutés avant les notifications : un listener qui lève une exception est logué (`Game listener failed`) et remonté à Sentry, sans empêcher la phase suivante.
 - En `finished`, tous les événements sont ignorés sauf `play_again`.

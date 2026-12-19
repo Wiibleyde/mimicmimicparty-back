@@ -129,6 +129,18 @@ describe("transition en mode Son mystère", () => {
     expect(state.playerIds).toEqual(["b", "c"]);
   });
 
+  test("passe aux résultats sans chargement si l'imitateur part pendant la roue", () => {
+    const { state } = play([start, leave("a")]);
+    expect(state.phase).toBe("results");
+    expect(play([start, leave("b")]).state.phase).toBe("wheel");
+  });
+
+  test("n'ouvre pas la devinette quand tous les devineurs sont partis", () => {
+    const { state } = play([...imitating, leave("b"), leave("c"), submit("a")]);
+    expect(state.phase).toBe("results");
+    expect(state.roundTotals).toEqual([{ a: 0 }]);
+  });
+
   test("passe aux résultats quand le dernier devineur sans réponse part", () => {
     const { state } = play([...guessing, guess("b", 1), leave("c")]);
     expect(state.phase).toBe("results");

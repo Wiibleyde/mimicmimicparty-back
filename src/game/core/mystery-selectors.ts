@@ -1,5 +1,5 @@
 import { activePlayerId, isTurnPhase } from "./chain-selectors";
-import type { GameState, MysteryRound } from "./types";
+import type { GameState, MysteryRound, Phase } from "./types";
 
 /** Joueur dont c'est le tour : maillon actif de la chaîne, ou imitateur du Son mystère. */
 export function turnPlayerId(state: GameState): string | null {
@@ -7,6 +7,8 @@ export function turnPlayerId(state: GameState): string | null {
   if (mystery) return isTurnPhase(state.phase) ? mystery.imitatorId : null;
   return activePlayerId(state);
 }
+
+export const isBeforeGuessing = (phase: Phase) => phase === "wheel" || isTurnPhase(phase);
 
 /** Premier round à partir de `from` qui peut se jouer : en Son mystère, son imitateur est encore là. */
 export function nextRoundIndex(state: GameState, from: number): number | null {

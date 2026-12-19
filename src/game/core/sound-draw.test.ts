@@ -77,16 +77,18 @@ describe("requiredSounds", () => {
 });
 
 describe("drawChoices", () => {
-  test("propose le son du round parmi des leurres qui ne sont le son d'aucun round", () => {
+  test("propose le son du round parmi des leurres tirés dans tout le catalogue", () => {
     const pool = ["a", "b", "c", "d", "e", "f"];
-    for (let i = 0; i < 50; i++) {
+    const decoys = new Set<string>();
+    for (let i = 0; i < 200; i++) {
       const choices = drawChoices(pool, ["a", "b"], 4, Math.random);
       expect(choices).toHaveLength(2);
       choices.forEach((question, index) => {
         expect(new Set(question).size).toBe(4);
         expect(question).toContain(["a", "b"][index] as string);
-        expect(question.filter((id) => id === "a" || id === "b")).toHaveLength(1);
       });
+      for (const id of choices[0] ?? []) if (id !== "a") decoys.add(id);
     }
+    expect([...decoys].sort()).toEqual(["b", "c", "d", "e", "f"]);
   });
 });

@@ -1,6 +1,6 @@
 import { isTurnPhase } from "./chain-selectors";
 import { chainPlayerLeft, chainTimeout } from "./chain-steps";
-import { nextRoundIndex } from "./mystery-selectors";
+import { isBeforeGuessing, nextRoundIndex } from "./mystery-selectors";
 import { mysteryPlayerLeft, mysteryTimeout } from "./mystery-steps";
 import {
   finish,
@@ -68,7 +68,7 @@ export function onPlayerLeft(
   if (round.chain && isTurnPhase(state.phase)) {
     return chainPlayerLeft(state, left, round, round.chain, playerId, ctx);
   }
-  if (round.mystery && (isTurnPhase(state.phase) || state.phase === "guessing")) {
+  if (round.mystery && (isBeforeGuessing(state.phase) || state.phase === "guessing")) {
     return mysteryPlayerLeft(state, left, round, round.mystery, playerId, ctx);
   }
   if (state.phase === "loading") {

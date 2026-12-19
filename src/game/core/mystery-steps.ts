@@ -1,5 +1,4 @@
-import { isTurnPhase } from "./chain-selectors";
-import { allGuessed, canGuess } from "./mystery-selectors";
+import { allGuessed, canGuess, guesserIds, isBeforeGuessing } from "./mystery-selectors";
 import { enter, listen, results, takeDuration, unchanged } from "./round-steps";
 import type {
   GameEvent,
@@ -27,7 +26,7 @@ export function mysteryReady(
   return listen(state, { ...round, readyIds: new Set([playerId]) }, ctx);
 }
 
-/** Sans audio stocké, les devineurs n'auraient rien à écouter : le round se termine sans points. */
+/** Sans audio stocké ou sans devineur, il n'y a rien à deviner : le round se termine sans points. */
 export function mysterySubmit(
   state: GameState,
   round: GameRound,
@@ -43,7 +42,8 @@ export function mysterySubmit(
     ...round,
     takeDurationsMs: new Map(round.takeDurationsMs).set(event.playerId, durationMs),
   };
-  return event.hasAudio ? guessing(state, next, ctx) : results(state, next, ctx);
+  const guessable = event.hasAudio && guesserIds(state, mystery).length > 0;
+  return guessable ? guessing(state, next, ctx) : results(state, next, ctx);
 }
 
 export function mysteryGuess(
@@ -82,7 +82,7 @@ export function mysteryPlayerLeft(
   playerId: string,
   ctx: TransitionContext,
 ): Transition {
-  const imitatorLeft = playerId === mystery.imitatorId && isTurnPhase(state.phase);
+  const imitatorLeft = playerId === mystery.imitatorId && isBeforeGuessing(state.phase);
   if (imitatorLeft || (state.phase === "guessing" && allGuessed(left, mystery))) {
     return results(left, round, ctx);
   }

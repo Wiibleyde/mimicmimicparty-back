@@ -1,7 +1,7 @@
 import { shuffle } from "./shuffle";
 import type { GameMode } from "./types";
 
-/** En Son mystère, les leurres s'ajoutent aux sons des manches, sans jamais en reprendre un. */
+/** En Son mystère, la marge de leurres évite que la dernière réponse se trouve par élimination. */
 export function requiredSounds(mode: GameMode): number {
   const decoys = mode.mystery ? mode.mystery.choiceCount - 1 : 0;
   return (mode.uniqueSounds ? mode.rounds : 1) + decoys;
@@ -27,8 +27,8 @@ export function drawChoices(
   choiceCount: number,
   random: () => number,
 ): string[][] {
-  const decoys = pool.filter((id) => !soundIds.includes(id));
-  return soundIds.map((soundId) =>
-    shuffle([soundId, ...shuffle(decoys, random).slice(0, choiceCount - 1)], random),
-  );
+  return soundIds.map((soundId) => {
+    const decoys = pool.filter((id) => id !== soundId);
+    return shuffle([soundId, ...shuffle(decoys, random).slice(0, choiceCount - 1)], random);
+  });
 }
