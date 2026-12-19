@@ -3,7 +3,7 @@ import { rateLimit } from "../../http/middlewares/rate-limit";
 import { pageBody } from "../../http/pagination";
 import { createRouter } from "../../http/router";
 import { limits } from "../../lib/limits";
-import { currentAccount, loadAccount, requireAccount } from "../auth/middleware";
+import { accountRateKey, currentAccount, loadAccount, requireAccount } from "../auth/middleware";
 import { type AccountService, accountService } from "../auth/service";
 import { addSoundErrors, soundBodyLimit } from "../sounds/routes";
 import { mySubmissionsRoute, submitSoundRoute } from "./author-route-definitions";
@@ -61,7 +61,7 @@ export function createAuthorSubmissionRoutes({
   router.post(
     "/submissions",
     ...session,
-    rateLimit(limits.submissionRate, (c) => c.get("account")?.id),
+    rateLimit(limits.submissionRate, accountRateKey),
     soundBodyLimit,
   );
 

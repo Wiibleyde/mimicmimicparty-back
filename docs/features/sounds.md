@@ -22,7 +22,9 @@ sounds/<id>/original.<ext>   fichier tel qu'il a été envoyé (mp3, wav, ogg ou
 sounds/<id>/playback.mp3     version servie aux joueurs : MP3 mono 44,1 kHz, 128 kb/s, volume normalisé
 ```
 
-La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s), leur version (`featuresVersion`) et l'empreinte SHA-256 du fichier d'origine (`fileHash`, absente pour les sons ajoutés avant SCRUM-283), qui sert à refuser la proposition d'un son déjà dans la bibliothèque (voir [`admin.md`](admin.md#contrôles-automatiques-scrum-283)). Un son n'est jamais supprimé : `active = false` le retire du tirage.
+La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s), leur version (`featuresVersion`) et l'empreinte SHA-256 du fichier d'origine (`fileHash`, absente pour les sons ajoutés avant SCRUM-283), qui sert à refuser la proposition d'un son déjà dans la bibliothèque (voir [`admin.md`](admin.md#contrôles-automatiques-scrum-283)). Un son de la bibliothèque n'est jamais supprimé : `active = false` le retire du tirage.
+
+Un son avec un `ownerId` est un son personnel, envoyé par un joueur pour ses packs (voir [packs-personnels.md](packs-personnels.md)). Il suit le même ajout, mais reste hors de la bibliothèque : ni tirage sans pack, ni `/admin/sounds`, ni unicité des noms, ni détection de doublons. Son propriétaire peut le supprimer, fichiers compris.
 
 ## Ajout d'un son
 
@@ -80,7 +82,7 @@ curl -H "Authorization: Bearer $ADMIN_API_KEY" \
 
 ## Lecture d'un son
 
-`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`). Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400.
+`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`), sauf pour un son personnel, que son auteur peut supprimer : `private, max-age=300`. Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400.
 
 Pour que `<audio>` lise correctement le son (Safari et iOS en particulier) :
 

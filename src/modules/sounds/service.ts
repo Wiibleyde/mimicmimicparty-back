@@ -16,8 +16,10 @@ import {
   type SoundSummary,
 } from "./repository";
 import type {
+  AddOwnedSoundResult,
   AddSoundResult,
   NewSoundInput,
+  OwnedSoundInput,
   RegenerateFeaturesResult,
   SoundView,
   UpdateSoundResult,
@@ -26,6 +28,7 @@ import type {
 export type SoundService = ReturnType<typeof createSoundService>;
 
 export const playbackPath = (id: string) => `/sounds/${id}/playback.mp3`;
+export const optionalPlaybackPath = (id: string | null) => id && playbackPath(id);
 const playbackKey = (id: string) => `sounds/${id}/playback.mp3`;
 
 export function createSoundService({
@@ -46,9 +49,10 @@ export function createSoundService({
 
   async function store(
     input: NewSoundInput,
+    ownerId: string | null,
     fileHash: string,
     path: string,
-  ): Promise<AddSoundResult> {
+  ): Promise<AddOwnedSoundResult> {
     const analysis = await analyzeSound(audio, path);
     if (!analysis.ok) return analysis;
     const { format, features, playback } = analysis;
@@ -70,6 +74,7 @@ export function createSoundService({
         durationMs: features.durationMs,
         features,
         featuresVersion: features.version,
+        ownerId,
       });
     } catch (err) {
       await Promise.allSettled([storage.delete(originalKey), storage.delete(playbackKey(id))]);
@@ -78,12 +83,20 @@ export function createSoundService({
     return { ok: true, sound: toView(sound) };
   }
 
+  async function add(input: NewSoundInput, ownerId: string | null): Promise<AddOwnedSoundResult> {
+    if (input.file.size > limits.soundMaxBytes) return { ok: false, code: "FILE_TOO_LARGE" };
+    const fileHash = await fingerprint(input.file);
+    return withTempFile(input.file, (path) => store(input, ownerId, fileHash, path));
+  }
+
   return {
     async add(input: NewSoundInput): Promise<AddSoundResult> {
-      if (input.file.size > limits.soundMaxBytes) return { ok: false, code: "FILE_TOO_LARGE" };
       if (await repository.findByName(input.name)) return { ok: false, code: "NAME_TAKEN" };
-      const fileHash = await fingerprint(input.file);
-      return withTempFile(input.file, (path) => store(input, fileHash, path));
+      return add(input, null);
+    },
+
+    addOwned(ownerId: string, { file, name }: OwnedSoundInput): Promise<AddOwnedSoundResult> {
+      return add({ file, name, aliases: [], category: null }, ownerId);
     },
 
     async list(filters: SoundFilters, query: PageQuery): Promise<Page<SoundView>> {
@@ -120,6 +133,14 @@ export function createSoundService({
 
     referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>> {
       return repository.findFeatures(ids);
+    },
+
+    soundNames(ids: readonly string[]): Promise<Map<string, string>> {
+      return repository.findNames(ids);
+    },
+
+    ownerId(id: string): Promise<string | null | undefined> {
+      return repository.findOwnerId(id);
     },
 
     playback(id: string): Promise<StoredFile | null> {

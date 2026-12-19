@@ -2,7 +2,7 @@ import type { ChainLinkStatus } from "../game/core/chain-selectors";
 import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { GameTitle } from "../game/core/titles";
-import type { GameModeId, Phase } from "../game/core/types";
+import type { AdvanceMode, GameModeId, Phase } from "../game/core/types";
 import type { WheelRuleId } from "../game/core/wheel-rules";
 import { GAME_MODE_IDS } from "../game/modes/game-modes";
 import type { Player, RoomSettings } from "../game/runtime/room";
@@ -29,6 +29,23 @@ export type PhaseChain = {
   links: ChainLink[];
 };
 
+/** Son mystère, vu par le destinataire du message : le nom du son ne va jamais à l'imitateur avant les résultats. */
+export type PhaseMystery = {
+  imitatorId: string;
+  /** Noms des sons proposés, `null` pour l'imitateur avant les résultats. */
+  choices: string[] | null;
+  /** Devineurs qui ont répondu, sans leur choix. */
+  guessedIds: string[];
+  /** Choix du destinataire (index dans `choices`), `null` s'il n'a pas répondu. */
+  ownChoice: number | null;
+  /** Prise de l'imitateur, seulement pendant la devinette. */
+  takeUrl: string | null;
+  /** Bonne réponse (index dans `choices`), choix de chaque devineur et points du round (règle de la roue comprise) : seulement aux résultats. */
+  answer: number | null;
+  guesses: Record<string, number> | null;
+  points: Record<string, number> | null;
+};
+
 export type PhaseRound = {
   id: string;
   index: number;
@@ -47,12 +64,13 @@ export type PhaseRound = {
   revealedTotal: number | null;
   scores: Record<string, number>;
   chain: PhaseChain | null;
+  mystery: PhaseMystery | null;
 };
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
-  | { type: "start_game"; payload?: { rounds?: number } }
+  | { type: "start_game"; payload?: { rounds?: number; advance?: AdvanceMode } }
   | { type: "update_settings"; payload: Partial<RoomSettings> }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
@@ -64,6 +82,7 @@ export type ClientMessage =
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
   | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
+  | { type: "guess"; payload: { roundId: string; choice: number } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -143,6 +162,7 @@ export type ErrorCode =
   | "INVALID_FAVORITE"
   | "INVALID_REPLAY"
   | "PLAYER_SKIPPED"
+  | "INVALID_GUESS"
   | "INVALID_SESSION"
   | "INTERNAL_ERROR";
 
@@ -156,6 +176,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isRoundCount = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 1 && (value as number) <= limits.maxRounds;
+
+const isAdvanceMode = (value: unknown): value is AdvanceMode =>
+  value === "auto" || value === "manual";
 
 const isPackIdList = (value: unknown): value is string[] =>
   Array.isArray(value) &&
@@ -224,17 +247,32 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       };
     case "start_game": {
       const rounds = isRecord(payload) ? payload.rounds : undefined;
-      if (rounds === undefined && (payload === undefined || isRecord(payload))) {
+      const advance = isRecord(payload) ? payload.advance : undefined;
+      if (
+        (payload !== undefined && !isRecord(payload)) ||
+        (rounds !== undefined && !isRoundCount(rounds))
+      ) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+        };
+      }
+      if (advance !== undefined && !isAdvanceMode(advance)) {
+        return {
+          ok: false,
+          code: "INVALID_MESSAGE",
+          message: '`start_game` `payload.advance` must be "auto" or "manual"',
+        };
+      }
+      if (rounds === undefined && advance === undefined) {
         return { ok: true, message: { type: "start_game" } };
       }
-      if (isRoundCount(rounds)) {
-        return { ok: true, message: { type: "start_game", payload: { rounds } } };
-      }
-      return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: `\`start_game\` requires an integer \`payload.rounds\` between 1 and ${limits.maxRounds}`,
+      const options = {
+        ...(rounds !== undefined && { rounds }),
+        ...(advance !== undefined && { advance }),
       };
+      return { ok: true, message: { type: "start_game", payload: options } };
     }
     case "update_settings": {
       const settings = parseSettings(payload);
@@ -350,6 +388,20 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message: { type: "imitation_submitted", payload: { roundId, features: features.data } },
       };
     }
+    case "guess":
+      if (
+        isRecord(payload) &&
+        typeof payload.roundId === "string" &&
+        Number.isInteger(payload.choice)
+      ) {
+        const { roundId, choice } = payload as { roundId: string; choice: number };
+        return { ok: true, message: { type: "guess", payload: { roundId, choice } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`guess` requires a string `payload.roundId` and an integer `payload.choice`",
+      };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };

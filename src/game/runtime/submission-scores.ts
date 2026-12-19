@@ -22,15 +22,16 @@ export function submissionScores(
   round: GameRound,
   playerId: string,
   features: SoundFeatures,
-): { score: TakeScore; offsetMs: number | null; chain?: ChainSubmission } {
+): { score: TakeScore; offsetMs?: number | null; chain?: ChainSubmission; hasAudio?: boolean } {
   const reference = round.soundId ? room.references.get(round.soundId) : undefined;
   if (!reference) logger.warn({ roomCode: room.code, soundId: round.soundId }, "Reference missing");
   const originalScore = scoreAgainst(reference, features);
+  const { takeAudio } = room;
+  const hasAudio = takeAudio?.roundId === round.id && takeAudio.playerIds.has(playerId);
+  if (round.mystery) return { score: originalScore, hasAudio };
   if (!round.chain) return { score: originalScore, offsetMs: takeOffsetMs(reference, features) };
   const sourceId = chainSourceId(round);
   const heard = sourceId === null ? reference : round.chain.features.get(sourceId);
-  const { takeAudio } = room;
-  const hasAudio = takeAudio?.roundId === round.id && takeAudio.playerIds.has(playerId);
   return {
     score: scoreAgainst(heard, features),
     offsetMs: takeOffsetMs(heard, features),

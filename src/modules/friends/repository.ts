@@ -12,6 +12,7 @@ export interface FriendRepository {
   unblock(blockerId: string, blockedId: string): Promise<void>;
   isBlocked(blockerId: string, blockedId: string): Promise<boolean>;
   blockedBy(blockerId: string): Promise<string[]>;
+  blockedEitherWay(userId: string): Promise<string[]>;
 }
 
 export const orderedPair = (userId: string, otherId: string) =>
@@ -88,6 +89,12 @@ export function createPrismaFriendRepository(prisma: PrismaClient): FriendReposi
         select: { blockedId: true },
       });
       return rows.map((row) => row.blockedId);
+    },
+    async blockedEitherWay(userId) {
+      const rows = await prisma.block.findMany({
+        where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+      });
+      return rows.map((row) => (row.blockerId === userId ? row.blockedId : row.blockerId));
     },
   };
 }

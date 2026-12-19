@@ -1,12 +1,14 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
 }
 
+/// `ownerId` absent : son de la bibliothèque. Sinon son personnel d'un joueur, pour ses packs : jamais tiré hors de ses packs.
 model Sound {
   id              String           @id @default(uuid()) @db.Uuid
   name            String
@@ -15,6 +17,8 @@ model Sound {
   originalKey     String           @unique
   playbackKey     String           @unique
   fileHash        String?
+  ownerId         String?          @db.Uuid
+  owner           User?            @relation("SoundOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   durationMs      Int
   features        Json
   featuresVersion Int
@@ -27,6 +31,7 @@ model Sound {
 
   @@index([active])
   @@index([fileHash])
+  @@index([ownerId])
 }
 
 enum Role {
@@ -61,6 +66,9 @@ model User {
   reportsSent       Report[]          @relation("ReportReporter")
   reportsReceived   Report[]          @relation("ReportTarget")
   reportsHandled    Report[]          @relation("ReportHandler")
+  sounds            Sound[]           @relation("SoundOwner")
+  packs             Pack[]            @relation("PackOwner")
+  sharedPacks       PackMember[]
 }
 
 model Session {
@@ -224,17 +232,42 @@ enum PackAccess {
   SHOP
 }
 
-model Pack {
-  id         String      @id @default(uuid()) @db.Uuid
-  name       String      @unique
-  accessType PackAccess  @default(FREE)
-  published  Boolean     @default(false)
-  coverKey   String?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  sounds     PackSound[]
+enum PackVisibility {
+  PRIVATE
+  FRIENDS
+}
 
+/// `ownerId` absent : pack officiel, géré par l'admin. Sinon pack personnel d'un joueur, jamais publié.
+model Pack {
+  id         String         @id @default(uuid()) @db.Uuid
+  name       String
+  accessType PackAccess     @default(FREE)
+  published  Boolean        @default(false)
+  coverKey   String?
+  ownerId    String?        @db.Uuid
+  owner      User?          @relation("PackOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  visibility PackVisibility @default(PRIVATE)
+  shareCode  String?        @unique
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  sounds     PackSound[]
+  members    PackMember[]
+
+  @@unique([name], map: "Pack_official_name_key", where: raw("\"ownerId\" IS NULL"))
+  @@unique([ownerId, name])
   @@index([published])
+}
+
+/// Joueur qui a obtenu l'accès à un pack personnel avec son code de partage.
+model PackMember {
+  packId    String   @db.Uuid
+  pack      Pack     @relation(fields: [packId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([packId, userId])
+  @@index([userId])
 }
 
 model PackSound {

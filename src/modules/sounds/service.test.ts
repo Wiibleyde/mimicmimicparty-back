@@ -51,6 +51,7 @@ describe("sound service", () => {
       originalKey: "o",
       playbackKey: "p",
       fileHash: "h",
+      ownerId: null,
     };
     await repository.create({
       ...stored,

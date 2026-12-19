@@ -30,8 +30,23 @@ const packErrors = {
 
 const coverUrl = (coverKey: string | null) => coverKey && `/${coverKey}`;
 
-const toBody = ({ createdAt, updatedAt, coverKey, previewSoundId: _, ...pack }: Pack) => ({
-  ...pack,
+const toBody = ({
+  id,
+  name,
+  accessType,
+  published,
+  soundIds,
+  activeSoundCount,
+  coverKey,
+  createdAt,
+  updatedAt,
+}: Pack) => ({
+  id,
+  name,
+  accessType,
+  published,
+  soundIds,
+  activeSoundCount,
   coverUrl: coverUrl(coverKey),
   createdAt: createdAt.toISOString(),
   updatedAt: updatedAt.toISOString(),

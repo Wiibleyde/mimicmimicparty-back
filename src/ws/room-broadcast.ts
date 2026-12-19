@@ -1,7 +1,7 @@
 import { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
 import { phaseMessages, playersUpdated, readyProgress, settingsUpdated } from "./room-messages";
-import { broadcast } from "./sockets";
+import { broadcast, sendTo } from "./sockets";
 
 export function forwardRoomEvents() {
   roomManager.onPlayersChange((room) => broadcast(room, playersUpdated(room)));
@@ -12,7 +12,9 @@ export function forwardRoomEvents() {
   });
   roomManager.onPhaseChange((room) => {
     logger.info({ roomCode: room.code, phase: room.game.phase }, "Game phase changed");
-    for (const message of phaseMessages(room)) broadcast(room, message);
+    for (const { id } of room.players) {
+      for (const message of phaseMessages(room, id)) sendTo(id, message);
+    }
   });
   roomManager.onReadyProgress((room) => {
     const progress = readyProgress(room);

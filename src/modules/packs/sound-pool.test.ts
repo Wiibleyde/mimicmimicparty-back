@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { createMemoryPackRepository } from "./memory-repository";
+import { createPersonalPackService } from "./personal-service";
+import { createPackShareService } from "./share-service";
 import { createSoundPool } from "./sound-pool";
+
+const OWNER = "owner";
+const FRIEND = "friend";
+const STRANGER = "stranger";
 
 async function setup() {
   const sounds = new Map([
@@ -10,9 +16,18 @@ async function setup() {
     ["off", { active: false }],
   ]);
   const packs = createMemoryPackRepository(sounds);
+  const blocked: string[] = [];
+  const shares = createPackShareService({
+    repository: packs,
+    packs: createPersonalPackService({ repository: packs }),
+    friendIds: async () => [],
+    areFriends: async (a, b) => [a, b].sort().join() === [OWNER, FRIEND].sort().join(),
+    blockedIds: async () => blocked,
+  });
   const pool = createSoundPool({
     packs,
     sounds: { activeSoundIds: async () => ["s1", "s2", "s3", "catalog-only"] },
+    shares,
   });
   const pack = async (
     name: string,
@@ -22,19 +37,25 @@ async function setup() {
       published = true,
     }: Partial<{ accessType: "FREE" | "SHOP"; published: boolean }> = {},
   ) => {
-    const created = await packs.create({ name, accessType });
+    const created = await packs.create({ name, accessType, ownerId: null });
     if (created === "CONFLICT") throw new Error(name);
     await packs.setSounds(created.id, soundIds);
     await packs.update(created.id, { published });
     return created.id;
   };
-  return { packs, pool, pack };
+  const personal = async (soundIds: string[]) => {
+    const created = await packs.create({ name: "Perso", accessType: "FREE", ownerId: OWNER });
+    if (created === "CONFLICT") throw new Error("Perso");
+    await packs.setSounds(created.id, soundIds);
+    return created.id;
+  };
+  return { packs, pool, pack, personal, shares, blocked };
 }
 
 describe("soundPool.resolve", () => {
   test("sans pack, renvoie tout le catalogue actif", async () => {
     const { pool } = await setup();
-    expect(await pool.resolve()).toEqual({
+    expect(await pool.resolve(undefined, null)).toEqual({
       ok: true,
       soundIds: ["s1", "s2", "s3", "catalog-only"],
     });
@@ -44,14 +65,14 @@ describe("soundPool.resolve", () => {
     const { pool, pack } = await setup();
     const a = await pack("A", ["s1", "off", "s2"]);
     const b = await pack("B", ["s2", "s3"]);
-    expect(await pool.resolve([a, b])).toEqual({ ok: true, soundIds: ["s1", "s2", "s3"] });
+    expect(await pool.resolve([a, b], null)).toEqual({ ok: true, soundIds: ["s1", "s2", "s3"] });
   });
 
   test("refuse un pack SHOP", async () => {
     const { pool, pack } = await setup();
     const free = await pack("Libre", ["s1"]);
     const shop = await pack("Boutique", ["s2"], { accessType: "SHOP" });
-    expect(await pool.resolve([free, shop])).toEqual({ ok: false, code: "PACK_LOCKED" });
+    expect(await pool.resolve([free, shop], null)).toEqual({ ok: false, code: "PACK_LOCKED" });
   });
 
   test("refuse un pack inconnu, supprimé ou dépublié", async () => {
@@ -61,17 +82,66 @@ describe("soundPool.resolve", () => {
     const deleted = await pack("Supprimé", ["s3"]);
     await packs.delete(deleted);
     const unavailable = { ok: false, code: "PACK_UNAVAILABLE" } as const;
-    expect(await pool.resolve([free, "unknown"])).toEqual(unavailable);
-    expect(await pool.resolve([free, draft])).toEqual(unavailable);
-    expect(await pool.resolve([deleted])).toEqual(unavailable);
+    expect(await pool.resolve([free, "unknown"], null)).toEqual(unavailable);
+    expect(await pool.resolve([free, draft], null)).toEqual(unavailable);
+    expect(await pool.resolve([deleted], null)).toEqual(unavailable);
   });
 
   test("un pack indisponible l'emporte sur un pack SHOP", async () => {
-    const { pool, pack } = await setup();
+    const { pool, pack, personal } = await setup();
     const shop = await pack("Boutique", ["s2"], { accessType: "SHOP" });
-    expect(await pool.resolve([shop, "unknown"])).toEqual({
-      ok: false,
-      code: "PACK_UNAVAILABLE",
+    const unavailable = { ok: false, code: "PACK_UNAVAILABLE" } as const;
+    expect(await pool.resolve([shop, "unknown"], null)).toEqual(unavailable);
+    expect(await pool.resolve([shop, await personal(["s1"])], STRANGER)).toEqual(unavailable);
+  });
+});
+
+describe("soundPool.resolve avec un pack personnel", () => {
+  test("le propriétaire le joue, avec un pack officiel", async () => {
+    const { pool, pack, personal } = await setup();
+    const mine = await personal(["s1", "off"]);
+    const official = await pack("Officiel", ["s2"]);
+    expect(await pool.resolve([mine, official], OWNER)).toEqual({
+      ok: true,
+      soundIds: ["s1", "s2"],
     });
+  });
+
+  test("refusé à un invité sans compte et à un inconnu", async () => {
+    const { pool, personal } = await setup();
+    const mine = await personal(["s1"]);
+    const unavailable = { ok: false, code: "PACK_UNAVAILABLE" } as const;
+    expect(await pool.resolve([mine], null)).toEqual(unavailable);
+    expect(await pool.resolve([mine], STRANGER)).toEqual(unavailable);
+  });
+
+  test("un ami le joue seulement si le pack est en FRIENDS", async () => {
+    const { packs, pool, personal } = await setup();
+    const mine = await personal(["s1"]);
+    expect((await pool.resolve([mine], FRIEND)).ok).toBe(false);
+    await packs.update(mine, { visibility: "FRIENDS" });
+    expect(await pool.resolve([mine], FRIEND)).toEqual({ ok: true, soundIds: ["s1"] });
+    expect((await pool.resolve([mine], STRANGER)).ok).toBe(false);
+  });
+
+  test("un joueur qui a saisi le code le joue jusqu'à la révocation", async () => {
+    const { pool, personal, shares } = await setup();
+    const mine = await personal(["s1"]);
+    const shared = await shares.createCode(OWNER, mine);
+    if (!shared.ok || !shared.pack.shareCode) throw new Error("no code");
+    await shares.join(STRANGER, shared.pack.shareCode);
+    expect(await pool.resolve([mine], STRANGER)).toEqual({ ok: true, soundIds: ["s1"] });
+    await shares.revokeCode(OWNER, mine);
+    expect((await pool.resolve([mine], STRANGER)).ok).toBe(false);
+  });
+
+  test("un joueur qui a saisi le code ne le joue plus après un blocage", async () => {
+    const { pool, personal, shares, blocked } = await setup();
+    const mine = await personal(["s1"]);
+    const shared = await shares.createCode(OWNER, mine);
+    if (!shared.ok || !shared.pack.shareCode) throw new Error("no code");
+    await shares.join(STRANGER, shared.pack.shareCode);
+    blocked.push(OWNER);
+    expect(await pool.resolve([mine], STRANGER)).toEqual({ ok: false, code: "PACK_UNAVAILABLE" });
   });
 });

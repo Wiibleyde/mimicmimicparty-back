@@ -20,6 +20,9 @@ import type { AddSoundError, SoundView } from "./types";
 
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
+const LIBRARY_PLAYBACK_CACHE = "public, max-age=31536000, immutable";
+const PERSONAL_PLAYBACK_CACHE = "private, max-age=300";
+
 const soundNotFound = errorBody("SOUND_NOT_FOUND", "Aucun son ne correspond à cet id");
 
 export const addSoundErrors = {
@@ -132,12 +135,13 @@ export function createSoundRoutes({
       return c.json(soundNotFound, 404);
     })
     .openapi(playbackRoute, async (c) => {
-      const file = await service.playback(c.req.valid("param").id);
+      const { id } = c.req.valid("param");
+      const [file, ownerId] = await Promise.all([service.playback(id), service.ownerId(id)]);
       if (!file) return c.json(soundNotFound, 404);
       // Un MP3 de lecture fait au plus environ 250 Ko : il est lu en entier en mémoire.
       return sendRanged(c, file, c.req.valid("header").range, {
         "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": ownerId === null ? LIBRARY_PLAYBACK_CACHE : PERSONAL_PLAYBACK_CACHE,
       });
     });
 }

@@ -31,12 +31,17 @@ export function createPackService({
   const deleteCover = (key: string | null) =>
     key && storage.delete(key).catch((err) => logger.warn({ err, key }, "Pack cover not deleted"));
 
+  const findOfficial = async (id: string) => {
+    const pack = await repository.findById(id);
+    return pack?.ownerId === null ? pack : null;
+  };
+
   async function replaceCover(
     actor: AdminActor,
     id: string,
     coverKey: string | null,
   ): Promise<PackResult<"PACK_NOT_FOUND">> {
-    const current = await repository.findById(id);
+    const current = await findOfficial(id);
     const pack = current && (await repository.setCover(id, coverKey));
     if (!current || !pack) {
       await deleteCover(coverKey);
@@ -49,23 +54,23 @@ export function createPackService({
 
   return {
     list() {
-      return repository.list();
+      return repository.list({ ownerId: null });
     },
 
     async listPublished() {
-      const published = await repository.list({ published: true });
+      const published = await repository.list({ ownerId: null, published: true });
       return published.flatMap(({ previewSoundId, ...pack }) =>
         previewSoundId ? [{ ...pack, previewSoundId }] : [],
       );
     },
 
     async get(id: string): Promise<PackResult<"PACK_NOT_FOUND">> {
-      const pack = await repository.findById(id);
+      const pack = await findOfficial(id);
       return pack ? { ok: true, pack } : { ok: false, code: "PACK_NOT_FOUND" };
     },
 
     async create(actor: AdminActor, input: NewPack): Promise<PackResult<"PACK_NAME_TAKEN">> {
-      const pack = await repository.create(input);
+      const pack = await repository.create({ ...input, ownerId: null });
       if (pack === "CONFLICT") return { ok: false, code: "PACK_NAME_TAKEN" };
       await audit.record(actor, "pack.create", packTarget(pack.id), { ...input });
       return { ok: true, pack };
@@ -76,7 +81,7 @@ export function createPackService({
       id: string,
       patch: PackPatch,
     ): Promise<PackResult<Exclude<PackError, "UNKNOWN_SOUNDS">>> {
-      const current = await repository.findById(id);
+      const current = await findOfficial(id);
       if (!current) return { ok: false, code: "PACK_NOT_FOUND" };
       if (patch.published && current.activeSoundCount === 0)
         return { ok: false, code: "PACK_EMPTY" };
@@ -92,15 +97,16 @@ export function createPackService({
       id: string,
       soundIds: string[],
     ): Promise<PackResult<Exclude<PackError, "PACK_NAME_TAKEN">>> {
-      const current = await repository.findById(id);
+      const current = await findOfficial(id);
       if (!current) return { ok: false, code: "PACK_NOT_FOUND" };
-      const existing = await repository.existingSoundIds(soundIds);
+      const existing = await repository.existingSoundIds(soundIds, null);
       if (soundIds.some((soundId) => !existing.has(soundId)))
         return { ok: false, code: "UNKNOWN_SOUNDS" };
       if (current.published && (await repository.countActive(soundIds)) === 0) {
         return { ok: false, code: "PACK_EMPTY" };
       }
       const pack = await repository.setSounds(id, soundIds);
+      if (pack === "UNKNOWN_SOUNDS") return { ok: false, code: "UNKNOWN_SOUNDS" };
       if (!pack) return { ok: false, code: "PACK_NOT_FOUND" };
       await audit.record(actor, "pack.sounds", packTarget(id), { soundIds });
       return { ok: true, pack };
@@ -111,7 +117,7 @@ export function createPackService({
       id: string,
       data: ArrayBuffer,
     ): Promise<PackResult<"PACK_NOT_FOUND" | ImageError>> {
-      if (!(await repository.findById(id))) return { ok: false, code: "PACK_NOT_FOUND" };
+      if (!(await findOfficial(id))) return { ok: false, code: "PACK_NOT_FOUND" };
       const converted = await toSquareWebpUpload(data, images, limits.packCoverSize);
       if (!converted.ok) return converted;
       const key = `${COVER_PREFIX}${newId()}.webp`;
@@ -128,7 +134,7 @@ export function createPackService({
     },
 
     async remove(actor: AdminActor, id: string): Promise<boolean> {
-      const pack = await repository.findById(id);
+      const pack = await findOfficial(id);
       if (!pack || !(await repository.delete(id))) return false;
       await deleteCover(pack.coverKey);
       await audit.record(actor, "pack.delete", packTarget(id));

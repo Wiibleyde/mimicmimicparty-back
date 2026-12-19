@@ -1,4 +1,3 @@
-import { telephoneMode } from "../game/modes/telephone";
 import type { StartRefusal } from "../game/runtime/room-results";
 
 const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
@@ -7,7 +6,6 @@ export const startErrors = {
   NOT_HOST: "Seul l'hôte peut lancer la partie",
   GAME_ALREADY_STARTED: "La partie est déjà lancée",
   PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
-  NOT_ENOUGH_PLAYERS: `Il faut au moins ${telephoneMode.minPlayers} joueurs pour le Téléphone arabe`,
 } as const;
 
 export const settingsErrors = {
@@ -17,7 +15,8 @@ export const settingsErrors = {
 } as const;
 
 const packErrors = {
-  PACK_UNAVAILABLE: "Un des packs choisis n'existe pas ou n'est plus publié",
+  PACK_UNAVAILABLE:
+    "Un des packs choisis n'existe pas, n'est plus publié ou n'est pas partagé avec l'hôte",
   PACK_LOCKED: "Un des packs choisis est payant, il n'est pas encore jouable",
 } as const;
 
@@ -54,7 +53,13 @@ export const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",
   PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
-  NOT_YOUR_TURN: "Ce n'est pas ton tour dans la chaîne",
+  NOT_YOUR_TURN: "Ce n'est pas ton tour d'imiter",
+} as const;
+
+export const guessErrors = {
+  ROUND_NOT_FOUND: "Aucun round avec cet id",
+  INVALID_PHASE: "Le round n'est pas en phase de devinette",
+  INVALID_GUESS: "Réponse refusée : tu as déjà répondu, tu es l'imitateur ou ce choix n'existe pas",
 } as const;
 
 export const playbackErrors = {
@@ -65,6 +70,9 @@ export const playbackErrors = {
 export function startErrorMessage(refusal: StartRefusal, withPacks: boolean): string {
   if (refusal.code === "PACK_UNAVAILABLE" || refusal.code === "PACK_LOCKED") {
     return packErrors[refusal.code];
+  }
+  if (refusal.code === "NOT_ENOUGH_PLAYERS") {
+    return `Il faut au moins ${refusal.minPlayers} joueurs pour ce mode de jeu`;
   }
   if (refusal.code !== "NOT_ENOUGH_SOUNDS") return startErrors[refusal.code];
   const { available, required } = refusal;

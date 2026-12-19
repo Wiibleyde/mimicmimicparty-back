@@ -105,21 +105,21 @@ Seule une proposition `PENDING` se traite. Elle est d'abord réservée par une m
 
 Un joueur n'a qu'un signalement ouvert par cible (même salle, même joueur et même round, ou même son) : un second répond 409 `ALREADY_REPORTED`.
 
-Motifs : `OFFENSIVE_AUDIO`, `OFFENSIVE_NAME`, `CHEATING`, `OTHER`. Le signaleur et le joueur signalé sont enregistrés avec leur pseudo, et leur compte s'ils en ont un.
+Motifs : `OFFENSIVE_AUDIO`, `OFFENSIVE_NAME`, `CHEATING`, `OTHER`. Le signaleur et le joueur signalé sont enregistrés avec leur pseudo, et leur compte s'ils en ont un. Pour un son personnel, le compte signalé est celui de son auteur, qui ne peut pas supprimer le son avant la fin du traitement.
 
 `POST /admin/reports/{id}/resolve` :
 
 - `{ action: "DISMISS" }` : classé sans suite (`DISMISSED`) ;
 - `{ action: "DELETE_CONTENT" }` : supprime l'imitation conservée, ou désactive le son signalé (`RESOLVED`). Sans contenu : 422 `NOTHING_TO_DELETE` ;
-- `{ action: "SANCTION", sanction }` : sanctionne le compte signalé, avec les règles ci-dessus. Un invité ou un son : 422 `TARGET_NOT_SANCTIONABLE`.
+- `{ action: "SANCTION", sanction }` : sanctionne le compte signalé, avec les règles ci-dessus. Un invité ou un son de la bibliothèque : 422 `TARGET_NOT_SANCTIONABLE`.
 
 Le signalement est réservé (passage à son statut final, conditionné sur `OPEN`) avant l'action : deux modérateurs ne sanctionnent pas deux fois. Si l'action échoue (rang insuffisant, son introuvable), il repasse en `OPEN`. Tant que l'action n'est pas terminée, `resolution` reste à `null` : un traitement interrompu par un arrêt du serveur se reprend après 5 minutes. Quelle que soit l'action, l'imitation conservée est supprimée de Garage une fois le signalement traité.
 
 ## Packs (SCRUM-202, SCRUM-204)
 
-Un pack a un nom unique, un type d'accès (`FREE` ou `SHOP`), un état publié, et une liste ordonnée de sons (`PackSound.position`).
+Un pack officiel a un nom unique parmi les packs officiels, un type d'accès (`FREE` ou `SHOP`), un état publié, et une liste ordonnée de sons (`PackSound.position`). Les packs personnels des joueurs (`ownerId` renseigné, voir [packs-personnels.md](packs-personnels.md)) n'apparaissent pas dans ces routes : `/admin/packs/{id}` répond 404 pour eux.
 
-- `GET`, `POST /admin/packs`, `GET`, `PATCH`, `DELETE /admin/packs/{id}`, `PUT /admin/packs/{id}/sounds` (`{ soundIds }`, dans l'ordre, sans doublon).
+- `GET`, `POST /admin/packs`, `GET`, `PATCH`, `DELETE /admin/packs/{id}`, `PUT /admin/packs/{id}/sounds` (`{ soundIds }`, dans l'ordre, sans doublon, sons de la bibliothèque seulement, sinon 422 `UNKNOWN_SOUNDS`).
 - Publier exige au moins un son actif (422 `PACK_EMPTY`), et un pack publié ne peut pas être vidé de ses sons actifs.
 - `PUT /admin/packs/{id}/cover` reçoit le visuel brut dans le corps, PNG, JPEG ou WebP, comme un avatar (voir [comptes.md](comptes.md#avatar)) : la clé admin ou la session est vérifiée avant de lire le corps, limité à 2 Mio (413 `COVER_TOO_LARGE`), 415 `UNSUPPORTED_FORMAT`, 422 `INVALID_IMAGE` ou `IMAGE_DIMENSIONS_TOO_LARGE` (plus de 4096 px de côté). L'image est recadrée au carré en 512 px, convertie en WebP et rangée dans Garage sous `pack-covers/<uuid>.webp` ; l'ancien visuel est supprimé. `DELETE /admin/packs/{id}/cover` le retire. Les deux répondent le `Pack` avec `coverUrl` (`null` sans visuel) et sont audités en `pack.cover` (`{ removed }`). Supprimer un pack supprime aussi son visuel.
 - `GET /pack-covers/{file}`, public, sert le visuel avec un cache d'un an (le nom change à chaque envoi) et `Cross-Origin-Resource-Policy: cross-origin`, 404 `COVER_NOT_FOUND`.
