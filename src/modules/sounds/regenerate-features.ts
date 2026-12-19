@@ -1,7 +1,7 @@
 import type { AudioProcessor } from "../../infra/audio";
 import { withTempFile } from "../../infra/ffmpeg";
 import type { Storage } from "../../infra/storage";
-import { analyzeSound } from "./analysis";
+import { checkSound } from "./analysis";
 import type { SoundRepository, SoundSummary } from "./repository";
 import type { RegenerateFeaturesError } from "./types";
 
@@ -18,7 +18,7 @@ export async function regenerateFeatures(
   if (!original) return { ok: false, code: "SOUND_NOT_FOUND" };
 
   const analysis = await withTempFile(original.slice(0, original.size), (path) =>
-    analyzeSound(audio, path),
+    checkSound(audio, path),
   );
   if (!analysis.ok) return analysis;
   const { features } = analysis;

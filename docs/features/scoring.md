@@ -156,7 +156,7 @@ L'écart minimum entre onsets est celui de `detectOnsets` (`MIN_ONSET_GAP_MS`, e
 
 Pas de limite de débit propre à ce message : la machine n'accepte qu'une soumission par joueur et par prise, et le quota global de messages WebSocket (`limits.wsMessages`) s'applique.
 
-`extractFeatures` est synchrone et prend environ 200 ms pour 15 s de son : appelée dans le processus du serveur, elle bloque la boucle d'événements (heartbeat, pings WebSocket de toutes les salles) pendant ce temps. Les features des imitations sont donc calculées dans le navigateur (SCRUM-46), jamais par le serveur pendant une partie.
+`extractFeatures` est synchrone et prend environ 200 ms pour 15 s de son : appelée dans le processus du serveur, elle bloque la boucle d'événements (heartbeat, pings WebSocket de toutes les salles) pendant ce temps. Les features des imitations sont donc calculées dans le navigateur (SCRUM-46), jamais par le serveur pendant une partie. Celles d'un son ajouté sont calculées dans un worker (voir [sounds.md](sounds.md#ajout-dun-son)).
 
 ## Seuils provisoires
 

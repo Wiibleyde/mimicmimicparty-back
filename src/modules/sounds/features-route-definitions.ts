@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorContent, idParams } from "../../http/openapi";
 import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
+import { analysisBusyResponse } from "./route-definitions";
 import { soundFeaturesSchema, soundSchema } from "./schemas";
 
 export const featuresRoute = createRoute({
@@ -41,5 +42,6 @@ export const regenerateFeaturesRoute = createRoute({
         "`INVALID_AUDIO` (illisible), `SOUND_TOO_LONG` (plus de 15 s), `SILENT_SOUND` (silence) ou `NO_ONSET` (aucune note détectée)",
       content: errorContent,
     },
+    ...analysisBusyResponse,
   },
 });

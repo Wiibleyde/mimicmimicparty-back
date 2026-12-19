@@ -11,7 +11,15 @@ import {
   soundSchema,
 } from "./schemas";
 
+export const analysisBusyResponse = {
+  503: {
+    description: "`SERVER_BUSY` : trop d'analyses de sons en attente, réessayer",
+    content: errorContent,
+  },
+};
+
 export const soundFileResponses = {
+  ...analysisBusyResponse,
   413: { description: "`FILE_TOO_LARGE` : plus de 5 Mio", content: errorContent },
   415: {
     description:

@@ -3,6 +3,11 @@ import { runFfmpeg, withTempFile } from "./ffmpeg";
 import { ffmpegImage } from "./image";
 
 const hasFfmpeg = Bun.which("ffmpeg") !== null && Bun.which("ffprobe") !== null;
+const hasWebpEncoder =
+  hasFfmpeg &&
+  Bun.spawnSync(["ffmpeg", "-v", "error", "-h", "encoder=libwebp"]).stdout.includes(
+    "Encoder libwebp",
+  );
 
 async function testPng(width: number, height: number): Promise<Blob> {
   const png = await runFfmpeg([
@@ -38,13 +43,17 @@ describe.skipIf(!hasFfmpeg)("ffmpegImage", () => {
     expect(await withTempFile(text, (path) => ffmpegImage.dimensions(path, "png"))).toBeNull();
   });
 
-  test("recadre au carré et convertit en WebP", async () => {
-    const png = await testPng(640, 360);
-    const webp = await withTempFile(png, (path) => ffmpegImage.toSquareWebp(path, "png", 256));
-    expect(new TextDecoder().decode(webp.slice(8, 12))).toBe("WEBP");
-    const dimensions = await withTempFile(new Blob([webp]), (path) =>
-      ffmpegImage.dimensions(path, "webp"),
-    );
-    expect(dimensions).toEqual({ width: 256, height: 256 });
-  });
+  // En CI, un ffmpeg sans libwebp doit faire échouer le test, pas l'ignorer.
+  test.skipIf(!hasWebpEncoder && !process.env.CI)(
+    "recadre au carré et convertit en WebP",
+    async () => {
+      const png = await testPng(640, 360);
+      const webp = await withTempFile(png, (path) => ffmpegImage.toSquareWebp(path, "png", 256));
+      expect(new TextDecoder().decode(webp.slice(8, 12))).toBe("WEBP");
+      const dimensions = await withTempFile(new Blob([webp]), (path) =>
+        ffmpegImage.dimensions(path, "webp"),
+      );
+      expect(dimensions).toEqual({ width: 256, height: 256 });
+    },
+  );
 });

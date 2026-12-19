@@ -104,6 +104,9 @@ export function createTakeService({
       const { playerId } = checked;
       const userId = rooms.get(code)?.players.find((p) => p.id === playerId)?.userId;
       if (userId && (await isMuted(userId))) return { ok: false, code: "ACCOUNT_MUTED" };
+      // La salle a pu fermer ou changer de round pendant la lecture du compte.
+      const current = check(input);
+      if (!current.ok) return current;
       if (!store.claim(code, roundId, playerId)) {
         return { ok: false, code: "TAKE_ALREADY_UPLOADED" };
       }

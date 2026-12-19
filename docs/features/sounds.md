@@ -8,6 +8,8 @@ Les sons à imiter sont stockés dans Garage, et leurs features de référence (
 | `src/infra/audio.ts`                               | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture (lancement dans `src/infra/ffmpeg.ts`)      |
 | `src/modules/sounds/repository.ts`                 | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                    |
 | `src/modules/sounds/analysis.ts`                   | Contrôles (format, durée, silence, onsets) et features (`checkSound`), puis MP3 de lecture                     |
+| `src/modules/sounds/analysis-queue.ts`             | Plafond d'analyses simultanées et file d'attente                                                               |
+| `src/modules/sounds/features-extraction.ts`        | Calcul des features dans un worker (`features-worker.ts`)                                                      |
 | `src/modules/sounds/service.ts`                    | Ajout d'un son (analyse, Garage, base), liste, modification                                                    |
 | `src/modules/sounds/route-definitions.ts`          | Déclaration OpenAPI des routes `/admin/sounds` (rôle admin ou clé, `adminAuth`) et `/sounds/{id}/playback.mp3` |
 | `src/modules/sounds/features-route-definitions.ts` | Déclaration OpenAPI des routes de features (lecture et régénération)                                           |
@@ -35,7 +37,13 @@ Un son avec un `ownerId` est un son personnel, envoyé par un joueur pour ses pa
 5. ffmpeg produit `playback.mp3`, normalisé à -16 LUFS (pic à -1,5 dBTP), le niveau courant pour le web.
 6. L'original et `playback.mp3` sont envoyés dans Garage, puis la ligne `Sound` est insérée. Si l'un de ces envois ou l'insertion échoue, les fichiers déjà envoyés sont supprimés : pas de fichier orphelin ni de son sans fichier.
 
-ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte que des fichiers locaux en entrée (`-protocol_whitelist file`). Son message d'erreur est logué (`Audio processing failed`) avant la réponse `INVALID_AUDIO`. Seul `extractFeatures` s'exécute dans le processus du serveur : environ 200 ms pour 15 s de son, pendant lesquelles la boucle d'événements est bloquée. Acceptable pour un ajout admin ponctuel (voir ADR 0008).
+ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte que des fichiers locaux en entrée (`-protocol_whitelist file`). Son message d'erreur est logué (`Audio processing failed`) avant la réponse `INVALID_AUDIO`. `extractFeatures` est synchrone (120 à 200 ms pour 15 s de son) : il tourne dans un `Worker` Bun créé pour chaque analyse (`src/modules/sounds/features-extraction.ts`), pour ne pas bloquer les parties en cours. Un worker qui plante, s'arrête ou dépasse 10 s est terminé et l'envoi répond 500, sans effet sur le serveur.
+
+### File d'analyse
+
+Au plus 2 analyses tournent en même temps et 8 attendent, tous envois confondus : sons personnels, propositions, ajouts, acceptations et régénérations admin (`src/modules/sounds/analysis-queue.ts`, valeurs dans `analysis.ts`). Au-delà, l'envoi est refusé tout de suite en 503 `SERVER_BUSY` : réessayer. Les prises des joueurs en partie ont leur propre plafond (voir [takes.md](takes.md)) et n'attendent jamais derrière ces envois.
+
+La file est courte pour borner la mémoire (5 Mio par fichier en attente) et pour que la dernière réponse parte avant la coupure d'une connexion HTTP inactive par Bun (10 s) : 10 sons de 15 s envoyés ensemble sont traités en 2,5 s environ.
 
 ## Routes admin
 
@@ -53,7 +61,7 @@ Un son est renvoyé sans ses features ni ses clés de stockage, avec `packs` (id
 
 `GET /admin/sounds/{id}/features` renvoie les features de référence du son, au format de [scoring.md](scoring.md#features-dun-son), lues comme en partie (`referenceFeatures`) : un id inconnu, ou des features invalides ou d'une autre version, répondent 404 `SOUND_NOT_FOUND`. Elle sert à la page de test du scoring du front (`/lab`, SCRUM-49), qui note une imitation localement contre la même référence que le back.
 
-`GET /admin/sounds` trie du plus récent au plus ancien ; `categories` liste les catégories de tous les sons, quel que soit le filtre, pour alimenter un sélecteur. `POST /admin/sounds/{id}/features/regenerate` relit le fichier original, relance l'analyse de l'ajout et remplace `features`, `featuresVersion` et `durationMs`. Les erreurs sont celles de l'ajout (`UNSUPPORTED_FORMAT`, `INVALID_AUDIO`, `SOUND_TOO_LONG`, `SILENT_SOUND`, `NO_ONSET`) et les features existantes restent en place ; un id inconnu répond 404 `SOUND_NOT_FOUND`. L'action `sound.regenerate_features` est écrite dans le journal d'audit.
+`GET /admin/sounds` trie du plus récent au plus ancien ; `categories` liste les catégories de tous les sons, quel que soit le filtre, pour alimenter un sélecteur. `POST /admin/sounds/{id}/features/regenerate` relit le fichier original, relance les contrôles et le calcul des features de l'ajout (sans refaire le MP3 de lecture) et remplace `features`, `featuresVersion` et `durationMs`. Les erreurs sont celles de l'ajout (`UNSUPPORTED_FORMAT`, `INVALID_AUDIO`, `SOUND_TOO_LONG`, `SILENT_SOUND`, `NO_ONSET`) et les features existantes restent en place ; un id inconnu répond 404 `SOUND_NOT_FOUND`. L'action `sound.regenerate_features` est écrite dans le journal d'audit.
 
 Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), catégorie de 40 caractères. Deux sons ne peuvent pas porter le même nom, sans tenir compte de la casse (`Chat` et `chat`) : l'ajout ou le renommage répond 409 `NAME_TAKEN`. Le contrôle est fait par le service, pas par une contrainte en base : deux ajouts simultanés du même nom passeraient, ce qui reste improbable pour des routes admin.
 
@@ -69,6 +77,7 @@ Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), ca
 | 422  | `SILENT_SOUND`       | Silence numérique                |
 | 422  | `NO_ONSET`           | Aucune note détectée             |
 | 409  | `NAME_TAKEN`         | Nom déjà porté par un autre son  |
+| 503  | `SERVER_BUSY`        | File d'analyse pleine            |
 
 `POST /admin/sounds` échappe à la limite globale de 16 Kio par requête. Sa propre limite, 5 Mio plus 64 Kio d'enveloppe multipart, est appliquée après la vérification de la clé : le corps d'une requête sans clé valide n'est jamais lu. Au-delà de cette limite, la requête est coupée en 413 ; un fichier entre 5 Mio et 5 Mio + 64 Kio est lu puis refusé par le service, avec le même code `FILE_TOO_LARGE`. Toute variante du chemin (`/admin/sounds/`, autre casse) reste soumise à la limite de 16 Kio.
 
@@ -127,7 +136,6 @@ ffmpeg (avec ffprobe) est installé dans les deux images Docker. Il alourdit l'i
 
 ## Limites
 
-- Pas encore de tirage d'un son par round ni d'URL envoyée aux joueurs : étape suivante de l'ADR 0008 (SCRUM-408).
 - Pas de script de recalcul des features (`sounds:reprocess`, ADR 0008) : il n'existe qu'une version de l'algorithme. À écrire au premier changement de `FEATURES_VERSION`, avec `Storage.read` pour relire les originaux.
-- Pas de limite d'ajouts en parallèle : chaque ajout lance jusqu'à trois processus ffmpeg. Suffisant pour des routes admin, à revoir avec l'upload par les joueurs (SCRUM-235).
+- La file d'analyse est commune à tous les comptes : un seul peut la remplir et faire répondre `SERVER_BUSY` aux autres, dans la limite de son quota d'envois par heure.
 - Un fichier Ogg qui contient aussi de la vidéo est accepté : seule la piste audio est utilisée, mais l'original est conservé tel quel.

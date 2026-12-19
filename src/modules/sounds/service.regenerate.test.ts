@@ -15,6 +15,20 @@ describe("sound service regenerateFeatures", () => {
     expect(Math.abs(onset - 500)).toBeLessThanOrEqual(15);
   });
 
+  test("ne refait pas le MP3 de lecture", async () => {
+    let transcodes = 0;
+    const audio = fakeAudio({
+      transcodeForPlayback: async () => {
+        transcodes++;
+        return new ArrayBuffer(3);
+      },
+    });
+    const { service } = setup(audio);
+    await service.add(input);
+    expect((await service.regenerateFeatures("sound-1")).ok).toBe(true);
+    expect(transcodes).toBe(1);
+  });
+
   test("renvoie SOUND_NOT_FOUND pour un son inconnu", async () => {
     const { service } = setup();
     expect(await service.regenerateFeatures("absent")).toEqual({

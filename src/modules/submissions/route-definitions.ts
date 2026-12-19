@@ -9,6 +9,7 @@ import {
 } from "../../http/openapi";
 import { pageQuerySchema, pageSchema } from "../../http/pagination";
 import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
+import { analysisBusyResponse } from "../sounds/route-definitions";
 import { acceptSchema, declineSchema, submissionSchema } from "./schemas";
 import { SUBMISSION_STATUSES } from "./types";
 
@@ -77,6 +78,7 @@ export const acceptSubmissionRoute = createRoute({
         "`SUBMISSION_FILE_MISSING`, `INVALID_AUDIO`, `SOUND_TOO_LONG`, `SILENT_SOUND` ou `NO_ONSET`",
       content: errorContent,
     },
+    ...analysisBusyResponse,
   },
 });
 

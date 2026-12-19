@@ -149,6 +149,40 @@ describe("roomManager.start", () => {
     expect(second).toEqual({ ok: false, code: "GAME_ALREADY_STARTED" });
   });
 
+  test("ne lit le catalogue qu'une fois pour des lancements simultanés", async () => {
+    let reads = 0;
+    const rooms = testRoomManager({
+      soundCatalog: {
+        ...catalog,
+        soundPool: async (...args) => {
+          reads++;
+          return catalog.soundPool(...args);
+        },
+      },
+    });
+    const { room, playerId } = rooms.create("Alice");
+    await Promise.all(Array.from({ length: 20 }, () => rooms.start(room.code, playerId)));
+    expect(reads).toBe(1);
+    expect(room.game.phase).toBe("wheel");
+  });
+
+  test("permet de relancer après un lancement en erreur", async () => {
+    let down = true;
+    const rooms = testRoomManager({
+      soundCatalog: {
+        ...catalog,
+        soundPool: async (...args) => {
+          if (down) throw new Error("database down");
+          return catalog.soundPool(...args);
+        },
+      },
+    });
+    const { room, playerId } = rooms.create("Alice");
+    await expect(rooms.start(room.code, playerId)).rejects.toThrow("database down");
+    down = false;
+    expect((await rooms.start(room.code, playerId)).ok).toBe(true);
+  });
+
   test("refuse de rejoindre une partie lancée", async () => {
     const rooms = testRoomManager();
     const { room, playerId } = rooms.create("Alice");
