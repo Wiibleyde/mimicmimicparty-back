@@ -18,12 +18,16 @@ async function setup() {
   ]);
   const packs = createMemoryPackRepository(sounds);
   const blocked: string[] = [];
+  const reads = { blocked: 0 };
   const shares = createPackShareService({
     repository: packs,
     packs: createPersonalPackService({ repository: packs }),
     friendIds: async () => [],
     areFriends: async (a, b) => [a, b].sort().join() === [OWNER, FRIEND].sort().join(),
-    blockedIds: async () => blocked,
+    blockedIds: async () => {
+      reads.blocked++;
+      return blocked;
+    },
   });
   const shop = createPackShopService({ repository: packs });
   const pool = createSoundPool({
@@ -52,7 +56,7 @@ async function setup() {
     await packs.setSounds(created.id, soundIds);
     return created.id;
   };
-  return { packs, pool, shop, pack, personal, shares, blocked };
+  return { packs, pool, shop, pack, personal, shares, blocked, reads };
 }
 
 describe("soundPool.resolve", () => {
@@ -121,6 +125,16 @@ describe("soundPool.resolve avec un pack personnel", () => {
       ok: true,
       soundIds: ["s1", "s2"],
     });
+  });
+
+  test("lit la liste de blocages une seule fois pour plusieurs packs personnels", async () => {
+    const { pool, packs, personal, reads } = await setup();
+    const first = await personal(["s1"]);
+    const second = await packs.create({ name: "Autre", accessType: "FREE", ownerId: OWNER });
+    if (second === "CONFLICT") throw new Error("Autre");
+    await packs.setSounds(second.id, ["s2"]);
+    await pool.resolve([first, second.id], FRIEND);
+    expect(reads.blocked).toBe(1);
   });
 
   test("refusé à un invité sans compte et à un inconnu", async () => {

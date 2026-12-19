@@ -58,7 +58,7 @@ export function createPackService({
     },
 
     async listPublished() {
-      const published = await repository.list({ ownerId: null, published: true });
+      const published = await repository.listPublished();
       return published.flatMap(({ previewSoundId, ...pack }) =>
         previewSoundId ? [{ ...pack, previewSoundId }] : [],
       );

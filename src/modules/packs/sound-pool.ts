@@ -9,15 +9,21 @@ import type { DrawPack } from "./types";
 type SoundPoolDeps = {
   packs: Pick<PackRepository, "findForDraw">;
   sounds: { activeSoundIds(): Promise<string[]> };
-  shares: Pick<PackShareService, "canPlay">;
+  shares: Pick<PackShareService, "canPlay" | "blockedIds">;
   shop: Pick<PackShopService, "owns">;
 };
 
 export function createSoundPool({ packs, sounds, shares, shop }: SoundPoolDeps) {
-  async function refusal(pack: DrawPack, userId: string | null): Promise<PackRefusal | null> {
+  async function refusal(
+    pack: DrawPack,
+    userId: string | null,
+    blocked: readonly string[],
+  ): Promise<PackRefusal | null> {
     const { ownerId } = pack;
     if (ownerId) {
-      return (await shares.canPlay({ ...pack, ownerId }, userId)) ? null : "PACK_UNAVAILABLE";
+      return (await shares.canPlay({ ...pack, ownerId }, userId, blocked))
+        ? null
+        : "PACK_UNAVAILABLE";
     }
     if (!pack.published) return "PACK_UNAVAILABLE";
     if (pack.accessType === "FREE") return null;
@@ -32,7 +38,9 @@ export function createSoundPool({ packs, sounds, shares, shop }: SoundPoolDeps) 
       if (!packIds) return { ok: true, soundIds: await sounds.activeSoundIds() };
       const found = await packs.findForDraw(packIds);
       if (found.length < packIds.length) return { ok: false, code: "PACK_UNAVAILABLE" };
-      const refusals = await Promise.all(found.map((pack) => refusal(pack, userId)));
+      const blocked =
+        userId && found.some((pack) => pack.ownerId) ? await shares.blockedIds(userId) : [];
+      const refusals = await Promise.all(found.map((pack) => refusal(pack, userId, blocked)));
       const code = refusals.includes("PACK_UNAVAILABLE")
         ? "PACK_UNAVAILABLE"
         : refusals.find(Boolean);

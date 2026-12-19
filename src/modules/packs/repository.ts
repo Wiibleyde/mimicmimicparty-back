@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { isUniqueViolation } from "../../infra/prisma-errors";
-import type { DrawPack, NewPack, Pack, PackPatch } from "./types";
+import type { DrawPack, NewPack, Pack, PackPatch, PublicPack } from "./types";
 
 export interface PackRepository {
-  list(filter: { ownerId: string | null; published?: boolean }): Promise<Pack[]>;
+  list(filter: { ownerId: string | null }): Promise<Pack[]>;
+  listPublished(): Promise<PublicPack[]>;
   findById(id: string): Promise<Pack | null>;
   create(pack: NewPack & { ownerId: string | null }): Promise<Pack | "CONFLICT">;
   update(id: string, patch: PackPatch): Promise<Pack | "CONFLICT" | null>;
@@ -25,6 +26,29 @@ export const packInclude = {
     select: { soundId: true, sound: { select: { active: true } } },
   },
 } as const;
+
+const activeSounds = { sound: { active: true } } as const;
+
+export const summaryInclude = {
+  _count: { select: { sounds: { where: activeSounds } } },
+  sounds: {
+    where: activeSounds,
+    orderBy: { position: "asc" },
+    take: 1,
+    select: { soundId: true, sound: { select: { active: true } } },
+  },
+} as const;
+
+type StoredSummary = {
+  _count: { sounds: number };
+  sounds: { soundId: string; sound: { active: boolean } | null }[];
+};
+
+export const toSummary = ({ _count, sounds }: StoredSummary) => ({
+  activeSoundCount: _count.sounds,
+  // Un son supprimé entre la lecture des liens et celle des sons vaut null.
+  previewSoundId: sounds[0]?.sound ? sounds[0].soundId : null,
+});
 
 type StoredPack = Omit<Pack, "soundIds" | "activeSoundCount" | "previewSoundId"> & {
   sounds: { soundId: string; sound: { active: boolean } | null }[];
@@ -52,6 +76,17 @@ export function createPrismaPackRepository(prisma: PrismaClient): PackRepository
         include: packInclude,
       });
       return packs.map(toPack);
+    },
+    async listPublished() {
+      const packs = await prisma.pack.findMany({
+        where: { ownerId: null, published: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, accessType: true, coverKey: true, ...summaryInclude },
+      });
+      return packs.map(({ _count, sounds, ...pack }) => ({
+        ...pack,
+        ...toSummary({ _count, sounds }),
+      }));
     },
     async findById(id) {
       const pack = await find(id);

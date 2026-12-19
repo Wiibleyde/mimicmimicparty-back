@@ -49,25 +49,30 @@ export function createReportService({
     const reported = room.players.find((p) => p.id === target.playerId);
     if (!reported) return { ok: false, code: "PLAYER_NOT_FOUND" };
     if (reported.id === reporterId) return { ok: false, code: "CANNOT_REPORT_SELF" };
+    const audio = target.roundId && takes.recording(room.code, target.roundId, reported.id);
     const key = {
       roomCode: base.roomCode,
       reporterNickname: base.reporterNickname,
       targetType: "PLAYER" as const,
       reportedNickname: reported.nickname,
       soundId: null,
-      roundId: target.roundId ?? null,
+      roundId: audio ? (target.roundId ?? null) : null,
     };
     if (await repository.hasOpen(key)) return { ok: false, code: "ALREADY_REPORTED" };
-    const audio = target.roundId && takes.recording(room.code, target.roundId, reported.id);
     const audioKey = audio ? `${REPORT_AUDIO_PREFIX}${base.id}.mp3` : null;
     if (audio && audioKey) await files.upload(audioKey, audio, "audio/mpeg");
-    const report = await repository.create({
-      ...base,
-      ...key,
-      reportedUserId: reported.userId,
-      audioKey,
-    });
-    return { ok: true, report };
+    try {
+      const report = await repository.create({
+        ...base,
+        ...key,
+        reportedUserId: reported.userId,
+        audioKey,
+      });
+      return { ok: true, report };
+    } catch (error) {
+      if (audioKey) await files.delete(audioKey);
+      throw error;
+    }
   }
 
   const { resolve } = createReportResolution({ repository, files, sounds, moderation, audit, now });
@@ -97,7 +102,8 @@ export function createReportService({
         audioKey: null,
       };
       if (target.type === "PLAYER") return playerReport(room, base, reporter.id, target);
-      if (!room.references.has(target.soundId)) return { ok: false, code: "SOUND_NOT_IN_ROOM" };
+      if (!room.references.has(target.soundId) && !room.soundNames.has(target.soundId))
+        return { ok: false, code: "SOUND_NOT_IN_ROOM" };
       const key = {
         roomCode: code,
         reporterNickname: reporter.nickname,

@@ -60,13 +60,14 @@ export function createMemoryPackRepository(
   };
 
   return {
-    async list({ ownerId, published }) {
+    async list({ ownerId }) {
       return [...packs.values()]
-        .filter(
-          (p) => p.ownerId === ownerId && (published === undefined || p.published === published),
-        )
+        .filter((p) => p.ownerId === ownerId)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(view);
+    },
+    async listPublished() {
+      return (await this.list({ ownerId: null })).filter((p) => p.published);
     },
     async findById(id) {
       const pack = packs.get(id);
