@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { limits } from "../lib/limits";
 import { roomManager } from "../modules/rooms/manager";
+import { soundService } from "../modules/sounds/service";
 import { waitFor } from "../testing/wait-for";
 import { openAudience, publicVoteRoom, watch } from "./audience-fixtures";
-import { openClient, useWsServer } from "./handler-fixtures";
+import { catalog, openClient, useWsServer } from "./handler-fixtures";
 
 describe("WebSocket du public", () => {
   useWsServer();
@@ -113,5 +114,35 @@ describe("WebSocket du public", () => {
     await Bun.sleep(20);
     expect(client.all("phase_changed")).toHaveLength(1);
     client.ws.close();
+  });
+
+  test("en Son mystère, ni spectateur ni overlay ne reçoivent le son secret", async () => {
+    const { room, hostId } = publicVoteRoom(["Bob", "Chloé"]);
+    const access = roomManager.overlayToken(room.code, hostId);
+    if (!access.ok) throw new Error(access.code);
+    const spectator = watch(room.code);
+    const overlay = { type: "overlay", payload: { code: room.code, token: access.token } };
+    const before = [await spectator.open(), await openAudience(overlay)];
+    for (const client of before) await client.waitForType("phase_changed");
+
+    roomManager.updateSettings(room.code, hostId, { mode: "mystery" });
+    catalog.mockResolvedValueOnce(
+      ["s-a", "s-b", "s-c", "s-d", "s-e", "s-f"].map((id) => `sound-${id}`),
+    );
+    const names = spyOn(soundService, "soundNames").mockResolvedValueOnce(new Map());
+    expect(await roomManager.start(room.code, hostId)).toMatchObject({ ok: true });
+    names.mockRestore();
+    const after = [await spectator.open(), await openAudience(overlay)];
+    for (const client of after) await client.waitForType("spectators_updated");
+    await Bun.sleep(20);
+
+    const secret = room.game.round?.soundId ?? "";
+    expect(secret).not.toBe("");
+    for (const client of before) expect(client.all("phase_changed")).toHaveLength(1);
+    for (const client of after) expect(client.all("phase_changed")).toHaveLength(0);
+    for (const client of [...before, ...after]) {
+      expect(JSON.stringify(client.messages)).not.toContain(secret);
+      client.ws.close();
+    }
   });
 });
