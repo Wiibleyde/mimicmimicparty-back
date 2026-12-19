@@ -1,6 +1,7 @@
 import { prisma } from "../../infra/prisma";
 import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
+import { logger } from "../../lib/logger";
 import type { PageQuery } from "../../lib/pagination";
 import type { AdminActor } from "../admin/admin-auth";
 import { type AuditLog, auditLog } from "../audit/service";
@@ -117,7 +118,12 @@ export function createSubmissionService({
         await repository.update(id, REOPENED);
         return added;
       }
-      return reviewed(actor, await repository.update(id, { soundId: added.sound.id }), "ACCEPTED");
+      const accepted = await repository.update(id, { soundId: added.sound.id });
+      // Le son créé a sa propre copie : un échec laisse seulement un fichier inutile.
+      await files.delete(submission.fileKey).catch((err: unknown) => {
+        logger.error({ err, submissionId: id }, "Suppression du fichier proposé impossible");
+      });
+      return reviewed(actor, accepted, "ACCEPTED");
     },
 
     async decline(
