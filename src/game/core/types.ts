@@ -44,6 +44,8 @@ export type ChainState = {
   audioIds: ReadonlySet<string>;
 };
 
+export type AdvanceMode = "auto" | "manual";
+
 export type GameRound = {
   id: string;
   index: number;
@@ -67,6 +69,7 @@ export type GameState = {
   phase: Phase;
   mode: GameMode;
   rounds: number;
+  advance: AdvanceMode;
   playerIds: readonly string[];
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
@@ -83,7 +86,13 @@ export type ChainSubmission = {
 };
 
 export type GameEvent =
-  | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
+  | {
+      type: "start";
+      playerIds: string[];
+      soundIds: string[];
+      rounds?: number;
+      advance?: AdvanceMode;
+    }
   | { type: "ready"; playerId: string }
   | {
       type: "submit";

@@ -26,17 +26,17 @@ lobby -> wheel -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) ->
 
 Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard.
 
-| Phase        | Entrée                                                                                                             | Sortie                                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `lobby`      | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                |
-| `wheel`      | Lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier                                   | `deadline` = entrée + `wheelMs`                                                                                                   |
-| `loading`    | Fin de la roue                                                                                                     | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                             |
-| `listening`  | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                           |
-| `imitating`  | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                   |
-| `reveal`     | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs`, ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
-| `results`    | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline`, ou `next` de l'hôte                                                                                                   |
-| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 2 joueurs (sinon directement `finished`)                   | `deadline`, `next` de l'hôte, tous les joueurs présents ont voté, ou il reste moins de 2 joueurs                                  |
-| `finished`   | Fin du vote du plus drôle                                                                                          | `play_again` de l'hôte : retour en `lobby`                                                                                        |
+| Phase        | Entrée                                                                                                             | Sortie                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lobby`      | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                                          |
+| `wheel`      | Lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier                                   | `deadline` = entrée + `wheelMs`                                                                                                                             |
+| `loading`    | Fin de la roue                                                                                                     | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                                                       |
+| `listening`  | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                                                     |
+| `imitating`  | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                                             |
+| `reveal`     | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs` (aucune en mode `manual`), ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
+| `results`    | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline` (aucune en mode `manual`), ou `next` de l'hôte                                                                                                   |
+| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 2 joueurs (sinon directement `finished`)                   | `deadline`, `next` de l'hôte, tous les joueurs présents ont voté, ou il reste moins de 2 joueurs                                                            |
+| `finished`   | Fin du vote du plus drôle                                                                                          | `play_again` de l'hôte : retour en `lobby`                                                                                                                  |
 
 `loading` est la phase de chargement du son décrite dans [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
@@ -103,7 +103,7 @@ L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [room
 ```
 
 - `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic` ou `telephone`). `chain` : état de la chaîne en Téléphone arabe, `null` en classique (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
-- `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`. En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
+- `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby` et `finished`, et en `reveal` et `results` en [mode `manual`](#enchaînement-automatique-ou-manuel-scrum-433). En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
 - `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#joueurs-exclus-scrum-87) du dépôt parent). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
@@ -150,9 +150,15 @@ Avant chaque round, y compris le premier, la phase `wheel` tire une règle et la
 - Un sabotage ne change rien côté serveur : la prise est toujours comparée au son original, non modifié.
 - Les règles de score (`double`, `bonus`) s'appliquent au `total` de chaque prise (`applyRule`). L'état du round garde la note de la prise (`round.scores`, sur 100) ; la règle est appliquée là où les totaux sont dérivés (`ruledScores` et `revealedTotal` de `selectors.ts`). `revealedScore` reste la note de la prise, pour le verdict ; `revealedTotal`, `scores`, `round_results` et le classement portent le total modifié. Le front n'a donc pas à connaître les facteurs des règles. Un joueur qui n'a pas soumis garde 0, et `bonus` ne s'applique pas à une prise sans pitch ni rythme (prise muette, référence absente).
 
+## Enchaînement automatique ou manuel (SCRUM-433)
+
+L'hôte choisit l'enchaînement à `start_game` (`payload.advance`, voir [rooms.md](rooms.md#lancer-la-partie-scrum-36)) : `"auto"` (défaut, comportement historique) ou `"manual"`. Le choix est gardé dans `GameState.advance`, comme `rounds` ; `play_again` le remet à `"auto"`.
+
+En mode `"manual"`, `reveal` et `results` ne posent pas de timer : `phase_changed.deadline` vaut `null`, comme en `finished`, et seuls `next` (ci-dessous) ou `reveal_player` ([Naviguer dans le reveal](#naviguer-dans-le-reveal)) font avancer la partie. Les autres phases (`wheel`, `loading`, `listening`, `imitating`, `funny_vote`) gardent toujours leur délai, dans les deux modes.
+
 ## Passer à la suite (SCRUM-125)
 
-En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "type": "next" }` : le serveur fait immédiatement la transition que ferait le timer (reveal suivant, `results`, round suivant ou `finished`), sans attendre la `deadline`. Sinon, l'étape se termine seule à sa `deadline`.
+En `reveal` et en `results`, l'hôte peut abréger l'étape en cours avec `{ "type": "next" }` : le serveur fait immédiatement la transition que ferait le timer (reveal suivant, `results`, round suivant ou `finished`), sans attendre la `deadline`. En mode `"manual"`, c'est la seule façon d'avancer (avec `reveal_player`) puisqu'il n'y a pas de `deadline`. Sinon (mode `"auto"`), l'étape se termine seule à sa `deadline`.
 
 - Chaque `next` avance d'une seule étape : deux `next` rapprochés passent deux étapes.
 - La nouvelle étape tire un nouveau `stepId` : le timer de l'étape abrégée est remplacé (ou périmé s'il n'y a plus de timer, en `finished`) et ne déclenche pas de seconde transition.
@@ -174,7 +180,7 @@ Le round garde deux positions dans `revealOrder` :
 Règles :
 
 - La cible doit être un joueur encore présent, dans `revealOrder` à une position inférieure ou égale à `maxRevealIndex + 1` : un joueur déjà révélé, ou le prochain à révéler. On ne saute pas au-delà sans révéler les joueurs intermédiaires.
-- Chaque `reveal_player` est un nouveau reveal : nouveau `stepId`, `deadline` = durée de la prise + `revealPaddingMs`, `phase_changed` diffusé (le front relance la lecture). Viser le joueur déjà affiché rejoue sa prise.
+- Chaque `reveal_player` est un nouveau reveal : nouveau `stepId`, `deadline` = durée de la prise + `revealPaddingMs` (aucune en mode `manual`), `phase_changed` diffusé (le front relance la lecture). Viser le joueur déjà affiché rejoue sa prise.
 - À la `deadline` ou sur `next`, on passe au premier joueur encore présent après `revealIndex` : après un retour en arrière, l'enchaînement reprend au joueur suivant (déjà révélé ou non), et `results` n'arrive qu'après le dernier joueur de `revealOrder`.
 - Départ pendant un retour en arrière : si le joueur affiché part, on passe au suivant à la même position et `maxRevealIndex` diminue de 1 (l'ordre a raccourci) ; un joueur déjà révélé mais non affiché reste dans `revealOrder` (son score reste visible), mais on ne peut plus le viser et l'enchaînement le saute.
 
