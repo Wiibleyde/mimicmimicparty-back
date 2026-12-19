@@ -41,7 +41,7 @@ describe("serveur WebSocket : packs de la partie", () => {
     for (const client of [paul, iris, jade]) client.ws.close();
   });
 
-  test("refuse un pack payant et laisse la salle dans le lobby", async () => {
+  test("refuse un pack de la boutique non obtenu et laisse la salle dans le lobby", async () => {
     const host = roomManager.create("Quentin");
     const quentin = await openClientInRoom(host.token);
     const resolve = spyOn(soundPool, "resolve").mockResolvedValueOnce({
@@ -58,7 +58,7 @@ describe("serveur WebSocket : packs de la partie", () => {
       type: "error",
       payload: {
         code: "PACK_LOCKED",
-        message: "Un des packs choisis est payant, il n'est pas encore jouable",
+        message: "Un des packs choisis vient de la boutique : l'hôte doit d'abord l'obtenir",
       },
     });
     expect(resolve).toHaveBeenCalledWith(["shop-pack"], null);
