@@ -29,6 +29,13 @@ describe.skipIf(!dbIntegration)("pack shop repository (Postgres)", () => {
     expect((await shop.listOwned(user.id)).map((pack) => pack.id)).toEqual([id]);
   });
 
+  test("sans compte, la boutique se consulte et rien n'est obtenu", async () => {
+    const [id, user] = [await shopPack(), await createUser()];
+    await shop.obtain(id, user.id);
+    expect((await shop.listShop(null)).find((pack) => pack.id === id)?.owned).toBe(false);
+    expect((await shop.listShop(user.id)).find((pack) => pack.id === id)?.owned).toBe(true);
+  });
+
   test("refuse un pack non publié ou gratuit, et les possessions suivent la suppression", async () => {
     const [id, user] = [await shopPack(), await createUser()];
     await packs.update(id, { published: false });

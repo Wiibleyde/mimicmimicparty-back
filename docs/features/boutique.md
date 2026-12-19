@@ -1,6 +1,6 @@
 # Boutique de packs (SCRUM-234)
 
-Un pack officiel de type `SHOP` s'obtient gratuitement avec un compte, sans paiement ni monnaie (voir [ADR 0013](../adr/0013-boutique-gratuite-sans-paiement.md)).
+Un pack officiel de type `SHOP` s'obtient gratuitement avec un compte, sans paiement ni monnaie (voir [ADR 0014](../adr/0014-boutique-gratuite-sans-paiement.md)).
 
 ## Code
 
@@ -8,11 +8,11 @@ Un pack officiel de type `SHOP` s'obtient gratuitement avec un compte, sans paie
 
 ## Routes
 
-| Route | Compte | Rôle |
-| --- | --- | --- |
-| `GET /shop/packs` | facultatif | Packs `SHOP` officiels publiés, par nom : `id`, `name`, `soundCount` (sons actifs), `coverUrl`, `previewUrl` (MP3 du premier son actif), `owned` (toujours `false` sans session) |
-| `POST /me/shop/packs/{id}` | exigé | Obtient le pack. Idempotent : répond `200` avec le pack, qu'il soit nouveau ou déjà obtenu. `404 PACK_NOT_FOUND` si le pack n'existe pas, n'est pas publié, n'est pas `SHOP` ou n'est pas officiel |
-| `GET /me/shop/packs` | exigé | Packs `SHOP` publiés que le compte a obtenus |
+| Route                      | Compte     | Rôle                                                                                                                                                                                               |
+| -------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /shop/packs`          | facultatif | Packs `SHOP` officiels publiés, par nom : `id`, `name`, `soundCount` (sons actifs), `coverUrl`, `previewUrl` (MP3 du premier son actif), `owned` (toujours `false` sans session)                   |
+| `POST /me/shop/packs/{id}` | exigé      | Obtient le pack. Idempotent : répond `200` avec le pack, qu'il soit nouveau ou déjà obtenu. `404 PACK_NOT_FOUND` si le pack n'existe pas, n'est pas publié, n'est pas `SHOP` ou n'est pas officiel |
+| `GET /me/shop/packs`       | exigé      | Packs `SHOP` publiés que le compte a obtenus                                                                                                                                                       |
 
 Limite de débit : 60 requêtes par minute, par IP sur `/shop/*` et par compte sur `/me/shop/*` (`limits.shopRate`).
 

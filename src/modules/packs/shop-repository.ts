@@ -14,7 +14,7 @@ const shopWhere = { ownerId: null, accessType: "SHOP", published: true } as cons
 const shopInclude = (userId: string | null) =>
   ({
     ...packInclude,
-    owners: { where: { userId: userId ?? "" }, select: { userId: true } },
+    owners: { where: { userId: { in: userId ? [userId] : [] } }, select: { userId: true } },
   }) as const;
 
 type StoredShopPack = Prisma.PackGetPayload<{ include: ReturnType<typeof shopInclude> }>;
