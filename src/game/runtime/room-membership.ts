@@ -1,5 +1,6 @@
 import { initialState } from "../core/machine";
 import type { GameMode } from "../core/types";
+import { nicknameKey } from "./nickname";
 import {
   type Admission,
   DEFAULT_PLAYER_COLOR,
@@ -142,8 +143,8 @@ export function createRoomMembership({
       if (account && room.players.some((p) => p.userId === account.userId)) {
         return { ok: false, code: "ALREADY_IN_ROOM" };
       }
-      const lowerNickname = nickname.toLowerCase();
-      if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
+      const key = nicknameKey(nickname);
+      if (room.players.some((p) => nicknameKey(p.nickname) === key)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
       if (color && room.players.some((p) => p.color === color)) {
