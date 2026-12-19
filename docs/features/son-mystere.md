@@ -47,7 +47,7 @@ Choix multiple, un seul essai :
 { "type": "guess", "payload": { "roundId": "...", "choice": 2 } }
 ```
 
-- `choice` : index dans `phase_changed.round.mystery.choices`. Les propositions (`drawChoices`) sont le son du round et `choiceCount - 1` (3) leurres tirés dans tout le catalogue de la partie sauf le son du round, dans un ordre tiré au hasard. Le son d'un autre round peut donc servir de leurre : un son vu comme leurre peut être la réponse plus tard, seul un son déjà joué ne revient jamais comme réponse.
+- `choice` : index dans `phase_changed.round.mystery.choices`. Les propositions (`drawChoices`) sont le son du round et `choiceCount - 1` (3) leurres tirés dans tout le catalogue de la partie sauf le son du round et ceux déjà joués, dans un ordre tiré au hasard. Le son d'un round à venir peut servir de leurre : un son vu comme leurre peut être la réponse plus tard. Un son déjà joué n'est jamais reproposé, il se saurait faux.
 - La réponse est vérifiée côté serveur, qui ne dit pas si elle est juste avant les résultats.
 - `error` : `ROUND_NOT_FOUND` (autre round), `INVALID_PHASE` (hors `guessing`), `INVALID_GUESS` (l'imitateur, une seconde réponse ou un index hors des propositions).
 

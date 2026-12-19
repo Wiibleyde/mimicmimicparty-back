@@ -91,4 +91,15 @@ describe("drawChoices", () => {
     }
     expect([...decoys].sort()).toEqual(["b", "c", "d", "e", "f"]);
   });
+
+  test("ne repropose jamais un son déjà joué, même avec le catalogue minimal", () => {
+    const pool = ["a", "b", "c", "d", "e", "f"];
+    const played = ["a", "b", "c"];
+    for (let i = 0; i < 200; i++) {
+      drawChoices(pool, played, 4, Math.random).forEach((question, round) => {
+        expect(new Set(question).size).toBe(4);
+        for (const id of played.slice(0, round)) expect(question).not.toContain(id);
+      });
+    }
+  });
 });

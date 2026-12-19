@@ -27,8 +27,10 @@ export function drawChoices(
   choiceCount: number,
   random: () => number,
 ): string[][] {
-  return soundIds.map((soundId) => {
-    const decoys = pool.filter((id) => id !== soundId);
+  return soundIds.map((soundId, round) => {
+    // Un son déjà joué ne peut plus être la réponse : comme leurre, il se repérerait.
+    const played = soundIds.slice(0, round + 1);
+    const decoys = pool.filter((id) => !played.includes(id));
     return shuffle([soundId, ...shuffle(decoys, random).slice(0, choiceCount - 1)], random);
   });
 }
