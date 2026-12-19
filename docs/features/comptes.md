@@ -46,7 +46,7 @@ Le compte renvoyé par ces routes et par `PATCH /me` :
 - Une session est un jeton aléatoire de 32 octets (base64url). La table `Session` ne stocke que son empreinte SHA-256.
 - Elle dure 30 jours. Quand elle sert alors qu'il lui reste moins de 15 jours, sa date d'expiration repart à 30 jours et le cookie est reposé.
 - Une session expirée est supprimée à sa lecture, et toutes les sessions expirées sont supprimées toutes les heures (`scheduleSessionCleanup`, lancé par `src/index.ts`).
-- Seules les routes qui en ont besoin lisent la session (`loadAccount`) : les routes de compte, de profil, d'amis, d'invitation, la création et l'entrée dans une salle, et `/ws/account`. Les autres requêtes, comme la lecture d'un son, ne touchent pas à la base.
+- Seules les routes qui en ont besoin lisent la session (`loadAccount`) : les routes de compte, de profil, d'amis, d'invitation, la création et l'entrée dans une salle, et `/ws/account`. Les autres requêtes ne lisent pas la session. La lecture d'un son fait quand même une requête en base, par clé primaire, pour savoir s'il est personnel et choisir son en-tête de cache (voir [`sounds.md`](sounds.md#lecture-dun-son)).
 
 ### Cookie
 
