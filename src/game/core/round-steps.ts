@@ -1,9 +1,15 @@
-import { revealedPlayerId } from "./selectors";
+import { tallyFavorites } from "./favorites";
+import { revealedPlayerId, ruledScores } from "./selectors";
+import { awardTitles } from "./titles";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
+import { drawRule } from "./wheel-rules";
 
 export function unchanged(state: GameState): Transition {
   return { state, effects: [] };
 }
+
+export const takeDuration = (state: GameState, durationMs: number) =>
+  Math.min(Math.max(0, durationMs), state.mode.durations.imitatingMs);
 
 export function enter(
   state: GameState,
@@ -26,38 +32,70 @@ export function enter(
   };
 }
 
-export function load(state: GameState, index: number, ctx: TransitionContext): Transition {
+export function spin(state: GameState, index: number, ctx: TransitionContext): Transition {
+  const { wheelMs } = state.mode.durations;
   const round: GameRound = {
     id: ctx.newId(),
     index,
     soundId: state.soundIds[index] ?? null,
+    rule: drawRule(ctx.random),
     readyIds: new Set(),
     takeDurationsMs: new Map(),
     skippedIds: new Set(),
     revealOrder: [],
     revealIndex: 0,
+    maxRevealIndex: 0,
+    favorites: new Map(),
     scores: {},
-    deadline: ctx.now + ctx.loadingTimeoutMs,
+    startAt: ctx.now,
+    deadline: ctx.now + wheelMs,
+    chain:
+      state.mode.id === "telephone"
+        ? {
+            order: shuffle(state.playerIds, ctx.random),
+            activeIndex: 0,
+            originalScores: {},
+            features: new Map(),
+            audioIds: new Set(),
+          }
+        : undefined,
   };
-  return enter(state, "loading", round, ctx, ctx.loadingTimeoutMs);
+  return enter(state, "wheel", round, ctx, wheelMs);
 }
 
-export function listen(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+export function load(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+  const next = { ...round, startAt: undefined, deadline: ctx.now + ctx.loadingTimeoutMs };
+  return enter(state, "loading", next, ctx, ctx.loadingTimeoutMs);
+}
+
+export function listen(
+  state: GameState,
+  round: GameRound,
+  ctx: TransitionContext,
+  listeningMs = state.mode.durations.listeningMs,
+): Transition {
   const startAt = ctx.now + ctx.startDelayMs;
-  const deadline = startAt + state.mode.durations.listeningMs;
+  const deadline = startAt + listeningMs;
   return enter(state, "listening", { ...round, startAt, deadline }, ctx, deadline - ctx.now);
 }
 
 export function imitate(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
-  const { imitatingMs, submitGraceMs } = state.mode.durations;
-  const deadline = ctx.now + imitatingMs;
-  return enter(state, "imitating", { ...round, deadline }, ctx, imitatingMs + submitGraceMs);
+  const { countdownMs, imitatingMs, submitGraceMs } = state.mode.durations;
+  const phaseMs = countdownMs + imitatingMs;
+  const deadline = ctx.now + phaseMs;
+  return enter(state, "imitating", { ...round, deadline }, ctx, phaseMs + submitGraceMs);
 }
 
 export function results(state: GameState, round: GameRound, ctx: TransitionContext) {
-  const totals = Object.fromEntries(Object.entries(round.scores).map(([id, s]) => [id, s.total]));
+  const totals = Object.fromEntries(
+    Object.entries(ruledScores(round)).map(([id, score]) => [id, score.total]),
+  );
   const { resultsMs } = state.mode.durations;
-  const next = { ...state, roundTotals: [...state.roundTotals, totals] };
+  const next = {
+    ...state,
+    roundTotals: [...state.roundTotals, totals],
+    roundFavorites: [...state.roundFavorites, tallyFavorites(round, state.playerIds)],
+  };
   return enter(next, "results", { ...round, deadline: ctx.now + resultsMs }, ctx, resultsMs);
 }
 
@@ -70,21 +108,39 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
   return shuffled;
 }
 
-export function reveal(
-  state: GameState,
-  round: GameRound,
-  revealIndex: number,
-  ctx: TransitionContext,
-) {
-  const next = { ...round, revealIndex };
+export function reveal(state: GameState, round: GameRound, from: number, ctx: TransitionContext) {
+  const offset = round.revealOrder.slice(from).findIndex((id) => state.playerIds.includes(id));
+  const revealIndex = offset === -1 ? round.revealOrder.length : from + offset;
+  const next = {
+    ...round,
+    revealIndex,
+    maxRevealIndex: Math.max(round.maxRevealIndex, revealIndex),
+  };
   const playerId = revealedPlayerId(next);
   if (playerId === null) return results(state, next, ctx);
-  const durationMs =
-    (round.takeDurationsMs.get(playerId) ?? 0) + state.mode.durations.revealPaddingMs;
+  const { listeningMs, revealPaddingMs } = state.mode.durations;
+  const originalMs = round.chain && revealIndex === 0 ? listeningMs : 0;
+  const durationMs = originalMs + (round.takeDurationsMs.get(playerId) ?? 0) + revealPaddingMs;
   return enter(state, "reveal", { ...next, deadline: ctx.now + durationMs }, ctx, durationMs);
 }
 
 export function startReveals(state: GameState, round: GameRound, ctx: TransitionContext) {
   const submitted = state.playerIds.filter((id) => round.takeDurationsMs.has(id));
   return reveal(state, { ...round, revealOrder: shuffle(submitted, ctx.random) }, 0, ctx);
+}
+
+export function funnyVote(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const { funnyVoteMs } = state.mode.durations;
+  return enter(
+    state,
+    "funny_vote",
+    { ...round, deadline: ctx.now + funnyVoteMs },
+    ctx,
+    funnyVoteMs,
+  );
+}
+
+export function finish(state: GameState, round: GameRound, ctx: TransitionContext) {
+  const titles = awardTitles(state.funnyVotes, state.playerIds);
+  return enter({ ...state, titles }, "finished", { ...round, deadline: undefined }, ctx);
 }

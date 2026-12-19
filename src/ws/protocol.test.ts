@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { RoomSettings } from "../game/runtime/room";
 import type { SoundFeatures } from "../game/scoring/features";
 import { limits } from "../lib/limits";
 import { parseClientMessage } from "./protocol";
@@ -65,6 +66,46 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse les packs choisis de update_settings", () => {
+    for (const packIds of [[], ["a", "b"]]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "update_settings", payload: { packIds } })),
+      ).toEqual({ ok: true, message: { type: "update_settings", payload: { packIds } } });
+    }
+    const tooMany = Array.from({ length: limits.gamePacksMax + 1 }, (_, i) => `p${i}`);
+    for (const packIds of [["a", "a"], ["a", 1], "a", null, tooMany]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "update_settings", payload: { packIds } })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
+  test("parse le mode de jeu de update_settings, seul ou avec les packs", () => {
+    const valid: Partial<RoomSettings>[] = [
+      { mode: "mystery" },
+      { mode: "telephone" },
+      { mode: "classic", packIds: ["a"] },
+    ];
+    for (const payload of valid) {
+      expect(parseClientMessage(JSON.stringify({ type: "update_settings", payload }))).toEqual({
+        ok: true,
+        message: { type: "update_settings", payload },
+      });
+    }
+    for (const payload of [
+      {},
+      { mode: "chaos" },
+      { mode: 1 },
+      { mode: null },
+      { packIds: ["a"], mode: null },
+      undefined,
+    ]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "update_settings", payload })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });
@@ -80,6 +121,32 @@ describe("parseClientMessage", () => {
     expect(
       parseClientMessage('{"type":"playback_started","payload":{"roundId":"r","playedAt":"1"}}'),
     ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+  });
+
+  test("parse un reveal_player et refuse un playerId manquant", () => {
+    expect(parseClientMessage('{"type":"reveal_player","payload":{"playerId":"p1"}}')).toEqual({
+      ok: true,
+      message: { type: "reveal_player", payload: { playerId: "p1" } },
+    });
+    for (const payload of ["{}", '{"playerId":42}']) {
+      expect(parseClientMessage(`{"type":"reveal_player","payload":${payload}}`)).toMatchObject({
+        ok: false,
+        code: "INVALID_MESSAGE",
+      });
+    }
+  });
+
+  test("parse un favorite et refuse un roundId manquant", () => {
+    expect(
+      parseClientMessage('{"type":"favorite","payload":{"roundId":"r1","playerId":"p1"}}'),
+    ).toEqual({
+      ok: true,
+      message: { type: "favorite", payload: { roundId: "r1", playerId: "p1" } },
+    });
+    expect(parseClientMessage('{"type":"favorite","payload":{"playerId":"p1"}}')).toMatchObject({
+      ok: false,
+      code: "INVALID_MESSAGE",
+    });
   });
 
   test("rejette un lobby_ready sans booléen", () => {

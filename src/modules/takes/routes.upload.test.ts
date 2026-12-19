@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AudioError } from "../../infra/audio";
+import { FfmpegError } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
 import { waitFor } from "../../testing/wait-for";
 import {
@@ -113,7 +113,7 @@ describe("POST /rooms/{code}/rounds/{roundId}/take", () => {
     let fail = true;
     const ctx = await imitating({
       transcode: async () => {
-        if (fail) throw new AudioError("ffmpeg exited with 1");
+        if (fail) throw new FfmpegError("ffmpeg exited with 1");
         return new ArrayBuffer(4);
       },
     });

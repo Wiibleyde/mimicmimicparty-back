@@ -3,10 +3,21 @@ import { drawSounds, requiredSounds } from "./sound-draw";
 import type { GameMode } from "./types";
 
 const freeMode: GameMode = {
-  id: "test",
+  id: "classic",
   rounds: 3,
+  minPlayers: 1,
   uniqueSounds: false,
-  durations: { listeningMs: 1, imitatingMs: 1, submitGraceMs: 1, revealPaddingMs: 1, resultsMs: 1 },
+  durations: {
+    wheelMs: 1,
+    listeningMs: 1,
+    countdownMs: 0,
+    imitatingMs: 1,
+    submitGraceMs: 1,
+    revealPaddingMs: 1,
+    takeListeningPaddingMs: 5,
+    resultsMs: 1,
+    funnyVoteMs: 1,
+  },
 };
 const uniqueMode: GameMode = { ...freeMode, uniqueSounds: true };
 

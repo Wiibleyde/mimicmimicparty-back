@@ -1,7 +1,7 @@
-import { logger } from "../../lib/logger";
+import { activePlayerId } from "../core/chain-selectors";
+import { reachableRevealIndex } from "../core/selectors";
 import { drawSounds, requiredSounds } from "../core/sound-draw";
 import type { SoundFeatures } from "../scoring/features";
-import { NOT_SUBMITTED, scoreTake } from "../scoring/take";
 import { recordPlayback } from "./playback-report";
 import type { Room, SoundCatalog } from "./room";
 import type { Dispatch } from "./room-dispatch";
@@ -12,10 +12,13 @@ import type {
   PlayAgainResult,
   PlaybackResult,
   ReadyResult,
+  RevealPlayerResult,
+  StartOptions,
   StartRefusal,
   StartResult,
   SubmitResult,
 } from "./room-results";
+import { submissionScores } from "./submission-scores";
 
 export type GameCommandsDeps = {
   rooms: Map<string, Room>;
@@ -39,17 +42,27 @@ export function createGameCommands({
     if (room.players.some((p) => p.id !== room.hostId && !p.lobbyReady)) {
       return { ok: false, code: "PLAYERS_NOT_READY" };
     }
+    if (room.players.length < room.game.mode.minPlayers) {
+      return { ok: false, code: "NOT_ENOUGH_PLAYERS" };
+    }
     return { ok: true, room };
   }
 
   return {
-    async start(code: string, playerId: string, rounds?: number): Promise<StartResult> {
+    async start(
+      code: string,
+      playerId: string,
+      { rounds }: StartOptions = {},
+    ): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
-      const pool = await soundCatalog.activeSoundIds();
+      const { packIds } = checked.room.settings;
+      const resolved = await soundCatalog.soundPool(packIds.length > 0 ? packIds : undefined);
       // La salle a pu changer pendant chaque lecture du catalogue (départ, second start_game).
       const afterPool = startable(code, playerId);
       if (!afterPool.ok) return afterPool;
+      if (!resolved.ok) return resolved;
+      const pool = resolved.soundIds;
       const mode = {
         ...afterPool.room.game.mode,
         rounds: rounds ?? afterPool.room.game.mode.rounds,
@@ -98,8 +111,21 @@ export function createGameCommands({
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
       const { phase } = room.game;
-      if (phase !== "reveal" && phase !== "results") return { ok: false, code: "INVALID_PHASE" };
+      if (phase !== "reveal" && phase !== "results" && phase !== "funny_vote") {
+        return { ok: false, code: "INVALID_PHASE" };
+      }
       dispatch(room, { type: "next" });
+      return { ok: true };
+    },
+
+    revealPlayer(code: string, playerId: string, targetId: string): RevealPlayerResult {
+      const room = rooms.get(code);
+      if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
+      if (room.game.phase !== "reveal") return { ok: false, code: "INVALID_PHASE" };
+      if (reachableRevealIndex(room.game, targetId) === null) {
+        return { ok: false, code: "INVALID_REVEAL_TARGET" };
+      }
+      dispatch(room, { type: "reveal_player", playerId: targetId });
       return { ok: true };
     },
 
@@ -117,11 +143,19 @@ export function createGameCommands({
       if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
       if (round.skippedIds.has(playerId)) return { ok: false, code: "PLAYER_SKIPPED" };
       if (round.scores[playerId]) return { ok: true };
-      const reference = round.soundId ? room.references.get(round.soundId) : undefined;
-      if (!reference) logger.warn({ roomCode: code, soundId: round.soundId }, "Reference missing");
-      const score = reference ? scoreTake(reference, features) : NOT_SUBMITTED;
-      dispatch(room, { type: "submit", playerId, durationMs: features.durationMs, score });
+      if (round.chain && activePlayerId(room.game) !== playerId) {
+        return { ok: false, code: "NOT_YOUR_TURN" };
+      }
+      const scores = submissionScores(room, round, playerId, features);
+      dispatch(room, { type: "submit", playerId, durationMs: features.durationMs, ...scores });
       return { ok: true };
+    },
+
+    recordTakeAudio(code: string, roundId: string, playerId: string) {
+      const room = rooms.get(code);
+      if (room?.game.round?.id !== roundId) return;
+      if (room.takeAudio?.roundId !== roundId) room.takeAudio = { roundId, playerIds: new Set() };
+      room.takeAudio.playerIds.add(playerId);
     },
 
     reportPlayback(

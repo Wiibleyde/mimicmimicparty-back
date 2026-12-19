@@ -2,16 +2,18 @@
 
 Les sons à imiter sont stockés dans Garage, et leurs features de référence (contour de pitch, onsets) en base, dans la table `Sound`. Un son s'ajoute par une route admin ou par un import en lot. Conception : [ADR 0008](../adr/0008-catalogue-de-sons-et-scoring.md). Calcul des features : [scoring.md](scoring.md).
 
-| Fichier                                   | Rôle                                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `prisma/schema.prisma`                    | Modèle `Sound`                                                                                             |
-| `src/infra/audio.ts`                      | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture                                         |
-| `src/modules/sounds/repository.ts`        | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                |
-| `src/modules/sounds/analysis.ts`          | Contrôles d'un fichier (format, durée, silence, onsets), features et MP3 de lecture                        |
-| `src/modules/sounds/service.ts`           | Ajout d'un son (analyse, Garage, base), liste, modification                                                |
-| `src/modules/sounds/route-definitions.ts` | Déclaration OpenAPI des routes `/admin/sounds` (clé admin, `admin-auth.ts`) et `/sounds/{id}/playback.mp3` |
-| `src/modules/sounds/routes.ts`            | Handlers de ces routes                                                                                     |
-| `scripts/sounds-import.ts`                | `bun run sounds:import <dossier>`                                                                          |
+| Fichier                                            | Rôle                                                                                                           |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                             | Modèle `Sound`                                                                                                 |
+| `src/infra/audio.ts`                               | ffprobe et ffmpeg : format, durée, décodage en PCM, MP3 de lecture (lancement dans `src/infra/ffmpeg.ts`)      |
+| `src/modules/sounds/repository.ts`                 | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                    |
+| `src/modules/sounds/analysis.ts`                   | Contrôles (format, durée, silence, onsets) et features (`checkSound`), puis MP3 de lecture                     |
+| `src/modules/sounds/service.ts`                    | Ajout d'un son (analyse, Garage, base), liste, modification                                                    |
+| `src/modules/sounds/route-definitions.ts`          | Déclaration OpenAPI des routes `/admin/sounds` (rôle admin ou clé, `adminAuth`) et `/sounds/{id}/playback.mp3` |
+| `src/modules/sounds/features-route-definitions.ts` | Déclaration OpenAPI des routes de features (lecture et régénération)                                           |
+| `src/modules/sounds/regenerate-features.ts`        | Recalcul des features depuis le fichier original                                                               |
+| `src/modules/sounds/routes.ts`                     | Handlers de ces routes                                                                                         |
+| `scripts/sounds-import.ts`                         | `bun run sounds:import <dossier>`                                                                              |
 
 ## Stockage
 
@@ -20,7 +22,7 @@ sounds/<id>/original.<ext>   fichier tel qu'il a été envoyé (mp3, wav, ogg ou
 sounds/<id>/playback.mp3     version servie aux joueurs : MP3 mono 44,1 kHz, 128 kb/s, volume normalisé
 ```
 
-La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s) et leur version (`featuresVersion`). Un son n'est jamais supprimé : `active = false` le retire du tirage.
+La ligne `Sound` porte le nom, les alias, la catégorie, la durée, les features (JSONB, environ 9 Ko pour 15 s), leur version (`featuresVersion`) et l'empreinte SHA-256 du fichier d'origine (`fileHash`, absente pour les sons ajoutés avant SCRUM-283), qui sert à refuser la proposition d'un son déjà dans la bibliothèque (voir [`admin.md`](admin.md#contrôles-automatiques-scrum-283)). Un son n'est jamais supprimé : `active = false` le retire du tirage.
 
 ## Ajout d'un son
 
@@ -35,18 +37,21 @@ ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte qu
 
 ## Routes admin
 
-Toutes les routes `/admin` exigent l'en-tête `Authorization: Bearer <ADMIN_API_KEY>` (schéma `Bearer` sans tenir compte de la casse). Sans `ADMIN_API_KEY` configurée, elles répondent 404 comme une route inexistante ; avec une clé absente ou fausse, 401 `UNAUTHORIZED`. La clé est comparée en temps constant. Elle sera remplacée par les rôles quand les comptes existeront (SCRUM-228).
+Les routes `/admin/sounds` sont réservées au rôle `ADMIN` : session d'un compte admin, ou en-tête `Authorization: Bearer <ADMIN_API_KEY>` pour les scripts (schéma `Bearer` sans tenir compte de la casse, clé comparée en temps constant). Sans authentification : 401 `UNAUTHENTICATED` ; clé fausse ou non configurée : 401 `UNAUTHORIZED` ; autre rôle : 403 `FORBIDDEN`. Ajouts et modifications sont écrits dans le journal d'audit. Voir [`admin.md`](admin.md).
 
-| Route                             | Corps                                                                                                       | Réponse                          |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `POST /admin/sounds`              | multipart : `file`, `name`, `aliases` (séparés par des virgules), `category`                                | 201, le son                      |
-| `GET /admin/sounds`               | -                                                                                                           | 200, `{ sounds }`, actifs ou non |
-| `GET /admin/sounds/{id}/features` | -                                                                                                           | 200, `{ features }`              |
-| `PATCH /admin/sounds/{id}`        | JSON, au moins un champ : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active` | 200, le son                      |
+| Route                                         | Corps                                                                                                               | Réponse                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `POST /admin/sounds`                          | multipart : `file`, `name`, `aliases` (séparés par des virgules), `category`                                        | 201, le son                                                        |
+| `GET /admin/sounds`                           | query : `page`, `pageSize` (20 par défaut, 100 au plus), filtres `packId`, `category`, `active` (`true` ou `false`) | 200, `{ items, total, page, pageSize, categories }`, actifs ou non |
+| `GET /admin/sounds/{id}/features`             | -                                                                                                                   | 200, `{ features }`                                                |
+| `POST /admin/sounds/{id}/features/regenerate` | -                                                                                                                   | 200, le son                                                        |
+| `PATCH /admin/sounds/{id}`                    | JSON, au moins un champ : `name`, `aliases` (tableau), `category` (`null` ou vide pour l'effacer), `active`         | 200, le son                                                        |
 
-Un son est renvoyé sans ses features ni ses clés de stockage, avec `playbackUrl`, le chemin de son MP3 de lecture sur l'API (voir plus bas).
+Un son est renvoyé sans ses features ni ses clés de stockage, avec `packs` (id et nom des packs qui le contiennent) et `playbackUrl`, le chemin de son MP3 de lecture sur l'API (voir plus bas).
 
 `GET /admin/sounds/{id}/features` renvoie les features de référence du son, au format de [scoring.md](scoring.md#features-dun-son), lues comme en partie (`referenceFeatures`) : un id inconnu, ou des features invalides ou d'une autre version, répondent 404 `SOUND_NOT_FOUND`. Elle sert à la page de test du scoring du front (`/lab`, SCRUM-49), qui note une imitation localement contre la même référence que le back.
+
+`GET /admin/sounds` trie du plus récent au plus ancien ; `categories` liste les catégories de tous les sons, quel que soit le filtre, pour alimenter un sélecteur. `POST /admin/sounds/{id}/features/regenerate` relit le fichier original, relance l'analyse de l'ajout et remplace `features`, `featuresVersion` et `durationMs`. Les erreurs sont celles de l'ajout (`UNSUPPORTED_FORMAT`, `INVALID_AUDIO`, `SOUND_TOO_LONG`, `SILENT_SOUND`, `NO_ONSET`) et les features existantes restent en place ; un id inconnu répond 404 `SOUND_NOT_FOUND`. L'action `sound.regenerate_features` est écrite dans le journal d'audit.
 
 Limites : nom de 60 caractères, 10 alias de 60 caractères (dédoublonnés), catégorie de 40 caractères. Deux sons ne peuvent pas porter le même nom, sans tenir compte de la casse (`Chat` et `chat`) : l'ajout ou le renommage répond 409 `NAME_TAKEN`. Le contrôle est fait par le service, pas par une contrainte en base : deux ajouts simultanés du même nom passeraient, ce qui reste improbable pour des routes admin.
 

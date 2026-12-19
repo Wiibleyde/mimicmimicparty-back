@@ -1,26 +1,56 @@
-import type { Admission, Room } from "./room";
+import type { Admission, PackRefusal, Room } from "./room";
+
+export type JoinableRoomResult =
+  | { ok: true; room: Room }
+  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" };
 
 export type JoinResult =
   | ({ ok: true } & Admission)
-  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" | "NICKNAME_TAKEN" };
+  | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" }
+  | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" | "ALREADY_IN_ROOM" };
 
 export type StartRefusal =
-  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "PLAYERS_NOT_READY" }
+  | {
+      ok: false;
+      code:
+        | "NOT_HOST"
+        | "GAME_ALREADY_STARTED"
+        | "PLAYERS_NOT_READY"
+        | "NOT_ENOUGH_PLAYERS"
+        | PackRefusal;
+    }
   | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
+
+export type StartOptions = { rounds?: number };
 
 export type StartResult = { ok: true; room: Room } | StartRefusal;
 
 export type LobbyReadyResult = { ok: true } | { ok: false; code: "GAME_ALREADY_STARTED" };
 
+export type SettingsResult =
+  | { ok: true }
+  | { ok: false; code: "NOT_HOST" | "GAME_ALREADY_STARTED" | "MODE_UNAVAILABLE" };
+
 export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
 
 export type NextResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
+
+export type RevealPlayerResult =
+  | { ok: true }
+  | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" | "INVALID_REVEAL_TARGET" };
+
+export type FavoriteResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "UNKNOWN_ROUND" | "VOTE_CLOSED" | "INVALID_TARGET" | "INVALID_FUNNY_TARGET";
+    };
 
 export type ReadyResult = { ok: true } | { ok: false; code: "ROUND_NOT_FOUND" };
 
 export type SubmitResult =
   | { ok: true }
-  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "PLAYER_SKIPPED" };
+  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "PLAYER_SKIPPED" | "NOT_YOUR_TURN" };
 
 export type PlaybackReport = {
   roundId: string;

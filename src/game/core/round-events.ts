@@ -1,0 +1,98 @@
+import { isTurnPhase } from "./chain-selectors";
+import { chainPlayerLeft, chainTimeout } from "./chain-steps";
+import {
+  finish,
+  funnyVote,
+  imitate,
+  listen,
+  load,
+  results,
+  reveal,
+  spin,
+  startReveals,
+  unchanged,
+} from "./round-steps";
+import type { GameRound, GameState, Transition, TransitionContext } from "./types";
+
+export const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>
+  playerIds.every((id) => ids.has(id));
+
+export const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
+  playerIds.every((id) => round.skippedIds.has(id) || round.takeDurationsMs.has(id));
+
+export function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
+  const chained = round.chain && chainTimeout(state, round, round.chain, ctx);
+  if (chained) return chained;
+  switch (state.phase) {
+    case "wheel":
+      return load(state, round, ctx);
+    case "loading": {
+      const skippedIds = new Set(state.playerIds.filter((id) => !round.readyIds.has(id)));
+      const next = { ...round, skippedIds };
+      if (skippedIds.size === state.playerIds.length) return results(state, next, ctx);
+      return listen(state, next, ctx);
+    }
+    case "listening":
+      return imitate(state, round, ctx);
+    case "imitating":
+      return startReveals(state, round, ctx);
+    case "reveal":
+      return reveal(state, round, round.revealIndex + 1, ctx);
+    case "results":
+      if (round.index + 1 < state.rounds) return spin(state, round.index + 1, ctx);
+      if (state.playerIds.length < 2) return finish(state, round, ctx);
+      return funnyVote(state, round, ctx);
+    case "funny_vote":
+      return finish(state, round, ctx);
+    default:
+      return unchanged(state);
+  }
+}
+
+export function onPlayerLeft(
+  state: GameState,
+  playerId: string,
+  ctx: TransitionContext,
+): Transition {
+  const playerIds = state.playerIds.filter((id) => id !== playerId);
+  const left = { ...state, playerIds };
+  if (!state.round) return unchanged(left);
+  const skippedIds = new Set([...state.round.skippedIds].filter((id) => id !== playerId));
+  const round = { ...state.round, skippedIds };
+  if (round.chain && isTurnPhase(state.phase)) {
+    return chainPlayerLeft(state, left, round, round.chain, playerId, ctx);
+  }
+  if (state.phase === "loading") {
+    const readyIds = new Set([...round.readyIds].filter((id) => id !== playerId));
+    const next = { ...round, readyIds };
+    if (allIn(readyIds, playerIds)) return listen(left, next, ctx);
+    return { state: { ...left, round: next }, effects: [{ type: "ready_progress" }] };
+  }
+  if (state.phase === "funny_vote") {
+    const funnyVotes = new Map(
+      [...state.funnyVotes].filter(
+        ([voterId, targetId]) => voterId !== playerId && targetId !== playerId,
+      ),
+    );
+    const next = { ...left, funnyVotes };
+    if (playerIds.length < 2 || allIn(new Set(funnyVotes.keys()), playerIds)) {
+      return finish(next, round, ctx);
+    }
+    return unchanged({ ...next, round });
+  }
+  if (state.phase === "imitating" && allSubmitted(round, playerIds)) {
+    return startReveals(left, round, ctx);
+  }
+  const position = round.revealOrder.indexOf(playerId);
+  const unrevealed = position > round.maxRevealIndex;
+  if (state.phase === "reveal" && (unrevealed || position === round.revealIndex)) {
+    const next = {
+      ...round,
+      revealOrder: round.revealOrder.filter((id) => id !== playerId),
+      maxRevealIndex: unrevealed ? round.maxRevealIndex : round.maxRevealIndex - 1,
+    };
+    if (position === round.revealIndex) return reveal(left, next, round.revealIndex, ctx);
+    return { state: { ...left, round: next }, effects: [{ type: "phase_changed" }] };
+  }
+  return unchanged({ ...left, round });
+}

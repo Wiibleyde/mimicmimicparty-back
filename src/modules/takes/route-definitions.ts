@@ -38,6 +38,11 @@ export const uploadTakeRoute = createRoute({
       description: "`INVALID_SESSION` : `sessionToken` absent ou invalide",
       content: errorContent,
     },
+    403: {
+      description:
+        "`ACCOUNT_MUTED` : le compte du joueur est rendu muet, sa prise n'est pas partagée",
+      content: errorContent,
+    },
     404: { description: "`ROOM_NOT_FOUND` ou `ROUND_NOT_FOUND`", content: errorContent },
     409: {
       description:

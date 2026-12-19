@@ -8,18 +8,242 @@ datasource db {
 }
 
 model Sound {
-  id              String   @id @default(uuid()) @db.Uuid
+  id              String           @id @default(uuid()) @db.Uuid
   name            String
   aliases         String[]
   category        String?
-  originalKey     String   @unique
-  playbackKey     String   @unique
+  originalKey     String           @unique
+  playbackKey     String           @unique
+  fileHash        String?
   durationMs      Int
   features        Json
   featuresVersion Int
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  active          Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  packs           PackSound[]
+  submission      SoundSubmission?
+  reports         Report[]
 
   @@index([active])
+  @@index([fileHash])
+}
+
+enum Role {
+  PLAYER
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id                String            @id @default(uuid()) @db.Uuid
+  email             String            @unique
+  passwordHash      String
+  pseudo            String
+  pseudoKey         String            @unique
+  avatarKey         String?
+  role              Role              @default(PLAYER)
+  bannedAt          DateTime?
+  bannedUntil       DateTime?
+  mutedUntil        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  sessions          Session[]
+  friendshipsAsA    Friendship[]      @relation("FriendshipUserA")
+  friendshipsAsB    Friendship[]      @relation("FriendshipUserB")
+  blocksGiven       Block[]           @relation("Blocker")
+  blocksReceived    Block[]           @relation("Blocked")
+  sanctions         Sanction[]        @relation("SanctionTarget")
+  sanctionsGiven    Sanction[]        @relation("SanctionAuthor")
+  auditEntries      AuditLog[]
+  submissions       SoundSubmission[] @relation("SubmissionAuthor")
+  submissionReviews SoundSubmission[] @relation("SubmissionReviewer")
+  reportsSent       Report[]          @relation("ReportReporter")
+  reportsReceived   Report[]          @relation("ReportTarget")
+  reportsHandled    Report[]          @relation("ReportHandler")
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+/// Une ligne par paire, `userAId` < `userBId` : la demande dans un sens et dans l'autre est la même ligne.
+model Friendship {
+  userAId     String           @db.Uuid
+  userBId     String           @db.Uuid
+  userA       User             @relation("FriendshipUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB       User             @relation("FriendshipUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  requesterId String           @db.Uuid
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@id([userAId, userBId])
+  @@index([userBId])
+}
+
+model Block {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+enum SanctionType {
+  WARNING
+  MUTE
+  BAN
+}
+
+/// Historique des sanctions. L'état courant (ban, mute) est recopié sur `User` pour être lu sans jointure.
+model Sanction {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  user      User         @relation("SanctionTarget", fields: [userId], references: [id], onDelete: Cascade)
+  authorId  String?      @db.Uuid
+  author    User?        @relation("SanctionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  type      SanctionType
+  reason    String
+  expiresAt DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// `actorId` absent : action faite avec `ADMIN_API_KEY` (script) ou par un compte supprimé.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String
+  targetId   String
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+}
+
+enum SubmissionStatus {
+  PENDING
+  NEEDS_CHANGES
+  ACCEPTED
+  REJECTED
+}
+
+model SoundSubmission {
+  id            String           @id @default(uuid()) @db.Uuid
+  authorId      String           @db.Uuid
+  author        User             @relation("SubmissionAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  name          String
+  category      String?
+  fileKey       String           @unique
+  fileHash      String?
+  source        String?
+  status        SubmissionStatus @default(PENDING)
+  reviewerId    String?          @db.Uuid
+  reviewer      User?            @relation("SubmissionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  reviewComment String?
+  soundId       String?          @unique @db.Uuid
+  sound         Sound?           @relation(fields: [soundId], references: [id], onDelete: SetNull)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@index([authorId])
+  @@index([fileHash])
+}
+
+enum ReportReason {
+  OFFENSIVE_AUDIO
+  OFFENSIVE_NAME
+  CHEATING
+  OTHER
+}
+
+enum ReportTarget {
+  PLAYER
+  SOUND
+}
+
+enum ReportStatus {
+  OPEN
+  DISMISSED
+  RESOLVED
+}
+
+/// Un signalement fait en partie, d'un joueur (pseudo ou imitation) ou d'un son. L'imitation signalée est recopiée dans Garage (`audioKey`) : les prises ne vivent qu'en mémoire.
+model Report {
+  id               String       @id @default(uuid()) @db.Uuid
+  reporterId       String?      @db.Uuid
+  reporter         User?        @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reporterNickname String
+  reportedUserId   String?      @db.Uuid
+  reportedUser     User?        @relation("ReportTarget", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  reportedNickname String?
+  targetType       ReportTarget
+  soundId          String?      @db.Uuid
+  sound            Sound?       @relation(fields: [soundId], references: [id], onDelete: SetNull)
+  roomCode         String
+  roundId          String?
+  reason           ReportReason
+  comment          String?
+  audioKey         String?      @unique
+  status           ReportStatus @default(OPEN)
+  handledById      String?      @db.Uuid
+  handledBy        User?        @relation("ReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  handledAt        DateTime?
+  resolution       String?
+  createdAt        DateTime     @default(now())
+
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+}
+
+enum PackAccess {
+  FREE
+  SHOP
+}
+
+model Pack {
+  id         String      @id @default(uuid()) @db.Uuid
+  name       String      @unique
+  accessType PackAccess  @default(FREE)
+  published  Boolean     @default(false)
+  coverKey   String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  sounds     PackSound[]
+
+  @@index([published])
+}
+
+model PackSound {
+  packId   String @db.Uuid
+  pack     Pack   @relation(fields: [packId], references: [id], onDelete: Cascade)
+  soundId  String @db.Uuid
+  sound    Sound  @relation(fields: [soundId], references: [id], onDelete: Cascade)
+  position Int
+
+  @@id([packId, soundId])
+  @@index([soundId])
 }

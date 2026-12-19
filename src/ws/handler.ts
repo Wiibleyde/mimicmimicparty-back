@@ -4,9 +4,11 @@ import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import type { Session } from "../game/runtime/room";
 import { errorBody } from "../http/errors";
+import { rejectForeignOrigin } from "../http/middlewares/origin-check";
 import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes } from "../infra/telemetry";
+import { env } from "../lib/env";
 import { limits } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
@@ -15,7 +17,7 @@ import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
 import { parseClientMessage } from "./protocol";
 import { forwardRoomEvents } from "./room-broadcast";
-import { phaseMessages, playersUpdated } from "./room-messages";
+import { phaseMessages, playersUpdated, settingsUpdated } from "./room-messages";
 import { registerSocket, releaseSocket, send, sendError } from "./sockets";
 
 export const POLICY_VIOLATION = 1008;
@@ -32,6 +34,7 @@ export const websocketHandler = {
 
 export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
+  rejectForeignOrigin(() => env.frontOrigin),
   async (c, next) => {
     if (c.req.query("rejoin") === undefined) {
       const session = roomManager.connect(c.req.query("token") ?? "");
@@ -66,6 +69,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       const room = roomManager.get(code);
       if (!room) return;
       send(ws, playersUpdated(room));
+      send(ws, settingsUpdated(room));
       if (room.game.phase !== "lobby") for (const message of phaseMessages(room)) send(ws, message);
     }
 

@@ -7,7 +7,7 @@ describe("roomManager.start", () => {
     const rooms = testRoomManager();
     const { room, playerId } = rooms.create("Alice");
     expect(await rooms.start(room.code, playerId)).toEqual({ ok: true, room });
-    expect(room.game.phase).toBe("loading");
+    expect(room.game.phase).toBe("wheel");
     expect(await rooms.start(room.code, playerId)).toEqual({
       ok: false,
       code: "GAME_ALREADY_STARTED",
@@ -79,7 +79,7 @@ describe("roomManager.start", () => {
 
   test("refuse le lancement quand le catalogue a moins de sons actifs que de rounds", async () => {
     const rooms = testRoomManager({
-      soundCatalog: { ...catalog, activeSoundIds: async () => ["s1", "s2"] },
+      soundCatalog: { ...catalog, soundPool: async () => ({ ok: true, soundIds: ["s1", "s2"] }) },
     });
     const { room, playerId } = rooms.create("Alice");
     expect(await rooms.start(room.code, playerId)).toEqual({
@@ -95,7 +95,7 @@ describe("roomManager.start", () => {
     const freeMode = { ...classicMode, uniqueSounds: false };
     const single = testRoomManager({
       mode: freeMode,
-      soundCatalog: { ...catalog, activeSoundIds: async () => ["s1"] },
+      soundCatalog: { ...catalog, soundPool: async () => ({ ok: true, soundIds: ["s1"] }) },
     });
     const alice = single.create("Alice");
     expect((await single.start(alice.room.code, alice.playerId)).ok).toBe(true);
@@ -103,7 +103,7 @@ describe("roomManager.start", () => {
 
     const empty = testRoomManager({
       mode: freeMode,
-      soundCatalog: { ...catalog, activeSoundIds: async () => [] },
+      soundCatalog: { ...catalog, soundPool: async () => ({ ok: true, soundIds: [] }) },
     });
     const bob = empty.create("Bob");
     expect(await empty.start(bob.room.code, bob.playerId)).toEqual({

@@ -1,16 +1,27 @@
 import type { SoundFeatures } from "../../game/scoring/features";
-import { type AudioProcessor, ffmpegAudio, withTempFile } from "../../infra/audio";
+import { type AudioProcessor, ffmpegAudio } from "../../infra/audio";
+import { withTempFile } from "../../infra/ffmpeg";
 import { prisma } from "../../infra/prisma";
 import { type Storage, type StoredFile, storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
+import type { Page, PageQuery } from "../../lib/pagination";
 import { analyzeSound } from "./analysis";
+import { fingerprint } from "./fingerprint";
+import { regenerateFeatures } from "./regenerate-features";
 import {
   createPrismaSoundRepository,
+  type SoundFilters,
   type SoundPatch,
   type SoundRepository,
   type SoundSummary,
 } from "./repository";
-import type { AddSoundResult, NewSoundInput, SoundView, UpdateSoundResult } from "./types";
+import type {
+  AddSoundResult,
+  NewSoundInput,
+  RegenerateFeaturesResult,
+  SoundView,
+  UpdateSoundResult,
+} from "./types";
 
 export type SoundService = ReturnType<typeof createSoundService>;
 
@@ -33,7 +44,11 @@ export function createSoundService({
     playbackUrl: playbackPath(sound.id),
   });
 
-  async function store(input: NewSoundInput, path: string): Promise<AddSoundResult> {
+  async function store(
+    input: NewSoundInput,
+    fileHash: string,
+    path: string,
+  ): Promise<AddSoundResult> {
     const analysis = await analyzeSound(audio, path);
     if (!analysis.ok) return analysis;
     const { format, features, playback } = analysis;
@@ -51,6 +66,7 @@ export function createSoundService({
         category: input.category,
         originalKey,
         playbackKey: playbackKey(id),
+        fileHash,
         durationMs: features.durationMs,
         features,
         featuresVersion: features.version,
@@ -66,11 +82,22 @@ export function createSoundService({
     async add(input: NewSoundInput): Promise<AddSoundResult> {
       if (input.file.size > limits.soundMaxBytes) return { ok: false, code: "FILE_TOO_LARGE" };
       if (await repository.findByName(input.name)) return { ok: false, code: "NAME_TAKEN" };
-      return withTempFile(input.file, (path) => store(input, path));
+      const fileHash = await fingerprint(input.file);
+      return withTempFile(input.file, (path) => store(input, fileHash, path));
     },
 
-    async list(): Promise<SoundView[]> {
-      return (await repository.list()).map(toView);
+    async list(filters: SoundFilters, query: PageQuery): Promise<Page<SoundView>> {
+      const { items, total } = await repository.list(filters, query);
+      return { items: items.map(toView), total };
+    },
+
+    categories(): Promise<string[]> {
+      return repository.listCategories();
+    },
+
+    async regenerateFeatures(id: string): Promise<RegenerateFeaturesResult> {
+      const result = await regenerateFeatures({ repository, storage, audio }, id);
+      return result.ok ? { ok: true, sound: toView(result.sound) } : result;
     },
 
     async update(id: string, patch: SoundPatch): Promise<UpdateSoundResult> {
@@ -81,6 +108,10 @@ export function createSoundService({
       const sound = await repository.update(id, patch);
       if (!sound) return { ok: false, code: "SOUND_NOT_FOUND" };
       return { ok: true, sound: toView(sound) };
+    },
+
+    hasFileHash(fileHash: string): Promise<boolean> {
+      return repository.hasFileHash(fileHash);
     },
 
     activeSoundIds(): Promise<string[]> {

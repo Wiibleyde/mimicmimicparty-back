@@ -20,16 +20,28 @@ describe("serveur WebSocket", () => {
     ws.close();
   });
 
-  test("envoie un welcome puis la liste des joueurs à la connexion", async () => {
+  test("envoie un welcome, la liste des joueurs puis les réglages à la connexion", async () => {
     expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
     expect(await next()).toEqual({
       type: "players_updated",
       payload: {
         hostId: playerId,
         players: [
-          { id: playerId, nickname: "Alice", color: "chart-1", lobbyReady: false, connected: true },
+          {
+            id: playerId,
+            nickname: "Alice",
+            color: "chart-1",
+            userId: null,
+            avatarUrl: null,
+            lobbyReady: false,
+            connected: true,
+          },
         ],
       },
+    });
+    expect(await next()).toEqual({
+      type: "settings_updated",
+      payload: { packIds: [], mode: "classic" },
     });
   });
 

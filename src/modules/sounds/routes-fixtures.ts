@@ -1,11 +1,15 @@
 import type { AudioProcessor } from "../../infra/audio";
 import { createMemoryStorage } from "../../infra/storage";
+import { testAccounts } from "../../testing/account-fixtures";
+import { ADMIN_KEY, type AdminSetup, keyHeaders } from "../admin/admin-fixtures";
+import { createMemoryAuditRepository } from "../audit/memory-repository";
+import { createAuditLog } from "../audit/service";
 import { createMemorySoundRepository } from "./memory-repository";
 import { createSoundRoutes } from "./routes";
 import { createSoundService } from "./service";
 
-export const KEY = "test-admin-key";
-export const auth = { Authorization: `Bearer ${KEY}` };
+export const KEY = ADMIN_KEY;
+export const auth = keyHeaders;
 
 const beep = Float32Array.from({ length: 16_000 }, (_, i) =>
   i >= 1600 && i < 6400 ? 0.5 * Math.sin((2 * Math.PI * 440 * i) / 16_000) : 0,
@@ -13,6 +17,7 @@ const beep = Float32Array.from({ length: 16_000 }, (_, i) =>
 
 export function routes(
   probe: AudioProcessor["probe"] = async () => ({ format: "wav", durationMs: 1000 }),
+  setup?: Pick<AdminSetup, "auth" | "audit">,
 ) {
   const service = createSoundService({
     repository: createMemorySoundRepository(),
@@ -23,7 +28,11 @@ export function routes(
       transcodeForPlayback: async () => new ArrayBuffer(3),
     },
   });
-  return createSoundRoutes({ service, adminApiKey: () => KEY });
+  return createSoundRoutes({
+    service,
+    auth: setup?.auth ?? { adminApiKey: () => KEY, accounts: testAccounts().service },
+    audit: setup?.audit ?? createAuditLog(createMemoryAuditRepository()),
+  });
 }
 
 export function form(fields: Record<string, string | Blob>) {

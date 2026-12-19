@@ -14,7 +14,7 @@ import {
 
 describe("transition", () => {
   test("le départ du dernier joueur pas prêt démarre l'écoute", () => {
-    const { state } = run([start, ready("a"), leave("b")]);
+    const { state } = run([start, "tick", ready("a"), leave("b")]);
     expect(state.phase).toBe("listening");
     expect(state.playerIds).toEqual(["a"]);
   });
@@ -40,7 +40,7 @@ describe("transition", () => {
   });
 
   test("un joueur exclu qui part est retiré de skippedIds", () => {
-    const { state } = run([start, ready("a"), "tick", leave("b")]);
+    const { state } = run([start, "tick", ready("a"), "tick", leave("b")]);
     expect(state.round?.skippedIds.size).toBe(0);
   });
 

@@ -22,6 +22,10 @@ const uploadErrors = {
   },
   INVALID_AUDIO: { status: 422, message: "Le fichier audio est illisible" },
   SERVER_BUSY: { status: 503, message: "Serveur occupé, réessaie dans un instant" },
+  ACCOUNT_MUTED: {
+    status: 403,
+    message: "Ton compte est rendu muet : ta prise n'est pas partagée",
+  },
 } as const satisfies Record<UploadTakeError, { status: number; message: string }>;
 
 export function createTakeRoutes(service: TakeService) {

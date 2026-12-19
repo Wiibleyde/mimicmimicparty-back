@@ -78,8 +78,8 @@ describe("GET /admin/sounds", () => {
     const { router } = await addSound();
     const res = await router.request("/admin/sounds", { headers: auth });
     expect(res.status).toBe(200);
-    const { sounds } = (await res.json()) as { sounds: Sound[] };
-    expect(sounds.map((sound) => sound.name)).toEqual(["Chat"]);
+    const { items } = (await res.json()) as { items: Sound[] };
+    expect(items.map((sound) => sound.name)).toEqual(["Chat"]);
   });
 });
 

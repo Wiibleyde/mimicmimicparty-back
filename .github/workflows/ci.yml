@@ -19,54 +19,52 @@ permissions:
   contents: read
 
 jobs:
-  bun-version:
+  # Sur une PR, les jobs Docker ne tournent que si un fichier qui entre dans leur image ou leur stack change.
+  changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      docker: ${{ steps.filter.outputs.docker }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.version && format('v{0}', inputs.version) }}
-      - run: ./scripts/check-bun-version.sh
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" -q '.[].filename')
+          # Communs aux deux : dépendances, Prisma, variables d'environnement lues au démarrage, ce workflow.
+          common='package\.json|bun\.lock|\.bun-version|\.dockerignore|\.env\.example|prisma\.config\.ts|prisma/.*|src/lib/env\.ts|src/index\.ts|\.github/workflows/ci\.yml'
+          match() { grep -qE "^($common|$1)$" <<< "$files" && echo true || echo false; }
+          {
+            echo "docker=$(match 'Dockerfile\.dev|docker-compose\.yml|garage\.toml|scripts/garage-init\.sh')"
+            echo "image=$(match 'Dockerfile|docker-compose\.prod\.yml|\.github/docker-compose\.ci\.yml|scripts/entrypoint\.ts|tsconfig\.json|\.trivyignore\.yaml')"
+          } >> "$GITHUB_OUTPUT"
 
-  lint:
+  # Vérifications rapides regroupées : chaque job est facturé à la minute entamée.
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
+      - name: Version de Bun des Dockerfile
+        run: ./scripts/check-bun-version.sh
       - uses: ./.github/actions/setup
-      - run: bunx biome ci .
-
-  typecheck:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.version && format('v{0}', inputs.version) }}
-      - uses: ./.github/actions/setup
-      - run: bun run typecheck
-
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.version && format('v{0}', inputs.version) }}
-      - uses: ./.github/actions/setup
-      - run: bun test
-
-  openapi:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.version && format('v{0}', inputs.version) }}
-      - uses: ./.github/actions/setup
-      - run: bun run gen:openapi
+        if: ${{ !cancelled() }}
+      - name: Biome
+        if: ${{ !cancelled() }}
+        run: bunx biome ci .
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: bun run typecheck
+      - name: Générer openapi.json
+        if: ${{ !cancelled() }}
+        run: bun run gen:openapi
       - uses: actions/upload-artifact@v7
         with:
           name: openapi
@@ -86,6 +84,8 @@ jobs:
         run: bun run db:deploy
       - name: Vérifier que le schéma n'a pas de migration manquante
         run: bun run db:check
+      - name: Tests des repositories sur Postgres
+        run: bun run test:db
       - run: docker compose down -v
         if: always()
 
@@ -137,7 +137,8 @@ jobs:
         with:
           ref: ${{ inputs.version && format('v{0}', inputs.version) }}
       - uses: ./.github/actions/setup
-      - run: bun run quality:coverage
+      - name: Tests et couverture
+        run: bun run quality:coverage
       - if: ${{ !cancelled() }}
         run: bun run quality:duplication
       - if: ${{ !cancelled() }}
@@ -201,8 +202,12 @@ jobs:
           git commit -q -m "chore: update quality badges for ${GITHUB_SHA::7}"
           git push --force origin quality-badges
 
+  # Attend tous les autres jobs : aucune image n'est publiée si l'un d'eux échoue. docker peut être ignoré sur une PR.
   image:
-    needs: [bun-version, lint, typecheck, test, openapi, migrations, s3, docker, trivy, quality]
+    needs: [changes, checks, migrations, s3, docker, trivy, quality]
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (github.event_name != 'pull_request' || needs.changes.outputs.image == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -271,6 +276,8 @@ jobs:
           cache-from: type=gha
 
   docker:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.docker == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

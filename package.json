@@ -18,6 +18,7 @@
     "start": "bun src/index.ts",
     "test": "bun test",
     "test:s3": "S3_INTEGRATION=1 bun test",
+    "test:db": "DB_INTEGRATION=1 bun test .db.test",
     "quality": "bun run quality:coverage && bun run quality:duplication && bun run quality:dead-code && bun run quality:security; bun run quality:report",
     "quality:coverage": "bun test --coverage --coverage-reporter=lcov --coverage-dir=reports/coverage",
     "quality:duplication": "jscpd",
@@ -37,6 +38,7 @@
     "db:generate": "prisma generate",
     "db:studio": "bun --env-file=.env prisma studio",
     "sounds:import": "bun --env-file=.env scripts/sounds-import.ts",
+    "accounts:role": "bun --env-file=.env scripts/set-role.ts",
     "sounds:seed": "bun --env-file=.env scripts/sounds-import.ts seed/sounds"
   },
   "dependencies": {

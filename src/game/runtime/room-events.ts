@@ -11,6 +11,7 @@ export type RoomEvents = ReturnType<typeof createRoomEvents>;
 export function createRoomEvents() {
   const playersListeners = new Set<RoomListener>();
   const phaseListeners = new Set<RoomListener>();
+  const settingsListeners = new Set<RoomListener>();
   const progressListeners = new Set<RoomListener>();
   const connectionListeners = new Set<ConnectionListener>();
   const closeListeners = new Set<CloseListener>();
@@ -30,6 +31,9 @@ export function createRoomEvents() {
       onPlayersChange(listener: RoomListener) {
         playersListeners.add(listener);
       },
+      onSettingsChange(listener: RoomListener) {
+        settingsListeners.add(listener);
+      },
       onConnectionChange(listener: ConnectionListener) {
         connectionListeners.add(listener);
       },
@@ -46,6 +50,9 @@ export function createRoomEvents() {
     emit: {
       playersChanged(room: Room) {
         for (const listener of playersListeners) listener(room);
+      },
+      settingsChanged(room: Room) {
+        for (const listener of settingsListeners) listener(room);
       },
       connectionChanged(room: Room, playerId: string, connected: boolean) {
         for (const listener of connectionListeners) listener(room, playerId, connected);

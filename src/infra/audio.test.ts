@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { extractFeatures, FEATURES_SAMPLE_RATE } from "../game/scoring/features";
-import { ffmpegAudio, withTempFile } from "./audio";
+import { ffmpegAudio } from "./audio";
+import { withTempFile } from "./ffmpeg";
 
 const hasFfmpeg = Bun.which("ffmpeg") !== null && Bun.which("ffprobe") !== null;
 

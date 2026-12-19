@@ -30,3 +30,7 @@ export function releaseSocket(playerId: string, ws: WSContext): boolean {
   socketsByPlayer.delete(playerId);
   return true;
 }
+
+export function closeSocket(playerId: string, code: number, reason: string) {
+  socketsByPlayer.get(playerId)?.close(code, reason);
+}

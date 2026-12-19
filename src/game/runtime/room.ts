@@ -1,26 +1,43 @@
-import type { GameState } from "../core/types";
+import type { GameModeId, GameState } from "../core/types";
 import type { SoundFeatures } from "../scoring/features";
 
-export const PLAYER_COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"] as const;
+export const PLAYER_COLORS = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-6",
+  "chart-7",
+  "chart-8",
+] as const;
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 export const DEFAULT_PLAYER_COLOR: PlayerColor = "chart-1";
+
+export type PlayerAccount = { userId: string; avatarUrl: string | null };
 
 export type Player = {
   id: string;
   nickname: string;
   color: PlayerColor;
+  userId: string | null;
+  avatarUrl: string | null;
   lobbyReady: boolean;
   connected: boolean;
 };
+
+export type RoomSettings = { packIds: string[]; mode: GameModeId };
 
 export type Room = {
   code: string;
   hostId: string;
   capacity: number;
   players: Player[];
+  settings: RoomSettings;
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;
-  playback?: { roundId: string; playedAt: Map<string, number> };
+  playback?: { roundId: string; startAt: number; playedAt: Map<string, number> };
+  takeAudio?: { roundId: string; playerIds: Set<string> };
   references: ReadonlyMap<string, SoundFeatures>;
 };
 
@@ -28,7 +45,11 @@ export type Session = { code: string; playerId: string };
 
 export type Admission = { room: Room; playerId: string; token: string; sessionToken: string };
 
+export type PackRefusal = "PACK_UNAVAILABLE" | "PACK_LOCKED";
+
+export type SoundPool = { ok: true; soundIds: string[] } | { ok: false; code: PackRefusal };
+
 export type SoundCatalog = {
-  activeSoundIds(): Promise<string[]>;
+  soundPool(packIds?: readonly string[]): Promise<SoundPool>;
   referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
 };

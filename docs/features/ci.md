@@ -4,26 +4,33 @@ Workflow : `.github/workflows/ci.yml`, déclenché sur chaque pull request et su
 
 ## Jobs
 
-| Job              | Vérifie                                                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------------------------------- |
-| `bun-version`    | `Dockerfile` et `Dockerfile.dev` utilisent la même version de Bun que `.bun-version`                        |
-| `lint`           | `biome ci`                                                                                                  |
-| `typecheck`      | `tsc --noEmit`                                                                                              |
-| `test`           | `bun test`                                                                                                  |
-| `openapi`        | Génération et publication de `openapi.json` en artefact                                                     |
-| `migrations`     | Les migrations s'appliquent sur une base vide et le schéma Prisma n'a pas de migration manquante            |
-| `s3`             | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                                   |
-| `docker`         | La stack `docker compose` démarre et `/health` répond                                                       |
-| `trivy`          | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations                         |
-| `quality`        | Couverture, duplication, code mort et Semgrep, quality gate et commentaire de PR ([qualite.md](qualite.md)) |
-| `quality-badges` | Sur `develop` : publie badges et métriques sur la branche `quality-badges`                                  |
-| `image`          | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement)                  |
+| Job              | Vérifie                                                                                                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `changes`        | PR uniquement : liste les fichiers modifiés pour décider si `docker` et `image` tournent (voir plus bas)                                                                          |
+| `checks`         | Version de Bun des Dockerfile, `biome ci`, `tsc --noEmit`, génération et publication de `openapi.json` en artefact                                                                |
+| `migrations`     | Les migrations s'appliquent sur une base vide, le schéma Prisma n'a pas de migration manquante, et les repositories Prisma passent leurs tests sur cette base (`bun run test:db`) |
+| `s3`             | Tests d'intégration du stockage contre un vrai Garage (`bun run test:s3`)                                                                                                         |
+| `docker`         | La stack `docker compose` démarre et `/health` répond                                                                                                                             |
+| `trivy`          | Scan Trivy du dépôt : dépendances (`bun.lock`), secrets et mauvaises configurations                                                                                               |
+| `quality`        | Tests (`bun test --coverage`), duplication, code mort et Semgrep, quality gate et commentaire de PR ([qualite.md](qualite.md))                                                    |
+| `quality-badges` | Sur `develop` : publie badges et métriques sur la branche `quality-badges`                                                                                                        |
+| `image`          | Build de l'image de production, scan Trivy, puis publication sur GHCR (release uniquement)                                                                                        |
 
-Les jobs `bun-version`, `lint`, `typecheck`, `test`, `openapi`, `migrations`, `s3`, `trivy`, `docker` et `quality` tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue.
+Les jobs tournent en parallèle. `image` attend qu'ils réussissent tous : aucune image n'est publiée si l'un d'eux échoue. Les vérifications rapides sont regroupées dans `checks`, et les tests ne tournent qu'une fois, avec la couverture, dans `quality` : chaque job est facturé à la minute entamée, sur un runner privé à 2 vCPU. Chaque étape de `checks` tourne même si la précédente échoue, pour tout signaler en un run.
+
+### Jobs Docker sur les PR
+
+`docker` (environ 2 min) et `image` (environ 2 min 30, après tous les autres jobs) ne tournent sur une PR que si elle modifie un fichier qui entre dans leur image ou leur stack :
+
+- les deux : `package.json`, `bun.lock`, `.bun-version`, `.dockerignore`, `.env.example`, `prisma.config.ts`, `prisma/`, `src/lib/env.ts`, `src/index.ts`, `.github/workflows/ci.yml` ;
+- `docker` : `Dockerfile.dev`, `docker-compose.yml`, `garage.toml`, `scripts/garage-init.sh` ;
+- `image` : `Dockerfile`, `docker-compose.prod.yml`, `.github/docker-compose.ci.yml`, `scripts/entrypoint.ts`, `tsconfig.json`, `.trivyignore.yaml`.
+
+Ils tournent toujours sur `develop` et lors d'une release. Une régression du démarrage hors de ces fichiers, ou une nouvelle CVE de l'image de base, apparaît donc sur `develop` après le merge et non sur la PR.
 
 ## Version de Bun
 
-`.bun-version` est la source unique : l'action `.github/actions/setup` installe cette version. `Dockerfile` et `Dockerfile.dev` fixent la version de l'image (`oven/bun:X.Y.Z`, avec ou sans suffixe de variante) et le job `bun-version` échoue si l'une diffère de `.bun-version`.
+`.bun-version` est la source unique : l'action `.github/actions/setup` installe cette version. `Dockerfile` et `Dockerfile.dev` fixent la version de l'image (`oven/bun:X.Y.Z`, avec ou sans suffixe de variante) et la première étape de `checks` échoue si l'une diffère de `.bun-version`.
 
 Pour monter de version, modifier `.bun-version`, `Dockerfile` et `Dockerfile.dev` dans le même commit. `scripts/check-bun-version.sh` fait la même vérification en local.
 
@@ -81,7 +88,7 @@ docker compose down -v
 
 Le job `image` démarre cette stack avec l'image construite (PostgreSQL et Garage vides, migrations, initialisation de Garage, démarrage du back, `/health`). Il ajoute [`.github/docker-compose.ci.yml`](../../.github/docker-compose.ci.yml) et le projet `mimic-ci` : le runner peut héberger la prod, donc la stack de test ne reprend ni son nom de projet ni ses `container_name` (un `down -v` supprimerait ses volumes), crée son propre réseau `proxy` au lieu de `proxy_network` et publie le port 3000 sur `127.0.0.1` pour le `curl`. Ces variables sont déclarées une seule fois au niveau du job, pour que `up`, `logs` et `down -v` visent toujours le même projet. Les étiquettes `!reset` et `!override` de l'override demandent Compose 2.24.4 ou plus sur le runner.
 
-Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN`, uniquement par le workflow `Release`, avec les tags `X.Y.Z`, `X.Y` et `latest`. Les pull requests et les push sur `develop` construisent et scannent l'image sans la publier.
+Publication sur `ghcr.io/<organisation>/<dépôt>` avec le `GITHUB_TOKEN`, uniquement par le workflow `Release`, avec les tags `X.Y.Z`, `X.Y` et `latest`. Les push sur `develop`, et les PR qui touchent l'image (voir [Jobs Docker sur les PR](#jobs-docker-sur-les-pr)), construisent et scannent l'image sans la publier.
 
 ## Release
 
