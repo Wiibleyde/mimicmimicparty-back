@@ -40,7 +40,7 @@ async function setup({ nameTaken = false } = {}) {
     },
   });
   const router = createSubmissionRoutes({ submissions: service, auth: admin.auth });
-  return { ...admin, router, submission, added, reviewed, repository };
+  return { ...admin, router, submission, added, reviewed, repository, files };
 }
 
 describe("file des propositions", () => {
@@ -84,6 +84,7 @@ describe("POST /admin/submissions/{id}/accept", () => {
       { id: submission.id, authorId: AUTHOR, name: "Chat", status: "ACCEPTED", comment: null },
     ]);
     expect(ctx.auditEntries[0]?.action).toBe("submission.accept");
+    expect(await ctx.files.exists("submissions/chat.wav")).toBe(false);
     const again = await router.request(url, postJson(moderator.headers, {}));
     expect(again.status).toBe(409);
   });
