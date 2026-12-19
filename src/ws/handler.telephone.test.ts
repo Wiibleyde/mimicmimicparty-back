@@ -26,7 +26,11 @@ describe("serveur WebSocket : Téléphone arabe", () => {
     }
     zoe.ws.send(JSON.stringify({ type: "update_settings", payload: { mode: "telephone" } }));
     const settings = await nextOfType(zoe.next, "settings_updated");
-    expect(settings.payload).toEqual({ packIds: [], mode: "telephone" });
+    expect(settings.payload).toEqual({
+      packIds: [],
+      mode: "telephone",
+      voiceChatMode: "between_rounds",
+    });
 
     instantWheel(host.room);
     zoe.ws.send(JSON.stringify({ type: "start_game" }));

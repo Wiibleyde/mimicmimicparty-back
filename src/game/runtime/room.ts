@@ -1,4 +1,5 @@
 import type { GameModeId, GameState } from "../core/types";
+import type { VoiceChatMode } from "../core/voice-policy";
 import type { SoundFeatures } from "../scoring/features";
 
 export const PLAYER_COLORS = [
@@ -28,7 +29,7 @@ export type Player = {
   voiceMuted: boolean;
 };
 
-export type RoomSettings = { packIds: string[]; mode: GameModeId };
+export type RoomSettings = { packIds: string[]; mode: GameModeId; voiceChatMode: VoiceChatMode };
 
 export type Spectator = { id: string; nickname: string | null; connected: boolean };
 

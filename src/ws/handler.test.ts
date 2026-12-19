@@ -42,7 +42,7 @@ describe("serveur WebSocket", () => {
     });
     expect(await next()).toEqual({
       type: "settings_updated",
-      payload: { packIds: [], mode: "classic" },
+      payload: { packIds: [], mode: "classic", voiceChatMode: "between_rounds" },
     });
   });
 

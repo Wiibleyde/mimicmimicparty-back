@@ -61,6 +61,7 @@ Les deux routes répondent `201` avec :
       "color": "chart-2",
       "lobbyReady": false,
       "connected": true,
+      "voiceMuted": false,
       "userId": null,
       "avatarUrl": null
     }
@@ -116,6 +117,7 @@ Chaque joueur connecté au WebSocket reçoit `players_updated` à chaque changem
         "color": "chart-2",
         "lobbyReady": false,
         "connected": true,
+        "voiceMuted": false,
         "userId": null,
         "avatarUrl": null
       }
@@ -173,8 +175,9 @@ Dans le lobby, l'hôte choisit le mode de jeu et les packs avec `update_settings
 
 - `mode` est un des identifiants de `GAME_MODE_IDS` (`classic`, `telephone`, `public_vote`, `mystery`), sinon `INVALID_MESSAGE`. Un mode annoncé mais pas encore jouable est refusé avec `MODE_UNAVAILABLE`, sans rien changer ni diffuser (voir [game-phases.md](game-phases.md#choix-du-mode-scrum-152)). Une salle commence en `classic`. Changer de mode remplace le mode de la partie (`room.game.mode`, nombre de rounds par défaut compris), gardé par `play_again`. Les règles du Téléphone arabe (SCRUM-133) sont dans [telephone-arabe.md](telephone-arabe.md), celles du Son mystère dans [son-mystere.md](son-mystere.md).
 - `packIds` remplace toute la sélection : une liste de 0 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Une liste vide revient à tout le catalogue actif. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)), et pour un hôte connecté ses packs personnels et ceux partagés avec lui (`GET /me/packs`, `GET /me/shared-packs`, voir [packs-personnels.md](packs-personnels.md)).
+- `voiceChatMode` règle le chat vocal (`off`, `between_rounds` par défaut, `always`), sinon `INVALID_MESSAGE`, voir [chat-vocal.md](chat-vocal.md#phases).
 - Seul l'hôte peut l'envoyer (`NOT_HOST`), et seulement dans le lobby (`GAME_ALREADY_STARTED`). Les identifiants de packs ne sont pas vérifiés à ce moment : ils le sont au lancement.
-- Chaque changement est diffusé à toute la salle, hôte compris, avec tous les réglages : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic" } }`. Un message qui ne change rien ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
+- Chaque changement est diffusé à toute la salle, hôte compris, avec tous les réglages : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic", "voiceChatMode": "between_rounds" } }`. Un message qui ne change rien ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
 - Les réglages sont portés par la salle (`room.settings`, `src/game/runtime/settings-commands.ts`) : ils survivent au départ de l'hôte (le nouvel hôte les reprend) et à `play_again`.
 
 Au lancement :

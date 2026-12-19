@@ -25,6 +25,7 @@ export const voiceTokenRoute = createRoute({
       content: errorContent,
     },
     403: { description: "`ACCOUNT_MUTED` : compte rendu muet", content: errorContent },
+    409: { description: "`VOICE_DISABLED` : désactivé par l'hôte", content: errorContent },
     429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
     503: {
       description: "`VOICE_UNAVAILABLE` : chat vocal non configuré ou LiveKit injoignable",

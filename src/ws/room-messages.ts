@@ -8,6 +8,7 @@ import {
   ruledScores,
   visibleScores,
 } from "../game/core/selectors";
+import { isVoiceOpen } from "../game/core/voice-policy";
 import type { Room } from "../game/runtime/room";
 import { roundResults } from "../game/scoring/take";
 import { playbackPath } from "../modules/sounds/service";
@@ -25,8 +26,8 @@ export function settingsUpdated({ settings }: Room): ServerMessage {
   return { type: "settings_updated", payload: settings };
 }
 
-export function voiceState(_room: Room): ServerMessage {
-  return { type: "voice_state", payload: { open: true } };
+export function voiceState({ settings, game }: Room): ServerMessage {
+  return { type: "voice_state", payload: { open: isVoiceOpen(settings.voiceChatMode, game) } };
 }
 
 function phaseChanged(room: Room, viewerId: string): ServerMessage {

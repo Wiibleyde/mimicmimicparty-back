@@ -3,6 +3,7 @@ import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { GameTitle } from "../game/core/titles";
 import type { AdvanceMode, GameModeId, Phase, VoteState } from "../game/core/types";
+import { VOICE_CHAT_MODES, type VoiceChatMode } from "../game/core/voice-policy";
 import type { WheelRuleId } from "../game/core/wheel-rules";
 import { GAME_MODE_IDS } from "../game/modes/game-modes";
 import type { Player, RoomSettings } from "../game/runtime/room";
@@ -78,7 +79,7 @@ export type PhaseRound = {
 };
 
 /** Envoyé seulement si le chat vocal est configuré. `open` : les joueurs peuvent parler dans cette phase. */
-export type VoiceState = { open: boolean };
+type VoiceState = { open: boolean };
 
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
@@ -223,6 +224,9 @@ const isPackIdList = (value: unknown): value is string[] =>
 const isGameModeId = (value: unknown): value is GameModeId =>
   GAME_MODE_IDS.includes(value as GameModeId);
 
+const isVoiceChatMode = (value: unknown): value is VoiceChatMode =>
+  VOICE_CHAT_MODES.includes(value as VoiceChatMode);
+
 const isReplayControl = (value: unknown): value is ReplayControl =>
   isRecord(value) &&
   typeof value.roundId === "string" &&
@@ -234,11 +238,16 @@ const isReplayControl = (value: unknown): value is ReplayControl =>
 
 function parseSettings(payload: unknown): Partial<RoomSettings> | undefined {
   if (!isRecord(payload)) return undefined;
-  const { packIds, mode } = payload;
-  if (packIds === undefined && mode === undefined) return undefined;
+  const { packIds, mode, voiceChatMode } = payload;
+  if (packIds === undefined && mode === undefined && voiceChatMode === undefined) return undefined;
   if (packIds !== undefined && !isPackIdList(packIds)) return undefined;
   if (mode !== undefined && !isGameModeId(mode)) return undefined;
-  return { ...(packIds !== undefined && { packIds }), ...(mode !== undefined && { mode }) };
+  if (voiceChatMode !== undefined && !isVoiceChatMode(voiceChatMode)) return undefined;
+  return {
+    ...(packIds !== undefined && { packIds }),
+    ...(mode !== undefined && { mode }),
+    ...(voiceChatMode !== undefined && { voiceChatMode }),
+  };
 }
 
 export function parseClientMessage(raw: string | Buffer): ParseResult {
@@ -314,7 +323,7 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       return {
         ok: false,
         code: "INVALID_MESSAGE",
-        message: `\`update_settings\` requires \`payload.packIds\` (0 to ${limits.gamePacksMax} distinct strings) and/or \`payload.mode\` (${GAME_MODE_IDS.join(", ")})`,
+        message: `\`update_settings\` requires \`payload.packIds\` (0 to ${limits.gamePacksMax} distinct strings), \`payload.mode\` (${GAME_MODE_IDS.join(", ")}) and/or \`payload.voiceChatMode\` (${VOICE_CHAT_MODES.join(", ")})`,
       };
     }
     case "play_again":

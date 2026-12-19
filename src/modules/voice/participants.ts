@@ -1,3 +1,4 @@
+import { isVoiceOpen } from "../../game/core/voice-policy";
 import type { createRoomManager } from "../../game/runtime/room-manager";
 import type { VoiceServer } from "../../infra/livekit";
 import { logger } from "../../lib/logger";
@@ -20,9 +21,14 @@ export function createVoiceParticipants({
   async function applyRights(code: string, playerId: string) {
     const room = rooms.get(code);
     const player = room?.players.find((p) => p.id === playerId);
-    if (!player) return server.removeParticipant(code, playerId);
-    const sanctioned = player.userId !== null && (await isMuted(player.userId));
-    await server.setCanPublish(code, playerId, !sanctioned && !player.voiceMuted);
+    if (!room || !player || room.settings.voiceChatMode === "off") {
+      return server.removeParticipant(code, playerId);
+    }
+    const maySpeak = () =>
+      isVoiceOpen(room.settings.voiceChatMode, room.game) && !player.voiceMuted;
+    // La phase a pu changer pendant la lecture de la sanction : relue juste avant l'appel.
+    const sanctioned = maySpeak() && player.userId !== null && (await isMuted(player.userId));
+    await server.setCanPublish(code, playerId, !sanctioned && maySpeak());
   }
 
   // Appels en file par joueur : l'état est relu au moment de l'appel, le dernier envoyé est donc le bon.

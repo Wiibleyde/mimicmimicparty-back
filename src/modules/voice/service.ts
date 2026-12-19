@@ -11,12 +11,21 @@ import { createVoiceParticipants } from "./participants";
 
 type Rooms = Pick<
   ReturnType<typeof createRoomManager>,
-  "get" | "authenticate" | "setVoiceMuted" | "onPlayersChange" | "onRoomClosed"
+  | "get"
+  | "authenticate"
+  | "setVoiceMuted"
+  | "onPlayersChange"
+  | "onPhaseChange"
+  | "onSettingsChange"
+  | "onRoomClosed"
 >;
 
 export type VoiceTokenResult =
   | { ok: true; url: string; token: string }
-  | { ok: false; code: "INVALID_SESSION" | "ACCOUNT_MUTED" | "VOICE_UNAVAILABLE" };
+  | {
+      ok: false;
+      code: "INVALID_SESSION" | "VOICE_DISABLED" | "ACCOUNT_MUTED" | "VOICE_UNAVAILABLE";
+    };
 
 export type MuteRequest = {
   code: string;
@@ -50,6 +59,8 @@ export function createVoiceService({
 
   if (participants) {
     rooms.onPlayersChange((room) => participants.enforceRoom(room.code));
+    rooms.onPhaseChange((room) => participants.enforceRoom(room.code));
+    rooms.onSettingsChange((room) => participants.enforceRoom(room.code));
     rooms.onRoomClosed(participants.close);
     sanctions.onSanctioned(({ userId, type }) => {
       if (type === "MUTE") participants.enforceAccount(userId);
@@ -68,6 +79,9 @@ export function createVoiceService({
       if (!server) return { ok: false, code: "VOICE_UNAVAILABLE" };
       const player = playerOf(code, sessionToken);
       if (!player) return { ok: false, code: "INVALID_SESSION" };
+      if (rooms.get(code)?.settings.voiceChatMode === "off") {
+        return { ok: false, code: "VOICE_DISABLED" };
+      }
       if (player.userId && (await isMuted(player.userId))) {
         return { ok: false, code: "ACCOUNT_MUTED" };
       }

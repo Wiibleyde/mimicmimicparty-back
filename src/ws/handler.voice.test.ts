@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { roomManager } from "../modules/rooms/manager";
+import { voiceService } from "../modules/voice/service";
+import { openClient, useWsServer } from "./handler-fixtures";
+
+describe("serveur WebSocket : chat vocal", () => {
+  useWsServer();
+  afterEach(() => {
+    voiceService.available = false;
+  });
+
+  test("annonce si la parole est ouverte, à l'arrivée et au changement de réglage", async () => {
+    voiceService.available = true;
+    const client = await openClient(roomManager.create("Vera").token);
+    await client.next();
+    await client.next();
+    await client.next();
+    expect(await client.next()).toEqual({ type: "voice_state", payload: { open: true } });
+
+    const change = { type: "update_settings", payload: { voiceChatMode: "off" } };
+    client.ws.send(JSON.stringify(change));
+    expect(await client.next()).toEqual({
+      type: "settings_updated",
+      payload: { packIds: [], mode: "classic", voiceChatMode: "off" },
+    });
+    expect(await client.next()).toEqual({ type: "voice_state", payload: { open: false } });
+    client.ws.close();
+  });
+
+  test("refuse un réglage vocal inconnu", async () => {
+    const client = await openClient(roomManager.create("Vic").token);
+    for (let i = 0; i < 3; i++) await client.next();
+    const change = { type: "update_settings", payload: { voiceChatMode: "loud" } };
+    client.ws.send(JSON.stringify(change));
+    expect(await client.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_MESSAGE" },
+    });
+    client.ws.close();
+  });
+});

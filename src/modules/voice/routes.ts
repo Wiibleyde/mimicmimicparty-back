@@ -10,6 +10,7 @@ import { type VoiceService, voiceService } from "./service";
 
 const tokenErrors = {
   INVALID_SESSION: { status: 401, message: "Session absente ou invalide" },
+  VOICE_DISABLED: { status: 409, message: "L'hôte a désactivé le chat vocal" },
   ACCOUNT_MUTED: {
     status: 403,
     message: "Ton compte est rendu muet : tu ne peux pas rejoindre le chat vocal",

@@ -1,3 +1,4 @@
+import { gameModes } from "../../game/modes/game-modes";
 import { createRoomManager } from "../../game/runtime/room-manager";
 import type { VoiceServer } from "../../infra/livekit";
 import { testAccounts } from "../../testing/account-fixtures";
@@ -7,8 +8,18 @@ import { createModerationEvents } from "../moderation/events";
 import { createVoiceRoutes } from "./routes";
 import { createVoiceService } from "./service";
 
+const STEP_MS = 5;
+
+/** Chaque mode jouable, avec des phases très courtes jusqu'aux résultats. */
+const quickModes = Object.fromEntries(
+  Object.entries(gameModes).map(([id, mode]) => {
+    const steps = Object.keys(mode.durations).map((key) => [key, STEP_MS]);
+    return [id, { ...mode, durations: { ...Object.fromEntries(steps), resultsMs: 60_000 } }];
+  }),
+) as typeof gameModes;
+
 /** Remplace LiveKit : garde les droits de chaque participant et lit des webhooks non signés. */
-export function fakeVoiceServer() {
+function fakeVoiceServer() {
   const rights = new Map<string, boolean>();
   const removed: string[] = [];
   const closed: string[] = [];
@@ -43,11 +54,14 @@ export function voiceSetup({
 } = {}) {
   const rooms = createRoomManager(
     {
-      soundPool: async () => ({ ok: true, soundIds: ["a", "b", "c", "d"] }),
+      soundPool: async () => ({
+        ok: true,
+        soundIds: Array.from({ length: 12 }, (_, i) => `sound-${i}`),
+      }),
       referenceFeatures: async () => new Map(),
       soundNames: async () => new Map(),
     },
-    { random: () => 0 },
+    { random: () => 0, modes: quickModes, loadingTimeoutMs: STEP_MS, startDelayMs: STEP_MS },
   );
   const voice = fakeVoiceServer();
   const audit = createMemoryAuditRepository();

@@ -125,7 +125,7 @@ export function createRoomMembership({
         players: [],
         spectators: new Map(),
         overlay: { token: crypto.randomUUID(), connectedIds: new Set() },
-        settings: { packIds: [], mode: mode.id },
+        settings: { packIds: [], mode: mode.id, voiceChatMode: "between_rounds" },
         game: initialState(mode),
         references: new Map(),
         soundNames: new Map(),
