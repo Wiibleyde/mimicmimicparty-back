@@ -8,6 +8,7 @@ import { createReportService } from "./service";
 
 const ROUND = "00000000-0000-4000-8000-0000000000c1";
 const SOUND = "00000000-0000-4000-8000-0000000000d1";
+const DECOY = "00000000-0000-4000-8000-0000000000d2";
 
 async function setup({ soundUpdateFails = false, ownedSound = false } = {}) {
   const moderation = await moderationSetup();
@@ -18,13 +19,22 @@ async function setup({ soundUpdateFails = false, ownedSound = false } = {}) {
   const guest = rooms.join(host.room.code, "Bob");
   if (!guest.ok) throw new Error(guest.code);
   host.room.references = new Map([[SOUND, reference]]);
+  host.room.soundNames = new Map([
+    [SOUND, "Vrai"],
+    [DECOY, "Leurre"],
+  ]);
   const files = createMemoryStorage();
   const deactivated: string[] = [];
   const repository = createMemoryReportRepository();
+  const newIds: string[] = [];
   const service = createReportService({
     repository,
     rooms,
     files,
+    newId: () => {
+      newIds.push(crypto.randomUUID());
+      return newIds.at(-1) as string;
+    },
     audit: moderation.audit,
     moderation: moderation.moderation,
     takes: {
@@ -61,6 +71,7 @@ async function setup({ soundUpdateFails = false, ownedSound = false } = {}) {
     files,
     deactivated,
     repository,
+    newIds,
   };
 }
 
@@ -110,6 +121,39 @@ describe("POST /rooms/{code}/reports", () => {
     expect(again.status).toBe(409);
     expect(await again.json()).toMatchObject({ error: { code: "ALREADY_REPORTED" } });
     expect((await ctx.report(body, ctx.host.sessionToken)).status).toBe(201);
+  });
+
+  test("accepte un leurre de Son mystère comme le bon son", async () => {
+    const ctx = await setup();
+    const right = await ctx.report({ target: { type: "SOUND", soundId: SOUND }, reason: "OTHER" });
+    const decoy = await ctx.report({ target: { type: "SOUND", soundId: DECOY }, reason: "OTHER" });
+    expect(decoy.status).toBe(right.status);
+    expect(Object.keys((await decoy.json()) as object)).toEqual(["id"]);
+  });
+
+  test("ignore un faux roundId : l'anti-doublon tient", async () => {
+    const ctx = await setup();
+    const target = (roundId: string) => ({
+      target: { type: "PLAYER", playerId: ctx.host.playerId, roundId },
+      reason: "OTHER",
+    });
+    const first = await ctx.report(target(crypto.randomUUID()));
+    expect(first.status).toBe(201);
+    expect(await ctx.repository.findById(await created(first))).toMatchObject({ roundId: null });
+    expect((await ctx.report(target(crypto.randomUUID()))).status).toBe(409);
+  });
+
+  test("supprime l'extrait vocal si le signalement n'est pas enregistré", async () => {
+    const ctx = await setup();
+    ctx.repository.create = async () => {
+      throw new Error("base indisponible");
+    };
+    const res = await ctx.report({
+      target: { type: "PLAYER", playerId: ctx.host.playerId, roundId: ROUND },
+      reason: "OTHER",
+    });
+    expect(res.status).toBe(500);
+    expect(await ctx.files.exists(`reports/${ctx.newIds[0]}.mp3`)).toBe(false);
   });
 
   test("refuse de se signaler soi-même ou sans session", async () => {
@@ -190,6 +234,27 @@ describe("POST /admin/reports/{id}/resolve", () => {
       audioUrl: null,
     });
     expect(await ctx.files.exists(`reports/${id}.mp3`)).toBe(false);
+  });
+
+  test("garde la résolution et l'extrait si la suppression du fichier échoue", async () => {
+    const ctx = await setup();
+    const id = await created(
+      await ctx.report({
+        target: { type: "PLAYER", playerId: ctx.host.playerId, roundId: ROUND },
+        reason: "CHEATING",
+      }),
+    );
+    ctx.files.delete = async () => {
+      throw new Error("Garage indisponible");
+    };
+    const sanction = { action: "SANCTION", sanction: { type: "WARNING", reason: "Triche" } };
+    expect((await ctx.resolve(id, sanction)).status).toBe(200);
+    expect(await ctx.repository.findById(id)).toMatchObject({
+      resolution: expect.stringMatching(/^SANCTION:/),
+      audioKey: `reports/${id}.mp3`,
+    });
+    expect((await ctx.resolve(id, sanction)).status).toBe(409);
+    expect(ctx.sanctioned).toHaveLength(1);
   });
 
   test("supprime l'imitation conservée", async () => {

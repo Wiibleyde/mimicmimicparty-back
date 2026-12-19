@@ -2,8 +2,7 @@ import { type ModerationEvents, moderationEvents } from "../modules/moderation/e
 import { roomManager } from "../modules/rooms/manager";
 import { type SubmissionEvents, submissionEvents } from "../modules/submissions/events";
 import { closeAccountSockets, sendToAccount } from "./account-sockets";
-import { POLICY_VIOLATION } from "./handler";
-import { closeSocket } from "./sockets";
+import { closeSocket, POLICY_VIOLATION } from "./sockets";
 
 const BANNED = "Account banned";
 

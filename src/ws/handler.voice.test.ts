@@ -16,6 +16,7 @@ describe("serveur WebSocket : chat vocal", () => {
     await client.next();
     await client.next();
     expect(await client.next()).toEqual({ type: "voice_state", payload: { open: true } });
+    expect(await client.next()).toMatchObject({ type: "phase_changed" });
 
     const change = { type: "update_settings", payload: { voiceChatMode: "off" } };
     client.ws.send(JSON.stringify(change));
@@ -29,7 +30,7 @@ describe("serveur WebSocket : chat vocal", () => {
 
   test("refuse un réglage vocal inconnu", async () => {
     const client = await openClient(roomManager.create("Vic").token);
-    for (let i = 0; i < 3; i++) await client.next();
+    for (let i = 0; i < 4; i++) await client.next();
     const change = { type: "update_settings", payload: { voiceChatMode: "loud" } };
     client.ws.send(JSON.stringify(change));
     expect(await client.next()).toMatchObject({

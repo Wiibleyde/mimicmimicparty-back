@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { packInclude, toPack } from "./repository";
+import { packInclude, summaryInclude, toPack, toSummary } from "./repository";
 import type { Pack, SharedPack } from "./types";
 
 export interface PackShareRepository {
@@ -11,14 +11,13 @@ export interface PackShareRepository {
   listShared(userId: string, friendIds: readonly string[]): Promise<SharedPack[]>;
 }
 
-const sharedInclude = { ...packInclude, owner: { select: { id: true, pseudo: true } } } as const;
+const sharedInclude = { ...summaryInclude, owner: { select: { id: true, pseudo: true } } } as const;
 
 type StoredSharedPack = Prisma.PackGetPayload<{ include: typeof sharedInclude }>;
 
-function toShared({ owner, ...stored }: StoredSharedPack): SharedPack {
-  const { id, name, activeSoundCount, previewSoundId } = toPack(stored);
+function toShared({ id, name, owner, ...stored }: StoredSharedPack): SharedPack {
   if (!owner) throw new Error(`Pack ${id} has no owner`);
-  return { id, name, activeSoundCount, previewSoundId, owner };
+  return { id, name, ...toSummary(stored), owner };
 }
 
 export function createPrismaPackShareRepository(prisma: PrismaClient): PackShareRepository {

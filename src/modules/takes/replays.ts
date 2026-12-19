@@ -48,7 +48,7 @@ export function createReplays(
   startDelayMs = env.roundStartDelayMs,
 ) {
   const kept = new Map<string, KeptTake[]>();
-  const optOuts = new Map<string, Set<string>>();
+  const consents = new Map<string, Set<string>>();
 
   const find = (code: string, roundId: string, playerId: string) =>
     kept.get(code)?.find((take) => take.roundId === roundId && take.playerId === playerId);
@@ -66,7 +66,7 @@ export function createReplays(
     const best = bestTakes(
       room.game,
       limits.replayTakesPerRound,
-      (id) => !optOuts.get(code)?.has(id) && audio(id) !== undefined,
+      (id) => consents.get(code)?.has(id) === true && audio(id) !== undefined,
     );
     const takes = best.flatMap(({ playerId, score }) => {
       const mp3 = audio(playerId);
@@ -89,12 +89,15 @@ export function createReplays(
     if (room.game.phase === "results") keepBest(room);
     if (room.game.phase === "lobby") kept.delete(room.code);
   });
-  rooms.onPlayersChange(({ code, players }) =>
-    keepOnly(code, (take) => players.some((player) => player.id === take.playerId)),
-  );
+  rooms.onPlayersChange(({ code, players }) => {
+    const present = (id: string) => players.some((player) => player.id === id);
+    keepOnly(code, (take) => present(take.playerId));
+    const agreed = consents.get(code);
+    if (agreed) for (const id of agreed) if (!present(id)) agreed.delete(id);
+  });
   rooms.onRoomClosed((code) => {
     kept.delete(code);
-    optOuts.delete(code);
+    consents.delete(code);
   });
 
   return {
@@ -103,16 +106,16 @@ export function createReplays(
 
     audio: (code: string, roundId: string, playerId: string) => find(code, roundId, playerId)?.mp3,
 
-    /** Refuser supprime aussi les prises du joueur déjà conservées. */
+    /** Retirer l'accord supprime aussi les prises du joueur déjà conservées. */
     setKeepTakes(code: string, playerId: string, keep: boolean) {
       if (!rooms.get(code)) return;
-      const refused = optOuts.get(code) ?? new Set();
-      optOuts.set(code, refused);
+      const agreed = consents.get(code) ?? new Set();
+      consents.set(code, agreed);
       if (keep) {
-        refused.delete(playerId);
+        agreed.add(playerId);
         return;
       }
-      refused.add(playerId);
+      agreed.delete(playerId);
       keepOnly(code, (take) => take.playerId !== playerId);
     },
 

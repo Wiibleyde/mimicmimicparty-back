@@ -64,6 +64,20 @@ describe("POST /rooms/create", () => {
     expect(await res.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
   });
 
+  test("refuse un pseudo à caractère de contrôle ou vide une fois normalisé", async () => {
+    for (const nickname of ["Al\u0000ice", "Al\nice", "\u200b\u200d"]) {
+      const res = await post("/rooms/create", { nickname });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  test("accepte un emoji composé", async () => {
+    const res = await post("/rooms/create", {
+      nickname: "\u{1F468}\u200d\u{1F469}\u200d\u{1F467}",
+    });
+    expect(res.status).toBe(201);
+  });
+
   test("refuse un pseudo vide ou trop long", async () => {
     for (const nickname of ["  ", "a".repeat(21)]) {
       const res = await post("/rooms/create", { nickname });

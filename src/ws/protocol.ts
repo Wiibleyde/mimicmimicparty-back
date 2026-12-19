@@ -98,8 +98,7 @@ export type ClientMessage =
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
   | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
-  | { type: "guess"; payload: { roundId: string; choice: number } }
-  | { type: "echo"; payload: { text: string } };
+  | { type: "guess"; payload: { roundId: string; choice: number } };
 
 type Ballot = { roundId: string; targetPlayerId: string };
 
@@ -138,7 +137,6 @@ export type ServerMessage =
   | { type: "replay_state"; payload: ReplayState }
   | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
-  | { type: "echo"; payload: { text: string } }
   | { type: "error"; payload: { code: ErrorCode; message: string } };
 
 export type AccountServerMessage =
@@ -460,15 +458,6 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         ok: false,
         code: "INVALID_MESSAGE",
         message: "`guess` requires a string `payload.roundId` and an integer `payload.choice`",
-      };
-    case "echo":
-      if (isRecord(payload) && typeof payload.text === "string") {
-        return { ok: true, message: { type: "echo", payload: { text: payload.text } } };
-      }
-      return {
-        ok: false,
-        code: "INVALID_MESSAGE",
-        message: "`echo` requires a string `payload.text`",
       };
     default:
       return { ok: false, code: "INVALID_MESSAGE", message: `Unknown message type: ${data.type}` };

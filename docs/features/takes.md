@@ -93,20 +93,20 @@ Le service s'abonne à `roomManager.onPhaseChange` et `onRoomClosed`. L'authenti
 
 ## Replay des meilleures prises (SCRUM-225)
 
-À l'entrée en `results`, avant le nettoyage du round, `src/modules/takes/replays.ts` garde les `limits.replayTakesPerRound` (2) prises les mieux notées du round (`bestTakes`, `src/game/core/best-takes.ts`, pur). Une prise doit avoir un audio stocké, un score au-dessus de 0, et un auteur encore présent qui n'a pas refusé la conservation. À égalité, l'ordre de reveal départage.
+À l'entrée en `results`, avant le nettoyage du round, `src/modules/takes/replays.ts` garde les `limits.replayTakesPerRound` (2) prises les mieux notées du round (`bestTakes`, `src/game/core/best-takes.ts`, pur). Une prise doit avoir un audio stocké, un score au-dessus de 0, et un auteur encore présent qui a accepté la conservation. À égalité, l'ordre de reveal départage.
 
 - Stockage : en mémoire, comme les autres prises, jamais dans Garage. Au plus 120 Ko par prise, donc environ 2,4 Mo pour une partie de 10 rounds.
 - Durée : jusqu'à `play_again` (retour au `lobby`) ou la fermeture de la salle. Les prises d'un joueur qui quitte la salle sont supprimées à son départ.
 - Lecture : même `GET` que pendant le reveal, et même règle d'accès (URL non devinable).
 - Signalement : une prise conservée peut encore être jointe à un signalement ([admin.md](admin.md)).
 
-### Refus et suppression
+### Accord et suppression
 
-Par défaut, les prises peuvent être conservées, et le lobby l'annonce. Un joueur refuse avec `{ "type": "keep_takes", "payload": { "keep": false } }`, à tout moment :
+Rien n'est conservé sans accord préalable (SCRUM-254) : un joueur accepte avec `{ "type": "keep_takes", "payload": { "keep": true } }`, à tout moment, et le lobby le lui demande avant la partie. Sans ce message, aucune de ses prises n'est retenue. Il retire son accord avec `{ "keep": false }` :
 
 - ses prises déjà conservées sont supprimées tout de suite. En `finished`, la nouvelle liste est diffusée à la salle ;
 - ses prochaines prises ne sont pas retenues, la mieux notée suivante prend leur place ;
-- le choix vaut pour la salle, y compris après `play_again`, jusqu'à `{ "keep": true }`. Revenir sur un refus ne restaure rien.
+- l'accord vaut pour la salle, y compris après `play_again`, jusqu'à `{ "keep": false }`, au départ du joueur ou à la fermeture de la salle. Redonner l'accord ne restaure rien.
 
 ### Messages
 

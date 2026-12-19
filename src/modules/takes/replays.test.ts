@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { type Ctx, imitating, type Options, submitAll, takePath, upload } from "./routes-fixtures";
 
-async function afterRound(scores: number[], options: Options = {}, before?: (ctx: Ctx) => void) {
+async function afterRound(
+  scores: number[],
+  options: Options = {},
+  before?: (ctx: Ctx) => void,
+  consent = true,
+) {
   const ctx = await imitating({ guestNames: ["Bob", "Carol"], ...options });
   const players = [ctx.host, ...ctx.guests];
   for (const { sessionToken } of players) await upload(ctx, { token: sessionToken });
@@ -13,6 +18,10 @@ async function afterRound(scores: number[], options: Options = {}, before?: (ctx
     { total: scores[i] ?? 0, pitch: scores[i] ?? 0, rhythm: null },
   ]);
   ctx.room.game = { ...ctx.room.game, round: { ...round, scores: Object.fromEntries(scored) } };
+  if (consent) {
+    for (const { playerId } of players)
+      ctx.service.replays.setKeepTakes(ctx.room.code, playerId, true);
+  }
   before?.(ctx);
   next(ctx, "results");
   return { ...ctx, ids: players.map(({ playerId }) => playerId) };
@@ -51,6 +60,19 @@ describe("prises conservées pour le replay", () => {
     ctx.rooms.playAgain(ctx.room.code, ctx.host.playerId);
     expect(keptIds(ctx)).toEqual([]);
     expect((await ctx.router.request(takePath(ctx, bob))).status).toBe(404);
+  });
+
+  test("ne garde aucune prise tant qu'aucun joueur n'a donné son accord", async () => {
+    const ctx = await afterRound([40, 90, 70], {}, undefined, false);
+    expect(keptIds(ctx)).toEqual([]);
+    expect((await ctx.router.request(takePath(ctx, ctx.ids[1] ?? ""))).status).toBe(404);
+  });
+
+  test("ne garde que les prises des joueurs qui ont accepté", async () => {
+    const ctx = await afterRound([40, 90, 70], {}, ({ service, room, host }) => {
+      for (const id of [host.playerId]) service.replays.setKeepTakes(room.code, id, false);
+    });
+    expect(keptIds(ctx)).toEqual([ctx.ids[1] ?? "", ctx.ids[2] ?? ""]);
   });
 
   test("ne garde pas la prise d'un joueur qui refuse, la suivante prend sa place", async () => {

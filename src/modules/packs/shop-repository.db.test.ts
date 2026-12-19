@@ -29,6 +29,16 @@ describe.skipIf(!dbIntegration)("pack shop repository (Postgres)", () => {
     expect((await shop.listOwned(user.id)).map((pack) => pack.id)).toEqual([id]);
   });
 
+  test("la boutique compte les sons actifs et prévisualise le premier actif", async () => {
+    const id = await shopPack();
+    const [off, on, on2] = [await createSound(false), await createSound(), await createSound()];
+    await packs.setSounds(id, [off.id, on.id, on2.id]);
+    expect((await shop.listShop(null)).find((pack) => pack.id === id)).toMatchObject({
+      activeSoundCount: 2,
+      previewSoundId: on.id,
+    });
+  });
+
   test("sans compte, la boutique se consulte et rien n'est obtenu", async () => {
     const [id, user] = [await shopPack(), await createUser()];
     await shop.obtain(id, user.id);

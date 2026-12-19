@@ -22,6 +22,11 @@ export type Pack = {
   updatedAt: Date;
 };
 
+export type PublicPack = Pick<
+  Pack,
+  "id" | "name" | "accessType" | "activeSoundCount" | "previewSoundId" | "coverKey"
+>;
+
 export type SharedPack = Pick<Pack, "id" | "name" | "activeSoundCount" | "previewSoundId"> & {
   owner: { id: string; pseudo: string };
 };

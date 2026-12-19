@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createClientIpResolver } from "./client-ip";
+import { createClientIpResolver, ipRateKey, warnMissingClientIp } from "./client-ip";
 
 const client = "203.0.113.7";
 const reverseProxy = "172.18.0.2";
@@ -79,5 +79,46 @@ describe("IP du client", () => {
     expect(() => createClientIpResolver({ header: "X-Forwarded-For", trustedProxies: [] })).toThrow(
       "CLIENT_IP_HEADER",
     );
+  });
+});
+
+describe("clé de limite de débit", () => {
+  test("laisse une adresse IPv4 telle quelle", () => {
+    expect(ipRateKey("203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  test("ramène deux adresses IPv6 d'un même /64 à la même clé, quelle que soit la notation", () => {
+    const key = ipRateKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd");
+    expect(key).toBe("2001:db8:1:2::/64");
+    expect(ipRateKey("2001:DB8:1:2::1")).toBe(key);
+    expect(ipRateKey("2001:0db8:0001:0002:0:0:0:ffff")).toBe(key);
+    expect(ipRateKey("2001:db8:1:3::1")).not.toBe(key);
+  });
+
+  test("traite les formes abrégées", () => {
+    expect(ipRateKey("::1")).toBe("0:0:0:0::/64");
+    expect(ipRateKey("2001:db8::")).toBe("2001:db8:0:0::/64");
+  });
+
+  test("garde entières les adresses IPv4 mappées", () => {
+    expect(ipRateKey("::ffff:203.0.113.7")).not.toBe(ipRateKey("::ffff:203.0.113.8"));
+    expect(ipRateKey("::FFFF:203.0.113.7")).toBe(ipRateKey("::ffff:cb00:7107"));
+  });
+});
+
+describe("avertissement d'IP client", () => {
+  const warnings = (config: Parameters<typeof warnMissingClientIp>[0]) => {
+    const messages: string[] = [];
+    warnMissingClientIp(config, { warn: (message) => messages.push(message) });
+    return messages;
+  };
+
+  test("prévient une fois en production sans en-tête", () => {
+    expect(warnings({ nodeEnv: "production" })).toHaveLength(1);
+  });
+
+  test("se tait en production avec un en-tête, et hors production", () => {
+    expect(warnings({ nodeEnv: "production", header: "X-Forwarded-For" })).toEqual([]);
+    expect(warnings({ nodeEnv: "development" })).toEqual([]);
   });
 });

@@ -21,10 +21,14 @@ import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
 import { parseClientMessage } from "./protocol";
 import { forwardRoomEvents } from "./room-broadcast";
 import { phaseMessages, playersUpdated, settingsUpdated, voiceState } from "./room-messages";
-import { registerSocket, releaseSocket, send, sendError } from "./sockets";
-
-export const POLICY_VIOLATION = 1008;
-export const REJOIN_TIMEOUT_MS = 10_000;
+import {
+  POLICY_VIOLATION,
+  REJOIN_TIMEOUT_MS,
+  registerSocket,
+  releaseSocket,
+  send,
+  sendError,
+} from "./sockets";
 
 forwardRoomEvents();
 
@@ -75,7 +79,6 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       send(ws, settingsUpdated(room));
       if (voiceService.available) send(ws, voiceState(room));
       if (isWatchable(room)) send(ws, spectatorsUpdated(room));
-      if (room.game.phase === "lobby") return;
       for (const message of phaseMessages(room, playerId)) send(ws, message);
     }
 
