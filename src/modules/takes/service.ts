@@ -1,4 +1,5 @@
-import { activePlayerId, chainSourceId } from "../../game/core/chain-selectors";
+import { chainSourceId } from "../../game/core/chain-selectors";
+import { turnPlayerId } from "../../game/core/mystery-selectors";
 import { revealedPlayerId } from "../../game/core/selectors";
 import type { Phase } from "../../game/core/types";
 import type { Room } from "../../game/runtime/room";
@@ -9,7 +10,7 @@ import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 import { moderationService } from "../moderation/service";
 import { roomManager } from "../rooms/manager";
-import { isChainSource, isRevealed, takeUrl } from "./access";
+import { isChainSource, isMysteryTake, isRevealed, takeUrl } from "./access";
 import { takeDemuxer } from "./formats";
 import { createTakeStore } from "./store";
 import type {
@@ -80,7 +81,8 @@ export function createTakeService({
     if (!session) return { ok: false, code: "INVALID_SESSION" };
     if (room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
     if (room.game.phase !== "imitating") return { ok: false, code: "INVALID_PHASE" };
-    if (room.game.round?.chain && activePlayerId(room.game) !== session.playerId) {
+    const { round } = room.game;
+    if ((round?.chain || round?.mystery) && turnPlayerId(room.game) !== session.playerId) {
       return { ok: false, code: "INVALID_PHASE" };
     }
     return { ok: true, playerId: session.playerId };
@@ -117,13 +119,12 @@ export function createTakeService({
       }
     },
 
-    /** Le MP3 n'est servi qu'en `reveal`, une fois le joueur révélé : rien ne fuit pendant l'imitation. */
+    /** MP3 servi au reveal, au maillon suivant de la chaîne ou aux devineurs : jamais pendant l'imitation. */
     playable(code: string, roundId: string, playerId: string): ArrayBuffer | undefined {
       const room = rooms.get(code);
       if (!room) return undefined;
-      if (!isRevealed(room, roundId, playerId) && !isChainSource(room, roundId, playerId)) {
-        return undefined;
-      }
+      const allowed = [isRevealed, isChainSource, isMysteryTake];
+      if (!allowed.some((rule) => rule(room, roundId, playerId))) return undefined;
       return store.get(code, roundId, playerId);
     },
 
@@ -138,6 +139,11 @@ export function createTakeService({
 
     revealedTakeUrlOf(room: Room, playerId: string): string | null {
       return storedTakeUrl(room, playerId, isRevealed);
+    },
+
+    mysteryTakeUrl(room: Room): string | null {
+      const playerId = room.game.round?.mystery?.imitatorId;
+      return playerId ? storedTakeUrl(room, playerId, isMysteryTake) : null;
     },
 
     sourceTakeUrl(room: Room): string | null {

@@ -41,6 +41,7 @@ export interface SoundRepository {
   updateFeatures(id: string, data: NewFeatures): Promise<SoundSummary | null>;
   listActiveIds(): Promise<string[]>;
   findFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
+  findNames(ids: readonly string[]): Promise<Map<string, string>>;
   findByName(name: string): Promise<SoundSummary | null>;
   hasFileHash(fileHash: string): Promise<boolean>;
   update(id: string, patch: SoundPatch): Promise<SoundSummary | null>;
@@ -131,6 +132,13 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
         select: { id: true, features: true, featuresVersion: true },
       });
       return validReferences(sounds);
+    },
+    async findNames(ids) {
+      const sounds = await prisma.sound.findMany({
+        where: { id: { in: [...ids] } },
+        select: { id: true, name: true },
+      });
+      return new Map(sounds.map(({ id, name }) => [id, name]));
     },
     async findById(id) {
       const sound = await prisma.sound.findUnique({ where: { id }, ...summaryArgs });

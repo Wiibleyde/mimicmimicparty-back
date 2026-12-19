@@ -13,10 +13,12 @@ export function sendError(ws: WSContext, code: ErrorCode, message: string) {
 }
 
 export function broadcast(room: Room, message: ServerMessage) {
-  for (const { id } of room.players) {
-    const ws = socketsByPlayer.get(id);
-    if (ws) send(ws, message);
-  }
+  for (const { id } of room.players) sendTo(id, message);
+}
+
+export function sendTo(playerId: string, message: ServerMessage) {
+  const ws = socketsByPlayer.get(playerId);
+  if (ws) send(ws, message);
 }
 
 export function registerSocket(playerId: string, ws: WSContext): WSContext | undefined {

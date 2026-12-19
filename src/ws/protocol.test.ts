@@ -127,6 +127,19 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse une réponse du Son mystère et refuse un choix non entier", () => {
+    const payload = { roundId: "r1", choice: 2 };
+    expect(parseClientMessage(JSON.stringify({ type: "guess", payload }))).toEqual({
+      ok: true,
+      message: { type: "guess", payload },
+    });
+    for (const invalid of [{ roundId: "r1", choice: 1.5 }, { roundId: "r1" }, { choice: 0 }]) {
+      expect(parseClientMessage(JSON.stringify({ type: "guess", payload: invalid }))).toMatchObject(
+        { ok: false, code: "INVALID_MESSAGE" },
+      );
+    }
+  });
+
   test("rejette un JSON invalide", () => {
     expect(parseClientMessage("not json")).toMatchObject({ ok: false, code: "INVALID_JSON" });
   });

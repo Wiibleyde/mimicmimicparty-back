@@ -1,5 +1,7 @@
 import { tallyFavorites } from "./favorites";
+import { mysteryPoints } from "./mystery-scoring";
 import { revealedPlayerId, ruledScores } from "./selectors";
+import { shuffle } from "./shuffle";
 import { awardTitles } from "./titles";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
 import { drawRule } from "./wheel-rules";
@@ -59,6 +61,11 @@ export function spin(state: GameState, index: number, ctx: TransitionContext): T
             audioIds: new Set(),
           }
         : undefined,
+    mystery: state.mystery && {
+      imitatorId: state.mystery.order[index] as string,
+      choices: state.mystery.choices[index] ?? [],
+      guesses: new Map(),
+    },
   };
   return enter(state, "wheel", round, ctx, wheelMs);
 }
@@ -86,10 +93,13 @@ export function imitate(state: GameState, round: GameRound, ctx: TransitionConte
   return enter(state, "imitating", { ...round, deadline }, ctx, phaseMs + submitGraceMs);
 }
 
+const roundTotals = (state: GameState, round: GameRound) =>
+  round.mystery
+    ? mysteryPoints(state, round)
+    : Object.fromEntries(Object.entries(ruledScores(round)).map(([id, s]) => [id, s.total]));
+
 export function results(state: GameState, round: GameRound, ctx: TransitionContext) {
-  const totals = Object.fromEntries(
-    Object.entries(ruledScores(round)).map(([id, score]) => [id, score.total]),
-  );
+  const totals = roundTotals(state, round);
   const { resultsMs } = state.mode.durations;
   const next = {
     ...state,
@@ -99,15 +109,6 @@ export function results(state: GameState, round: GameRound, ctx: TransitionConte
   const delayMs = state.advance === "manual" ? undefined : resultsMs;
   const deadline = delayMs === undefined ? undefined : ctx.now + resultsMs;
   return enter(next, "results", { ...round, deadline }, ctx, delayMs);
-}
-
-function shuffle<T>(items: readonly T[], random: () => number): T[] {
-  const shuffled = [...items];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j] as T, shuffled[i] as T];
-  }
-  return shuffled;
 }
 
 export function reveal(state: GameState, round: GameRound, from: number, ctx: TransitionContext) {

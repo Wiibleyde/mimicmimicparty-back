@@ -28,6 +28,23 @@ export type PhaseChain = {
   links: ChainLink[];
 };
 
+/** Son mystère, vu par le destinataire du message : le nom du son ne va jamais à l'imitateur avant les résultats. */
+export type PhaseMystery = {
+  imitatorId: string;
+  /** Noms des sons proposés, `null` pour l'imitateur avant les résultats. */
+  choices: string[] | null;
+  /** Devineurs qui ont répondu, sans leur choix. */
+  guessedIds: string[];
+  /** Choix du destinataire (index dans `choices`), `null` s'il n'a pas répondu. */
+  ownChoice: number | null;
+  /** Prise de l'imitateur, seulement pendant la devinette. */
+  takeUrl: string | null;
+  /** Bonne réponse (index dans `choices`), choix de chaque devineur et points du round (règle de la roue comprise) : seulement aux résultats. */
+  answer: number | null;
+  guesses: Record<string, number> | null;
+  points: Record<string, number> | null;
+};
+
 export type PhaseRound = {
   id: string;
   index: number;
@@ -46,6 +63,7 @@ export type PhaseRound = {
   revealedTotal: number | null;
   scores: Record<string, number>;
   chain: PhaseChain | null;
+  mystery: PhaseMystery | null;
 };
 
 export type ClientMessage =
@@ -61,6 +79,7 @@ export type ClientMessage =
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
   | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
+  | { type: "guess"; payload: { roundId: string; choice: number } }
   | { type: "echo"; payload: { text: string } };
 
 export type ServerMessage =
@@ -137,6 +156,7 @@ export type ErrorCode =
   | "INVALID_REVEAL_TARGET"
   | "INVALID_FAVORITE"
   | "PLAYER_SKIPPED"
+  | "INVALID_GUESS"
   | "INVALID_SESSION"
   | "INTERNAL_ERROR";
 
@@ -331,6 +351,20 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
         message: { type: "imitation_submitted", payload: { roundId, features: features.data } },
       };
     }
+    case "guess":
+      if (
+        isRecord(payload) &&
+        typeof payload.roundId === "string" &&
+        Number.isInteger(payload.choice)
+      ) {
+        const { roundId, choice } = payload as { roundId: string; choice: number };
+        return { ok: true, message: { type: "guess", payload: { roundId, choice } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`guess` requires a string `payload.roundId` and an integer `payload.choice`",
+      };
     case "echo":
       if (isRecord(payload) && typeof payload.text === "string") {
         return { ok: true, message: { type: "echo", payload: { text: payload.text } } };

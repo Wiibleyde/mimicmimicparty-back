@@ -70,6 +70,9 @@ export function createMemorySoundRepository(): SoundRepository &
     async findFeatures(ids) {
       return validReferences(ids.flatMap((id) => sounds.get(id) ?? []));
     },
+    async findNames(ids) {
+      return new Map(ids.flatMap((id) => sounds.get(id) ?? []).map(({ id, name }) => [id, name]));
+    },
     async findByName(name) {
       const found = library().find((sound) => sound.name.toLowerCase() === name.toLowerCase());
       return found ? summary(found) : null;

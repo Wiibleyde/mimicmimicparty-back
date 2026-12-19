@@ -2,6 +2,7 @@ import { env } from "../../lib/env";
 import { gameModes } from "../modes/game-modes";
 import { createFavoriteCommands } from "./favorite-commands";
 import { createGameCommands } from "./game-commands";
+import { createMysteryCommands } from "./mystery-commands";
 import type { Room, SoundCatalog } from "./room";
 import { createDispatch } from "./room-dispatch";
 import { createRoomEvents } from "./room-events";
@@ -36,6 +37,7 @@ export function createRoomManager(
     ...createRoomMembership({ rooms, events, sessions, dispatch, settings }),
     ...createGameCommands({ rooms, events, dispatch, soundCatalog, random }),
     ...createFavoriteCommands({ rooms, dispatch }),
+    ...createMysteryCommands({ rooms, dispatch }),
     ...createSettingsCommands({ rooms, events, modes }),
     ...events.subscribe,
 

@@ -11,6 +11,12 @@ export const isRevealed = (room: Room, roundId: string, playerId: string) => {
   return position !== -1 && position <= round.maxRevealIndex;
 };
 
+/** En Son mystère, la prise de l'imitateur est servie aux devineurs pendant la devinette. */
+export const isMysteryTake = (room: Room, roundId: string, playerId: string) => {
+  const { phase, round } = room.game;
+  return round?.id === roundId && phase === "guessing" && round.mystery?.imitatorId === playerId;
+};
+
 /** En chaîne, la prise du maillon source est servie au joueur actif pour qu'il l'écoute. */
 export const isChainSource = (room: Room, roundId: string, playerId: string) => {
   const { phase, round } = room.game;
