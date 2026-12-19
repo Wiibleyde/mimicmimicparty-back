@@ -62,7 +62,7 @@ Une proposition (`SoundSubmission`) a un auteur, un nom, une catégorie, un fich
 
 ### Envoi par un joueur (SCRUM-282)
 
-`POST /submissions`, authentifié par le cookie de session (401 `UNAUTHENTICATED` sinon), en `multipart/form-data` : `file` (MP3, WAV, OGG ou FLAC, 15 s et 5 Mio maximum), `name` (60 caractères), `category` facultative (40 caractères), `source` facultative (lien ou origine du son, 300 caractères, `limits.submissionSourceMaxLength`). Une catégorie ou une source vide est enregistrée comme absente. Réponse 201 avec la vue auteur de la proposition, en `PENDING`.
+`POST /submissions`, authentifié par le cookie de session (401 `UNAUTHENTICATED` sinon), en `multipart/form-data` : `file` (MP3, WAV, OGG ou FLAC, 15 s et 5 Mio maximum), `name` (60 caractères), `category` facultative (40 caractères), `source` facultative (origine du son en texte libre, ou lien d'origine : s'il ressemble à une URL il doit être en https sur YouTube ou SoundCloud, sinon 400, jamais téléchargé, voir ADR 0013 ; 300 caractères, `limits.submissionSourceMaxLength`). Une catégorie ou une source vide est enregistrée comme absente. Réponse 201 avec la vue auteur de la proposition, en `PENDING`.
 
 - La session est vérifiée avant la limite de corps de 5 Mio (413 `FILE_TOO_LARGE`) : un client sans compte ne fait pas lire 5 Mio au serveur.
 - Un compte rendu muet (sanction `MUTE` en cours) ne peut pas proposer de son : 403 `ACCOUNT_MUTED`, avant tout contrôle du fichier.
