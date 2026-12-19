@@ -27,15 +27,20 @@ export const packInclude = {
 } as const;
 
 type StoredPack = Omit<Pack, "soundIds" | "activeSoundCount" | "previewSoundId"> & {
-  sounds: { soundId: string; sound: { active: boolean } }[];
+  sounds: { soundId: string; sound: { active: boolean } | null }[];
 };
 
-export const toPack = ({ sounds, ...pack }: StoredPack): Pack => ({
-  ...pack,
-  soundIds: sounds.map((s) => s.soundId),
-  activeSoundCount: sounds.filter((s) => s.sound.active).length,
-  previewSoundId: sounds.find((s) => s.sound.active)?.soundId ?? null,
-});
+export const toPack = ({ sounds, ...pack }: StoredPack): Pack => {
+  // Prisma lit les liens puis les sons en deux requêtes : un son supprimé entre les deux vaut null.
+  const existing = sounds.flatMap(({ soundId, sound }) => (sound ? [{ soundId, ...sound }] : []));
+  const active = existing.filter((sound) => sound.active);
+  return {
+    ...pack,
+    soundIds: existing.map((sound) => sound.soundId),
+    activeSoundCount: active.length,
+    previewSoundId: active[0]?.soundId ?? null,
+  };
+};
 
 export function createPrismaPackRepository(prisma: PrismaClient): PackRepository {
   const find = (id: string) => prisma.pack.findUnique({ where: { id }, include: packInclude });
