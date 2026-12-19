@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Room, SoundCatalog } from "./room";
+import type { Room, RoomSettings, SoundCatalog } from "./room";
 import { catalog, testRoomManager } from "./room-manager-fixtures";
 
 const packSounds: Record<string, string[]> = {
@@ -129,4 +129,41 @@ describe("roomManager.start avec des packs", () => {
     leave = () => rooms.leave(room.code, playerId);
     expect(await rooms.start(room.code, playerId)).toEqual({ ok: false, code: "NOT_HOST" });
   });
+
+  test.each<["soundPool" | "referenceFeatures", Partial<RoomSettings>]>([
+    ["soundPool", { mode: "telephone" }],
+    ["soundPool", { packIds: ["tiny", "animals"] }],
+    ["referenceFeatures", { mode: "telephone" }],
+    ["referenceFeatures", { packIds: ["tiny", "animals"] }],
+  ])(
+    "refuse le lancement si %s voit les réglages passer à %j, puis accepte de relancer",
+    async (read, changes) => {
+      let change = () => {};
+      const { rooms, room, playerId } = lobbyWithPacks(["animals"], {
+        soundCatalog: {
+          ...packCatalog,
+          soundPool: async (...args) => {
+            if (read === "soundPool") change();
+            return packCatalog.soundPool(...args);
+          },
+          referenceFeatures: async (ids) => {
+            if (read === "referenceFeatures") change();
+            return packCatalog.referenceFeatures(ids);
+          },
+        },
+      });
+      for (const name of ["Bob", "Carol"]) {
+        const guest = rooms.join(room.code, name);
+        if (!guest.ok) throw new Error(guest.code);
+        rooms.setLobbyReady(room.code, guest.playerId, true);
+      }
+      change = () => rooms.updateSettings(room.code, playerId, changes);
+      expect(await rooms.start(room.code, playerId)).toEqual({
+        ok: false,
+        code: "PLAYERS_NOT_READY",
+      });
+      expect(room.game.phase).toBe("lobby");
+      expect(await rooms.start(room.code, playerId)).toEqual({ ok: true, room });
+    },
+  );
 });
