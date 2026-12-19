@@ -1,13 +1,10 @@
-import {
-  extractFeatures,
-  FEATURES_SAMPLE_RATE,
-  type SoundFeatures,
-} from "../../game/scoring/features";
+import type { SoundFeatures } from "../../game/scoring/features";
 import type { AudioProcessor } from "../../infra/audio";
 import { FfmpegError } from "../../infra/ffmpeg";
 import { limits } from "../../lib/limits";
 import { logger } from "../../lib/logger";
 import { createAnalysisQueue } from "./analysis-queue";
+import { extractFeaturesInWorker } from "./features-extraction";
 
 type SoundFormat = { extension: string; type: string };
 
@@ -74,7 +71,7 @@ async function check(audio: AudioProcessor, path: string): Promise<SoundCheck> {
   if (!samples) return { ok: false, code: "INVALID_AUDIO" };
   // Avant le transcodage : sur un silence numérique, loudnorm fait planter l'encodeur MP3.
   if (peak(samples) < SILENCE_PEAK) return { ok: false, code: "SILENT_SOUND" };
-  const features = extractFeatures(samples, FEATURES_SAMPLE_RATE);
+  const features = await extractFeaturesInWorker(samples);
   if (features.durationMs > limits.soundMaxDurationMs + DURATION_TOLERANCE_MS) {
     return { ok: false, code: "SOUND_TOO_LONG" };
   }

@@ -9,6 +9,7 @@ Les sons à imiter sont stockés dans Garage, et leurs features de référence (
 | `src/modules/sounds/repository.ts`                 | Accès à la table `Sound` (Prisma) ; `memory-repository.ts` : version mémoire pour les tests                    |
 | `src/modules/sounds/analysis.ts`                   | Contrôles (format, durée, silence, onsets) et features (`checkSound`), puis MP3 de lecture                     |
 | `src/modules/sounds/analysis-queue.ts`             | Plafond d'analyses simultanées et file d'attente                                                               |
+| `src/modules/sounds/features-extraction.ts`        | Calcul des features dans un worker (`features-worker.ts`)                                                      |
 | `src/modules/sounds/service.ts`                    | Ajout d'un son (analyse, Garage, base), liste, modification                                                    |
 | `src/modules/sounds/route-definitions.ts`          | Déclaration OpenAPI des routes `/admin/sounds` (rôle admin ou clé, `adminAuth`) et `/sounds/{id}/playback.mp3` |
 | `src/modules/sounds/features-route-definitions.ts` | Déclaration OpenAPI des routes de features (lecture et régénération)                                           |
@@ -36,7 +37,7 @@ Un son avec un `ownerId` est un son personnel, envoyé par un joueur pour ses pa
 5. ffmpeg produit `playback.mp3`, normalisé à -16 LUFS (pic à -1,5 dBTP), le niveau courant pour le web.
 6. L'original et `playback.mp3` sont envoyés dans Garage, puis la ligne `Sound` est insérée. Si l'un de ces envois ou l'insertion échoue, les fichiers déjà envoyés sont supprimés : pas de fichier orphelin ni de son sans fichier.
 
-ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte que des fichiers locaux en entrée (`-protocol_whitelist file`). Son message d'erreur est logué (`Audio processing failed`) avant la réponse `INVALID_AUDIO`. Seul `extractFeatures` s'exécute dans le processus du serveur : environ 200 ms pour 15 s de son, pendant lesquelles la boucle d'événements est bloquée. Acceptable pour un ajout admin ponctuel (voir ADR 0008).
+ffmpeg tourne dans un processus à part, coupé au bout de 30 s, et n'accepte que des fichiers locaux en entrée (`-protocol_whitelist file`). Son message d'erreur est logué (`Audio processing failed`) avant la réponse `INVALID_AUDIO`. `extractFeatures` est synchrone (120 à 200 ms pour 15 s de son) : il tourne dans un `Worker` Bun créé pour chaque analyse (`src/modules/sounds/features-extraction.ts`), pour ne pas bloquer les parties en cours. Un worker qui plante, s'arrête ou dépasse 10 s est terminé et l'envoi répond 500, sans effet sur le serveur.
 
 ### File d'analyse
 
