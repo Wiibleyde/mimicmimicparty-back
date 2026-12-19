@@ -86,3 +86,13 @@ Le vote du public ne change ni le score ni le classement, calculés comme en cla
 ### Limite de l'anti-doublon
 
 Le vote est lié à une session, pas à une personne : sans compte, rien n'empêche d'ouvrir une seconde session (autre navigateur, stockage effacé) et de voter à nouveau, y compris pour un joueur. Les freins sont la limite de `POST /rooms/{code}/watch` par IP (30 / min), le nombre de sessions par salle et le quota de messages. Le vote reste donc un jeu, pas un scrutin fiable.
+
+## Overlay du stream (SCRUM-140)
+
+L'overlay est une page du front à ajouter comme source navigateur dans OBS. Elle se connecte au même `/ws/watch`, en lecture seule (`src/game/runtime/overlay-access.ts`).
+
+- Chaque salle a un jeton d'overlay, un UUID aléatoire créé avec elle et valable jusqu'à sa fermeture. Seul l'hôte l'obtient : `GET /rooms/{code}/overlay` avec son `sessionToken` en Bearer (`401 INVALID_SESSION`, `403 NOT_HOST`).
+- L'overlay envoie `overlay { code, token }` comme premier message, puis reçoit les mêmes messages que le public. Il n'est pas compté parmi les spectateurs.
+- Le jeton ne donne que la lecture : `vote` et toute autre commande reçoivent `INVALID_MESSAGE`.
+- `limits.overlaysMax` (5) overlays connectés par salle. Au-delà, ou avec un mauvais jeton, `INVALID_SESSION` puis fermeture (1008).
+- Si l'hôte change, le jeton reste le même : l'ancien hôte garde un accès en lecture.

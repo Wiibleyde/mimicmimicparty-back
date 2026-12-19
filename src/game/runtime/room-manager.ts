@@ -3,6 +3,7 @@ import { gameModes } from "../modes/game-modes";
 import { createFavoriteCommands } from "./favorite-commands";
 import { createGameCommands } from "./game-commands";
 import { createMysteryCommands } from "./mystery-commands";
+import { createOverlayAccess } from "./overlay-access";
 import type { Room, SoundCatalog } from "./room";
 import { createDispatch } from "./room-dispatch";
 import { createRoomEvents } from "./room-events";
@@ -43,6 +44,7 @@ export function createRoomManager(
     ...createSettingsCommands({ rooms, events, modes }),
     ...createSpectatorMembership({ rooms, events }),
     ...createVoteCommands({ rooms, dispatch }),
+    ...createOverlayAccess({ rooms }),
     ...events.subscribe,
 
     get(code: string): Room | undefined {

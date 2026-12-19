@@ -100,6 +100,7 @@ type Ballot = { roundId: string; targetPlayerId: string };
 export type AudienceClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
+  | { type: "overlay"; payload: { code: string; token: string } }
   | { type: "vote"; payload: Ballot };
 
 export type ServerMessage =

@@ -10,6 +10,7 @@ export const limits = {
   joinRoomRate: { max: 30, windowMs: MINUTE_MS },
   watchRoomRate: { max: 30, windowMs: MINUTE_MS },
   spectatorsMax: 200,
+  overlaysMax: 5,
   audienceMessages: { max: 10, windowMs: 1_000 },
   spectatorCountIntervalMs: 1_000,
   voteUpdateIntervalMs: 300,

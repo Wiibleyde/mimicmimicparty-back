@@ -37,6 +37,7 @@ export type Room = {
   players: Player[];
   /** Par jeton de session, dans l'ordre d'arrivée. */
   spectators: Map<string, Spectator>;
+  overlay: { token: string; connectedIds: Set<string> };
   settings: RoomSettings;
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;

@@ -65,6 +65,23 @@ const roomPreviewSchema = z
 
 const codeParams = z.object({ code: roomCodeSchema });
 
+export const overlayTokenRoute = createRoute({
+  method: "get",
+  path: "/rooms/{code}/overlay",
+  security: [{ sessionToken: [] }],
+  request: { params: codeParams },
+  responses: {
+    200: {
+      description: "Jeton de lecture seule de l'overlay, à mettre dans l'URL de la source OBS",
+      content: jsonContent(z.object({ token: z.string() }).openapi("OverlayToken")),
+    },
+    400: { description: "Code invalide", content: errorContent },
+    401: { description: "`INVALID_SESSION`", content: errorContent },
+    403: { description: "`NOT_HOST`", content: errorContent },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
+  },
+});
+
 export const watchRoomRoute = createRoute({
   method: "post",
   path: "/rooms/{code}/watch",

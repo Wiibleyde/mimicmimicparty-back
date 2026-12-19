@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import type { Admission, Room } from "../../game/runtime/room";
+import { bearerToken } from "../../http/bearer-token";
 import { errorBody } from "../../http/errors";
 import { rateLimit } from "../../http/middlewares/rate-limit";
 import { createRouter } from "../../http/router";
@@ -11,6 +12,7 @@ import { playerIdentity } from "./player-identity";
 import {
   createRoomRoute,
   joinRoomRoute,
+  overlayTokenRoute,
   roomPreviewRoute,
   watchRoomRoute,
 } from "./route-definitions";
@@ -104,6 +106,17 @@ export const roomRoutes = router
       return c.json(errorBody(joined.code, message), status);
     }
     return c.json(toBody(joined), 201);
+  })
+  .openapi(overlayTokenRoute, (c) => {
+    const { code } = c.req.valid("param");
+    const session = roomManager.authenticate(code, bearerToken(c));
+    if (!session) return c.json(errorBody("INVALID_SESSION", "Session absente ou invalide"), 401);
+    const overlay = roomManager.overlayToken(code, session.playerId);
+    if (!overlay.ok) {
+      return c.json(errorBody(overlay.code, "Seul l'hôte peut afficher l'overlay"), 403);
+    }
+    c.header("Cache-Control", "no-store");
+    return c.json({ token: overlay.token }, 200);
   })
   .openapi(watchRoomRoute, (c) => {
     const { code } = c.req.valid("param");

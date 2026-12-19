@@ -8,6 +8,10 @@ const audienceMessageSchema: z.ZodType<AudienceClientMessage> = z.discriminatedU
     payload: z.object({ code: z.string(), sessionToken: z.string() }),
   }),
   z.object({
+    type: z.literal("overlay"),
+    payload: z.object({ code: z.string(), token: z.string() }),
+  }),
+  z.object({
     type: z.literal("vote"),
     payload: z.object({ roundId: z.string(), targetPlayerId: z.string() }),
   }),

@@ -14,6 +14,8 @@ export type WatchResult =
   | { ok: true; spectator: Spectator; sessionToken: string }
   | { ok: false; code: "ROOM_NOT_FOUND" | "NOT_WATCHABLE" | "SPECTATORS_FULL" };
 
+export type OverlayTokenResult = { ok: true; token: string } | { ok: false; code: "NOT_HOST" };
+
 export type StartRefusal =
   | {
       ok: false;

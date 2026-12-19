@@ -123,6 +123,7 @@ export function createRoomMembership({
         capacity,
         players: [],
         spectators: new Map(),
+        overlay: { token: crypto.randomUUID(), connectedIds: new Set() },
         settings: { packIds: [], mode: mode.id },
         game: initialState(mode),
         references: new Map(),

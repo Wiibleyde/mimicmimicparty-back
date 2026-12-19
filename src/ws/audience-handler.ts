@@ -19,15 +19,25 @@ import type { AudienceClientMessage } from "./protocol";
 import { send, sendError } from "./sockets";
 import { voteRecorded } from "./vote-messages";
 
-type Member = { code: string; id: string };
+type Member = { code: string; id: string; role: "spectator" | "overlay" };
 
 forwardAudienceEvents(POLICY_VIOLATION);
 
 function admit(message: AudienceClientMessage): Member | undefined {
+  if (message.type === "overlay") {
+    const { code, token } = message.payload;
+    const id = roomManager.connectOverlay(code, token);
+    return id ? { code, id, role: "overlay" } : undefined;
+  }
   if (message.type !== "rejoin") return undefined;
   const { code, sessionToken } = message.payload;
   const spectator = roomManager.connectSpectator(code, sessionToken);
-  return spectator && { code, id: spectator.id };
+  return spectator && { code, id: spectator.id, role: "spectator" };
+}
+
+function leave({ code, id, role }: Member) {
+  if (role === "overlay") roomManager.disconnectOverlay(code, id);
+  else roomManager.disconnectSpectator(code, id);
 }
 
 function sendRecordedVote({ code, id }: Member, ws: WSContext) {
@@ -92,10 +102,14 @@ export const audienceWsRoutes = new Hono().get(
         }
         if (message?.type === "ping") {
           send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
-        } else if (message?.type === "vote") {
+        } else if (message?.type === "vote" && member.role === "spectator") {
           vote(member, message.payload, ws);
         } else {
-          sendError(ws, "INVALID_MESSAGE", "Message refusé : le public ne peut que voter");
+          sendError(
+            ws,
+            "INVALID_MESSAGE",
+            "Message refusé : le public peut seulement voter, et un overlay seulement afficher",
+          );
         }
       },
 
@@ -103,7 +117,7 @@ export const audienceWsRoutes = new Hono().get(
         clearTimeout(admissionTimer);
         if (!member || !releaseAudienceSocket(member.code, member.id, ws)) return;
         logger.info({ clientId: member.id, roomCode: member.code }, "Audience WebSocket closed");
-        roomManager.disconnectSpectator(member.code, member.id);
+        leave(member);
       },
     };
   }),
