@@ -4,6 +4,7 @@ import { revealedPlayerId, ruledScores } from "./selectors";
 import { shuffle } from "./shuffle";
 import { awardTitles, roundTakes } from "./titles";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
+import { voteCandidateIds } from "./vote-selectors";
 import { drawRule } from "./wheel-rules";
 
 export function unchanged(state: GameState): Transition {
@@ -67,6 +68,7 @@ export function spin(state: GameState, index: number, ctx: TransitionContext): T
       choices: state.mystery.choices[index] ?? [],
       guesses: new Map(),
     },
+    vote: state.mode.id === "public_vote" ? { status: "pending", ballots: new Map() } : undefined,
   };
   return enter(state, "wheel", round, ctx, wheelMs);
 }
@@ -122,7 +124,11 @@ export function reveal(state: GameState, round: GameRound, from: number, ctx: Tr
     maxRevealIndex: Math.max(round.maxRevealIndex, revealIndex),
   };
   const playerId = revealedPlayerId(next);
-  if (playerId === null) return results(state, next, ctx);
+  if (playerId === null) {
+    const votable = round.vote && voteCandidateIds({ ...state, round: next }).length > 0;
+    if (!votable) return results(state, next, ctx);
+    return enter(state, "voting", { ...next, deadline: undefined }, ctx);
+  }
   const { listeningMs, revealPaddingMs } = state.mode.durations;
   const originalMs = round.chain && revealIndex === 0 ? listeningMs : 0;
   const durationMs = originalMs + (round.takeDurationsMs.get(playerId) ?? 0) + revealPaddingMs;

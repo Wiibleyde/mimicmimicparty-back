@@ -41,7 +41,7 @@ export function testRoomManager({
 }: TestOptions = {}) {
   return createRoomManager(soundCatalog, {
     random: () => 0,
-    modes: { classic: mode, telephone },
+    modes: { ...gameModes, classic: mode, telephone },
     ...options,
   });
 }

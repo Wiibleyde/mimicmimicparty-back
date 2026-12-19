@@ -22,6 +22,7 @@ import { authorSubmissionRoutes } from "../modules/submissions/author-routes";
 import { submissionRoutes } from "../modules/submissions/routes";
 import { takeRoutes } from "../modules/takes/routes";
 import { accountWsRoutes } from "../ws/account-handler";
+import { audienceWsRoutes } from "../ws/audience-handler";
 import { wsRoutes } from "../ws/handler";
 import { errorHandler, notFoundHandler } from "./errors";
 import { appBodyLimit } from "./middlewares/body-limit";
@@ -63,6 +64,7 @@ app.route("/", auditRoutes);
 app.route("/", takeRoutes);
 app.route("/", wsRoutes);
 app.route("/", accountWsRoutes);
+app.route("/", audienceWsRoutes);
 
 app.doc("/openapi.json", {
   openapi: "3.0.0",

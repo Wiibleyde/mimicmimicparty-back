@@ -3,12 +3,15 @@ import { gameModes } from "../modes/game-modes";
 import { createFavoriteCommands } from "./favorite-commands";
 import { createGameCommands } from "./game-commands";
 import { createMysteryCommands } from "./mystery-commands";
+import { createOverlayAccess } from "./overlay-access";
 import type { Room, SoundCatalog } from "./room";
 import { createDispatch } from "./room-dispatch";
 import { createRoomEvents } from "./room-events";
 import { createRoomMembership, generateRoomCode } from "./room-membership";
 import { createSessionRegistry } from "./session-registry";
 import { createSettingsCommands } from "./settings-commands";
+import { createSpectatorMembership } from "./spectator-membership";
+import { createVoteCommands } from "./vote-commands";
 
 const CONNECT_TIMEOUT_MS = 30_000;
 const LOADING_TIMEOUT_MS = 15_000;
@@ -39,6 +42,9 @@ export function createRoomManager(
     ...createFavoriteCommands({ rooms, dispatch }),
     ...createMysteryCommands({ rooms, dispatch }),
     ...createSettingsCommands({ rooms, events, modes }),
+    ...createSpectatorMembership({ rooms, events }),
+    ...createVoteCommands({ rooms, dispatch }),
+    ...createOverlayAccess({ rooms }),
     ...events.subscribe,
 
     get(code: string): Room | undefined {

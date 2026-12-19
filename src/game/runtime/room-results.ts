@@ -1,5 +1,5 @@
 import type { AdvanceMode } from "../core/types";
-import type { Admission, PackRefusal, Room } from "./room";
+import type { Admission, PackRefusal, Room, Spectator } from "./room";
 
 export type JoinableRoomResult =
   | { ok: true; room: Room }
@@ -9,6 +9,12 @@ export type JoinResult =
   | ({ ok: true } & Admission)
   | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" }
   | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" | "ALREADY_IN_ROOM" };
+
+export type WatchResult =
+  | { ok: true; spectator: Spectator; sessionToken: string }
+  | { ok: false; code: "ROOM_NOT_FOUND" | "NOT_WATCHABLE" | "SPECTATORS_FULL" };
+
+export type OverlayTokenResult = { ok: true; token: string } | { ok: false; code: "NOT_HOST" };
 
 export type StartRefusal =
   | {
@@ -31,6 +37,14 @@ export type SettingsResult =
 export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
 
 export type NextResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
+
+export type VoteControlResult =
+  | { ok: true }
+  | { ok: false; code: "NOT_HOST" | "ROUND_NOT_FOUND" | "INVALID_PHASE" };
+
+export type VoteResult =
+  | { ok: true }
+  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "INVALID_VOTE" };
 
 export type RevealPlayerResult =
   | { ok: true }

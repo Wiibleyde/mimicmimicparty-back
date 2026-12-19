@@ -51,6 +51,7 @@ Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mém
 | `POST /rooms/create`                                | 10 / min                                                |
 | `POST /rooms/{code}/join`                           | 30 / min (limite aussi la recherche de codes au hasard) |
 | `GET /rooms/{code}`                                 | 30 / min (même raison)                                  |
+| `POST /rooms/{code}/watch`                          | 30 / min                                                |
 | `POST /rooms/{code}/rounds/{roundId}/take`          | 30 / min                                                |
 | `POST /auth/register`                               | 5 / min                                                 |
 | `POST /auth/login`                                  | 10 / min                                                |
@@ -104,6 +105,8 @@ La connexion ne dit pas si un e-mail a un compte, même par son temps de répons
 ## Quota de messages WebSocket
 
 Chaque connexion, `/ws` comme `/ws/account`, a droit à 20 messages par seconde. Au-delà, le serveur ferme la connexion avec le code 1008 (`Too many messages`) : le joueur quitte la salle comme lors d'une déconnexion normale.
+
+Sur `/ws/watch` (public du mode Public vote), le quota est de `limits.audienceMessages` (10 par seconde), et une connexion qui ne présente pas de session valide est fermée : voir [`vote-du-public.md`](vote-du-public.md).
 
 ## Secrets
 

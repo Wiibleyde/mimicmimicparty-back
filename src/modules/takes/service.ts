@@ -123,7 +123,7 @@ export function createTakeService({
       }
     },
 
-    /** MP3 servi au reveal, au maillon suivant de la chaîne ou aux devineurs : jamais pendant l'imitation. */
+    /** MP3 servi au reveal, au maillon suivant de la chaîne, aux devineurs ou pendant le vote du public : jamais pendant l'imitation. */
     playable(code: string, roundId: string, playerId: string): ArrayBuffer | undefined {
       const room = rooms.get(code);
       if (!room) return undefined;

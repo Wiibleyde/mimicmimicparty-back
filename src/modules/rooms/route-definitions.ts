@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PLAYER_COLORS } from "../../game/runtime/room";
-import { errorContent, roomCodeSchema } from "../../http/openapi";
+import { errorContent, jsonContent, roomCodeSchema } from "../../http/openapi";
 import { limits } from "../../lib/limits";
 import { sessionSecurity } from "../auth/route-definitions";
 
@@ -64,6 +64,64 @@ const roomPreviewSchema = z
   .openapi("RoomPreview");
 
 const codeParams = z.object({ code: roomCodeSchema });
+
+export const overlayTokenRoute = createRoute({
+  method: "get",
+  path: "/rooms/{code}/overlay",
+  security: [{ sessionToken: [] }],
+  request: { params: codeParams },
+  responses: {
+    200: {
+      description: "Jeton de lecture seule de l'overlay, à mettre dans l'URL de la source OBS",
+      content: jsonContent(z.object({ token: z.string() }).openapi("OverlayToken")),
+    },
+    400: { description: "Code invalide", content: errorContent },
+    401: { description: "`INVALID_SESSION`", content: errorContent },
+    403: { description: "`NOT_HOST`", content: errorContent },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
+  },
+});
+
+export const watchRoomRoute = createRoute({
+  method: "post",
+  path: "/rooms/{code}/watch",
+  request: {
+    params: codeParams,
+    body: {
+      required: true,
+      content: jsonContent(
+        z.object({
+          nickname: z.string().trim().min(1).max(limits.nicknameMaxLength).optional(),
+        }),
+      ),
+    },
+  },
+  responses: {
+    201: {
+      description: "Place de spectateur, sans compte ni micro",
+      content: jsonContent(
+        z
+          .object({
+            code: z.string().openapi({ example: "12345" }),
+            spectatorId: z.string(),
+            nickname: z.string().nullable(),
+            sessionToken: z
+              .string()
+              .openapi({ description: "À envoyer dans `rejoin` après l'ouverture de `/ws/watch`" }),
+          })
+          .openapi("SpectatorAdmission"),
+      ),
+    },
+    400: { description: "Code ou pseudo invalide", content: errorContent },
+    404: { description: "`ROOM_NOT_FOUND`", content: errorContent },
+    409: {
+      description:
+        "`NOT_WATCHABLE` (la salle n'est pas en mode Public vote) ou `SPECTATORS_FULL` (plus de place)",
+      content: errorContent,
+    },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
+  },
+});
 
 export const createRoomRoute = createRoute({
   method: "post",

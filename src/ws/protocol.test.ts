@@ -41,6 +41,26 @@ describe("parseClientMessage", () => {
     });
   });
 
+  test("parse open_vote et close_vote, et refuse une durée hors bornes", () => {
+    const open = (duration: unknown) =>
+      parseClientMessage(
+        JSON.stringify({ type: "open_vote", payload: { roundId: "r", duration } }),
+      );
+    for (const duration of [limits.voteMinDurationMs, limits.voteMaxDurationMs]) {
+      expect(open(duration)).toEqual({
+        ok: true,
+        message: { type: "open_vote", payload: { roundId: "r", duration } },
+      });
+    }
+    for (const duration of [0, limits.voteMaxDurationMs + 1, 5_000.5, "30000", undefined]) {
+      expect(open(duration)).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+    expect(parseClientMessage('{"type":"close_vote"}')).toEqual({
+      ok: true,
+      message: { type: "close_vote" },
+    });
+  });
+
   test("accepte un play_again sans payload", () => {
     expect(parseClientMessage('{"type":"play_again"}')).toEqual({
       ok: true,

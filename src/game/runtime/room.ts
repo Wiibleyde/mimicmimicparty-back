@@ -28,11 +28,16 @@ export type Player = {
 
 export type RoomSettings = { packIds: string[]; mode: GameModeId };
 
+export type Spectator = { id: string; nickname: string | null; connected: boolean };
+
 export type Room = {
   code: string;
   hostId: string;
   capacity: number;
   players: Player[];
+  /** Par jeton de session, dans l'ordre d'arrivée. */
+  spectators: Map<string, Spectator>;
+  overlay: { token: string; connectedIds: Set<string> };
   settings: RoomSettings;
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;

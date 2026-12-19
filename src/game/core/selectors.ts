@@ -1,6 +1,8 @@
 import type { TakeScore } from "../scoring/take";
-import type { GameRound, GameState } from "./types";
+import type { GameRound, GameState, Phase } from "./types";
 import { applyRule } from "./wheel-rules";
+
+const SCORED_PHASES: readonly Phase[] = ["voting", "results", "funny_vote", "finished"];
 
 export const revealedPlayerId = (round: GameRound): string | null =>
   round.revealOrder[round.revealIndex] ?? null;
@@ -33,7 +35,7 @@ export function ruledScores(round: GameRound): Record<string, TakeScore> {
 export function visiblePlayerIds({ phase, round, playerIds }: GameState): readonly string[] {
   if (!round) return [];
   if (phase === "reveal") return round.revealOrder.slice(0, round.maxRevealIndex + 1);
-  return phase === "results" || phase === "funny_vote" || phase === "finished" ? playerIds : [];
+  return SCORED_PHASES.includes(phase) ? playerIds : [];
 }
 
 export function visibleScores(state: GameState): Record<string, number> {

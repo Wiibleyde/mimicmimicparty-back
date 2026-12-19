@@ -12,6 +12,7 @@ export type Phase =
   | "imitating"
   | "guessing"
   | "reveal"
+  | "voting"
   | "results"
   | "funny_vote"
   | "finished";
@@ -71,6 +72,12 @@ type MysteryGame = {
 
 export type AdvanceMode = "auto" | "manual";
 
+/** Vote du public : `pending` tant que l'hôte ne l'a pas ouvert. `ballots` : spectateur -> joueur choisi. */
+export type VoteState = {
+  status: "pending" | "open" | "closed";
+  ballots: ReadonlyMap<string, string>;
+};
+
 export type GameRound = {
   id: string;
   index: number;
@@ -90,6 +97,7 @@ export type GameRound = {
   offsetsMs: Readonly<Record<string, number | null>>;
   chain?: ChainState;
   mystery?: MysteryRound;
+  vote?: VoteState;
 };
 
 export type GameState = {
@@ -141,11 +149,14 @@ export type GameEvent =
   | { type: "favorite"; playerId: string; targetId: string }
   | { type: "funny_vote"; playerId: string; targetId: string }
   | { type: "guess"; playerId: string; choice: number }
+  | { type: "open_vote"; durationMs: number }
+  | { type: "vote"; voterId: string; targetId: string }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 type Effect =
   | { type: "phase_changed" }
   | { type: "ready_progress" }
+  | { type: "votes_changed" }
   | { type: "schedule"; delayMs: number; event: GameEvent };
 
 export type TransitionContext = {
