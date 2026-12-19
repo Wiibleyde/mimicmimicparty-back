@@ -26,6 +26,10 @@ export type AddOwnedSoundResult = AddSoundResult<SoundFileError>;
 
 export type OwnedSoundError = SoundFileError | "ACCOUNT_MUTED" | "TOO_MANY_SOUNDS";
 
+export type DeleteOwnedSoundError = "SOUND_NOT_FOUND" | "SOUND_REPORTED";
+
+export type DeleteOwnedSoundResult = { ok: true } | { ok: false; code: DeleteOwnedSoundError };
+
 export type UpdateSoundResult =
   | { ok: true; sound: SoundView }
   | { ok: false; code: "SOUND_NOT_FOUND" | "NAME_TAKEN" };

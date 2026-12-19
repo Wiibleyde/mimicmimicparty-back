@@ -18,7 +18,7 @@ import {
 } from "./player-route-definitions";
 import { addSoundErrors, soundBodyLimit } from "./routes";
 import { type SoundService, soundService } from "./service";
-import type { OwnedSoundError, SoundView } from "./types";
+import type { DeleteOwnedSoundError, OwnedSoundError, SoundView } from "./types";
 
 const { NAME_TAKEN: _, ...fileErrors } = addSoundErrors;
 
@@ -33,6 +33,14 @@ const uploadErrors = {
     message: `Tu as déjà ${limits.personalSoundsMax} sons personnels, supprimes-en avant d'en ajouter`,
   },
 } as const satisfies Record<OwnedSoundError, { status: number; message: string }>;
+
+const deleteErrors = {
+  SOUND_NOT_FOUND: { status: 404, message: "Aucun son personnel ne correspond à cet id" },
+  SOUND_REPORTED: {
+    status: 409,
+    message: "Ce son a été signalé : tu pourras le supprimer une fois le signalement traité",
+  },
+} as const satisfies Record<DeleteOwnedSoundError, { status: number; message: string }>;
 
 const toLibraryBody = ({ id, name, category, durationMs, playbackUrl }: SoundView) => ({
   id,
@@ -85,12 +93,10 @@ export function createPlayerSoundRoutes({
       return c.json({ sounds: list.map(toPersonalBody) }, 200);
     })
     .openapi(deletePersonalSoundRoute, async (c) => {
-      const removed = await personal.remove(currentAccount(c).id, c.req.valid("param").id);
-      if (removed) return c.body(null, 204);
-      return c.json(
-        errorBody("SOUND_NOT_FOUND", "Aucun son personnel ne correspond à cet id"),
-        404,
-      );
+      const result = await personal.remove(currentAccount(c).id, c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      const { status, message } = deleteErrors[result.code];
+      return c.json(errorBody(result.code, message), status);
     });
 }
 

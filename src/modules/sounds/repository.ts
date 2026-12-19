@@ -36,6 +36,8 @@ export interface SoundRepository {
   list(filters: SoundFilters, query: PageQuery): Promise<Page<SoundSummary>>;
   listCategories(): Promise<string[]>;
   findById(id: string): Promise<SoundSummary | null>;
+  /** `null` : son de la bibliothèque, `undefined` : son inconnu. */
+  findOwnerId(id: string): Promise<string | null | undefined>;
   updateFeatures(id: string, data: NewFeatures): Promise<SoundSummary | null>;
   listActiveIds(): Promise<string[]>;
   findFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
@@ -133,6 +135,10 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     async findById(id) {
       const sound = await prisma.sound.findUnique({ where: { id }, ...summaryArgs });
       return sound && toSummary(sound);
+    },
+    async findOwnerId(id) {
+      const sound = await prisma.sound.findUnique({ where: { id }, select: { ownerId: true } });
+      return sound?.ownerId;
     },
     async findByName(name) {
       const sound = await prisma.sound.findFirst({

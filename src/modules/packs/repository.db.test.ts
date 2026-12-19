@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { prisma } from "../../infra/prisma";
 import { createSound, createUser, dbIntegration, uniqueTag } from "../../testing/db-fixtures";
+import { createPrismaOwnedSoundRepository } from "../sounds/owned-repository";
 import { createPrismaPackRepository } from "./repository";
 import { createPrismaPackShareRepository } from "./share-repository";
 
@@ -47,6 +48,41 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     expect(await repository.findById(pack.id)).toBeNull();
     expect(await repository.setSounds(pack.id, [active.id])).toBeNull();
     expect(await repository.setCover(pack.id, null)).toBeNull();
+  });
+
+  test("deux remplacements simultanés des sons ne se mélangent pas", async () => {
+    const pack = await created({ name: `Pack ${uniqueTag()}`, accessType: "FREE", ownerId: null });
+    const sounds = await Promise.all(Array.from({ length: 4 }, () => createSound()));
+    const [a, b, c, d] = sounds.map((sound) => sound.id) as [string, string, string, string];
+    for (let i = 0; i < 20; i++) {
+      await Promise.all([
+        repository.setSounds(pack.id, [a, b]),
+        repository.setSounds(pack.id, [b, c, d]),
+      ]);
+      const stored = (await repository.findById(pack.id))?.soundIds;
+      expect([
+        [a, b],
+        [b, c, d],
+      ]).toContainEqual(stored ?? []);
+    }
+    expect(await repository.setSounds(pack.id, [a, crypto.randomUUID()])).toBe("UNKNOWN_SOUNDS");
+    await repository.delete(pack.id);
+  });
+
+  test("un son supprimé pendant le remplacement donne UNKNOWN_SOUNDS, sans interblocage", async () => {
+    const owner = await createUser();
+    const owned = createPrismaOwnedSoundRepository(prisma);
+    const pack = await created({ name: "Perso", accessType: "FREE", ownerId: owner.id });
+    for (let i = 0; i < 20; i++) {
+      const sound = await createSound(true, owner.id);
+      await repository.setSounds(pack.id, [sound.id]);
+      await Promise.all([
+        owned.deleteOwned(owner.id, sound.id),
+        repository.setSounds(pack.id, [sound.id]),
+      ]);
+      expect(await repository.setSounds(pack.id, [sound.id])).toBe("UNKNOWN_SOUNDS");
+      expect((await repository.findById(pack.id))?.soundIds).toEqual([]);
+    }
   });
 
   test("lit les packs à tirer avec leurs seuls sons actifs, ignore un id inconnu ou invalide", async () => {

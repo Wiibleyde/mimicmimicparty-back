@@ -8,7 +8,7 @@ type StorageKeys = Pick<SoundSummary, "originalKey" | "playbackKey">;
 export interface OwnedSoundRepository {
   listOwned(ownerId: string): Promise<OwnedSound[]>;
   countOwned(ownerId: string): Promise<number>;
-  deleteOwned(ownerId: string, id: string): Promise<StorageKeys | null>;
+  deleteOwned(ownerId: string, id: string): Promise<StorageKeys | "REPORTED" | null>;
 }
 
 export function createPrismaOwnedSoundRepository(prisma: PrismaClient): OwnedSoundRepository {
@@ -23,14 +23,21 @@ export function createPrismaOwnedSoundRepository(prisma: PrismaClient): OwnedSou
     countOwned(ownerId) {
       return prisma.sound.count({ where: { ownerId } });
     },
-    async deleteOwned(ownerId, id) {
-      const keys = await prisma.sound.findFirst({
-        where: { id, ownerId },
-        select: { originalKey: true, playbackKey: true },
+    deleteOwned(ownerId, id) {
+      return prisma.$transaction(async (tx) => {
+        // Le verrou fait attendre un signalement concurrent (clé étrangère) : il est vu ici, ou arrive après la suppression.
+        const [keys] = await tx.$queryRaw<StorageKeys[]>`
+          SELECT "originalKey", "playbackKey" FROM "Sound"
+          WHERE id = ${id}::uuid AND "ownerId" = ${ownerId}::uuid FOR UPDATE`;
+        if (!keys) return null;
+        const pending = await tx.report.count({
+          where: { soundId: id, resolution: null },
+          take: 1,
+        });
+        if (pending > 0) return "REPORTED";
+        await tx.sound.delete({ where: { id } });
+        return keys;
       });
-      if (!keys) return null;
-      const { count } = await prisma.sound.deleteMany({ where: { id, ownerId } });
-      return count > 0 ? keys : null;
     },
   };
 }

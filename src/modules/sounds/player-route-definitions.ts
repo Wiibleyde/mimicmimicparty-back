@@ -111,5 +111,9 @@ export const deletePersonalSoundRoute = createRoute({
       description: "`SOUND_NOT_FOUND` : aucun son personnel de ce compte",
       content: errorContent,
     },
+    409: {
+      description: "`SOUND_REPORTED` : un signalement de ce son attend la modération",
+      content: errorContent,
+    },
   },
 });

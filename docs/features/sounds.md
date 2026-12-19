@@ -82,7 +82,7 @@ curl -H "Authorization: Bearer $ADMIN_API_KEY" \
 
 ## Lecture d'un son
 
-`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`). Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400.
+`GET /sounds/{id}/playback.mp3` sert le MP3 de lecture d'un son, actif ou non, sans clé : c'est l'URL que les joueurs chargeront (SCRUM-408). Garage reste privé, chaque téléchargement passe par le back (environ 240 Ko pour 15 s de son). Les fichiers d'un son ne changent jamais : la réponse a un cache d'un an (`Cache-Control: public, max-age=31536000, immutable`), sauf pour un son personnel, que son auteur peut supprimer : `private, max-age=300`. Un id inconnu renvoie 404 `SOUND_NOT_FOUND`, un id qui n'est pas un UUID 400.
 
 Pour que `<audio>` lise correctement le son (Safari et iOS en particulier) :
 

@@ -112,4 +112,17 @@ describe("sons personnels", () => {
     expect(await storage.read(`sounds/${id}/playback.mp3`)).toBeNull();
     expect((await alice.remove(`/me/sounds/${id}`)).status).toBe(404);
   });
+
+  test("refuse de supprimer un son signalé tant que la modération ne l'a pas traité", async () => {
+    const { repository, storage, player } = await setup();
+    const alice = await player("Alice");
+    const { id } = (await (await alice.upload()).json()) as Created;
+    repository.reported.add(id);
+    const refused = await alice.remove(`/me/sounds/${id}`);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "SOUND_REPORTED" } });
+    expect(await storage.read(`sounds/${id}/playback.mp3`)).not.toBeNull();
+    repository.reported.delete(id);
+    expect((await alice.remove(`/me/sounds/${id}`)).status).toBe(204);
+  });
 });

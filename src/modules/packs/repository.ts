@@ -8,7 +8,7 @@ export interface PackRepository {
   findById(id: string): Promise<Pack | null>;
   create(pack: NewPack & { ownerId: string | null }): Promise<Pack | "CONFLICT">;
   update(id: string, patch: PackPatch): Promise<Pack | "CONFLICT" | null>;
-  setSounds(id: string, soundIds: readonly string[]): Promise<Pack | null>;
+  setSounds(id: string, soundIds: readonly string[]): Promise<Pack | "UNKNOWN_SOUNDS" | null>;
   setCover(id: string, coverKey: string | null): Promise<Pack | null>;
   delete(id: string): Promise<boolean>;
   countOwned(ownerId: string): Promise<number>;
@@ -71,14 +71,22 @@ export function createPrismaPackRepository(prisma: PrismaClient): PackRepository
       return this.findById(id);
     },
     async setSounds(id, soundIds) {
-      if (!(await prisma.pack.findUnique({ where: { id }, select: { id: true } }))) return null;
-      await prisma.$transaction([
-        prisma.packSound.deleteMany({ where: { packId: id } }),
-        prisma.packSound.createMany({
+      const failure = await prisma.$transaction(async (tx) => {
+        const [pack] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "Pack" WHERE id = ${id}::uuid FOR UPDATE`;
+        if (!pack) return "PACK_NOT_FOUND";
+        // Sons verrouillés avant de toucher à PackSound, dans le même ordre que la suppression d'un son : sinon interblocage.
+        const sounds = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "Sound" WHERE id = ANY(${[...soundIds]}::uuid[]) ORDER BY id FOR KEY SHARE`;
+        if (sounds.length < soundIds.length) return "UNKNOWN_SOUNDS";
+        await tx.packSound.deleteMany({ where: { packId: id } });
+        await tx.packSound.createMany({
           data: soundIds.map((soundId, position) => ({ packId: id, soundId, position })),
-        }),
-      ]);
-      return this.findById(id);
+        });
+        return null;
+      });
+      if (failure === "UNKNOWN_SOUNDS") return failure;
+      return failure ? null : this.findById(id);
     },
     async setCover(id, coverKey) {
       const { count } = await prisma.pack.updateMany({ where: { id }, data: { coverKey } });

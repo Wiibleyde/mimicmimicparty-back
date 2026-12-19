@@ -59,6 +59,7 @@ export function createPersonalPackService({ repository }: { repository: PackRepo
         return { ok: false, code: "UNKNOWN_SOUNDS" };
       }
       const pack = await repository.setSounds(id, soundIds);
+      if (pack === "UNKNOWN_SOUNDS") return { ok: false, code: "UNKNOWN_SOUNDS" };
       return pack ? { ok: true, pack } : notFound;
     },
 

@@ -106,6 +106,7 @@ export function createPackService({
         return { ok: false, code: "PACK_EMPTY" };
       }
       const pack = await repository.setSounds(id, soundIds);
+      if (pack === "UNKNOWN_SOUNDS") return { ok: false, code: "UNKNOWN_SOUNDS" };
       if (!pack) return { ok: false, code: "PACK_NOT_FOUND" };
       await audit.record(actor, "pack.sounds", packTarget(id), { soundIds });
       return { ok: true, pack };

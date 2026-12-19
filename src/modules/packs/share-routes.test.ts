@@ -82,6 +82,20 @@ describe("partage d'un pack personnel", () => {
     expect(await sharedIds(bob)).toEqual([]);
   });
 
+  test("un blocage, dans un sens ou dans l'autre, masque le pack obtenu par code", async () => {
+    const { player, block } = personalPacksSetup();
+    const [alice, bob, carol] = [await player("Alice"), await player("Bob"), await player("Carol")];
+    const { id } = await createPack(alice);
+    const code = await shareCode(alice, id);
+    await bob.call("POST", "/me/shared-packs", { code });
+    await carol.call("POST", "/me/shared-packs", { code });
+    await block(alice, bob);
+    expect(await sharedIds(bob)).toEqual([]);
+    expect(await sharedIds(carol)).toEqual([id]);
+    await block(carol, alice);
+    expect(await sharedIds(carol)).toEqual([]);
+  });
+
   test("un joueur retire un pack obtenu par code", async () => {
     const { player } = personalPacksSetup();
     const [alice, bob] = [await player("Alice"), await player("Bob")];

@@ -17,6 +17,7 @@ export function createMemorySoundRepository(): SoundRepository &
   OwnedSoundRepository & {
     features(id: string): SoundFeatures | undefined;
     setPacks(id: string, packs: SoundSummary["packs"]): void;
+    reported: Set<string>;
   } {
   type StoredSound = SoundSummary & {
     features: SoundFeatures;
@@ -24,11 +25,13 @@ export function createMemorySoundRepository(): SoundRepository &
     ownerId: string | null;
   };
   const sounds = new Map<string, StoredSound>();
+  const reported = new Set<string>();
   const summary = ({ features, fileHash, ownerId, ...sound }: StoredSound): SoundSummary => sound;
   const library = () => [...sounds.values()].filter((sound) => sound.ownerId === null);
   const owned = (ownerId: string) =>
     [...sounds.values()].filter((sound) => sound.ownerId === ownerId);
   return {
+    reported,
     async create(sound) {
       const now = new Date();
       const created = { ...sound, active: true, packs: [], createdAt: now, updatedAt: now };
@@ -48,6 +51,9 @@ export function createMemorySoundRepository(): SoundRepository &
     async findById(id) {
       const sound = sounds.get(id);
       return sound ? summary(sound) : null;
+    },
+    async findOwnerId(id) {
+      return sounds.get(id)?.ownerId;
     },
     async updateFeatures(id, data) {
       const sound = sounds.get(id);
@@ -89,6 +95,7 @@ export function createMemorySoundRepository(): SoundRepository &
     async deleteOwned(ownerId, id) {
       const sound = sounds.get(id);
       if (sound?.ownerId !== ownerId) return null;
+      if (reported.has(id)) return "REPORTED";
       sounds.delete(id);
       return { originalKey: sound.originalKey, playbackKey: sound.playbackKey };
     },

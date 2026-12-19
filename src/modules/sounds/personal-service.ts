@@ -9,7 +9,7 @@ import {
   type OwnedSoundRepository,
 } from "./owned-repository";
 import { playbackPath, type SoundService, soundService } from "./service";
-import type { OwnedSoundError, OwnedSoundInput } from "./types";
+import type { DeleteOwnedSoundResult, OwnedSoundError, OwnedSoundInput } from "./types";
 
 export type PersonalSoundService = ReturnType<typeof createPersonalSoundService>;
 
@@ -54,11 +54,12 @@ export function createPersonalSoundService({
       return (await repository.listOwned(ownerId)).map(withPlayback);
     },
 
-    async remove(ownerId: string, id: string): Promise<boolean> {
+    async remove(ownerId: string, id: string): Promise<DeleteOwnedSoundResult> {
       const keys = await repository.deleteOwned(ownerId, id);
-      if (!keys) return false;
+      if (!keys) return { ok: false, code: "SOUND_NOT_FOUND" };
+      if (keys === "REPORTED") return { ok: false, code: "SOUND_REPORTED" };
       await Promise.all([deleteFile(keys.originalKey), deleteFile(keys.playbackKey)]);
-      return true;
+      return { ok: true };
     },
   };
 }

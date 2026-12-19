@@ -16,11 +16,13 @@ async function setup() {
     ["off", { active: false }],
   ]);
   const packs = createMemoryPackRepository(sounds);
+  const blocked: string[] = [];
   const shares = createPackShareService({
     repository: packs,
     packs: createPersonalPackService({ repository: packs }),
     friendIds: async () => [],
     areFriends: async (a, b) => [a, b].sort().join() === [OWNER, FRIEND].sort().join(),
+    blockedIds: async () => blocked,
   });
   const pool = createSoundPool({
     packs,
@@ -47,7 +49,7 @@ async function setup() {
     await packs.setSounds(created.id, soundIds);
     return created.id;
   };
-  return { packs, pool, pack, personal, shares };
+  return { packs, pool, pack, personal, shares, blocked };
 }
 
 describe("soundPool.resolve", () => {
@@ -131,5 +133,15 @@ describe("soundPool.resolve avec un pack personnel", () => {
     expect(await pool.resolve([mine], STRANGER)).toEqual({ ok: true, soundIds: ["s1"] });
     await shares.revokeCode(OWNER, mine);
     expect((await pool.resolve([mine], STRANGER)).ok).toBe(false);
+  });
+
+  test("un joueur qui a saisi le code ne le joue plus après un blocage", async () => {
+    const { pool, personal, shares, blocked } = await setup();
+    const mine = await personal(["s1"]);
+    const shared = await shares.createCode(OWNER, mine);
+    if (!shared.ok || !shared.pack.shareCode) throw new Error("no code");
+    await shares.join(STRANGER, shared.pack.shareCode);
+    blocked.push(OWNER);
+    expect(await pool.resolve([mine], STRANGER)).toEqual({ ok: false, code: "PACK_UNAVAILABLE" });
   });
 });

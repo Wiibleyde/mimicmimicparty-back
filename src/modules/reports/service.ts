@@ -31,7 +31,7 @@ export function createReportService({
   rooms: Rooms;
   takes: Pick<TakeService, "recording">;
   files: Storage;
-  sounds: Pick<SoundService, "update">;
+  sounds: Pick<SoundService, "update" | "ownerId">;
   moderation: Pick<ModerationService, "sanction">;
   audit: AuditLog;
   newId?: () => string;
@@ -107,7 +107,8 @@ export function createReportService({
         roundId: null,
       };
       if (await repository.hasOpen(key)) return { ok: false, code: "ALREADY_REPORTED" };
-      const report = await repository.create({ ...base, ...key, reportedUserId: null });
+      const reportedUserId = (await sounds.ownerId(target.soundId)) ?? null;
+      const report = await repository.create({ ...base, ...key, reportedUserId });
       return { ok: true, report };
     },
 

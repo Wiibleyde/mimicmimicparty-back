@@ -1,5 +1,6 @@
 import { createRouter } from "../../http/router";
 import { sessionCookie, testAccounts } from "../../testing/account-fixtures";
+import { createMemoryFriendRepository } from "../friends/memory-repository";
 import { createMemoryPackRepository } from "./memory-repository";
 import { createPersonalPackRoutes } from "./personal-routes";
 import { createPersonalPackService } from "./personal-service";
@@ -21,6 +22,7 @@ export function personalPacksSetup() {
   const pseudos = new Map<string, string>();
   const repository = createMemoryPackRepository(sounds, (id) => pseudos.get(id) ?? id);
   const friendships = new Set<string>();
+  const friendRepository = createMemoryFriendRepository();
   const friendIds = async (userId: string) =>
     [...friendships].flatMap((pair) => {
       const [a, b] = pair.split(":");
@@ -34,6 +36,7 @@ export function personalPacksSetup() {
     packs,
     friendIds,
     areFriends: async (userId, otherId) => (await friendIds(userId)).includes(otherId),
+    blockedIds: (userId) => friendRepository.blockedEitherWay(userId),
   });
   const app = createRouter();
   app.route("/", createPersonalPackRoutes({ packs, shares, accounts }));
@@ -67,7 +70,10 @@ export function personalPacksSetup() {
     return id;
   };
 
-  return { app, player, befriend, ownSound };
+  const block = (blocker: Player, blocked: Player) =>
+    friendRepository.block(blocker.id, blocked.id);
+
+  return { app, player, befriend, block, ownSound, repository };
 }
 
 export async function createPack(owner: Player, name = "Mes sons") {

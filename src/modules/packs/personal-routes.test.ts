@@ -59,6 +59,16 @@ describe("packs personnels", () => {
     expect((await alice.call("PUT", path, { soundIds: tooMany })).status).toBe(400);
   });
 
+  test("répond UNKNOWN_SOUNDS si un son disparaît entre la vérification et l'écriture", async () => {
+    const { player, repository } = personalPacksSetup();
+    const alice = await player("Alice");
+    const { id } = await createPack(alice);
+    repository.setSounds = async () => "UNKNOWN_SOUNDS";
+    const res = await alice.call("PUT", `/me/packs/${id}/sounds`, { soundIds: [LIBRARY_SOUND] });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ error: { code: "UNKNOWN_SOUNDS" } });
+  });
+
   test("renomme, change la visibilité, liste et supprime", async () => {
     const { player } = personalPacksSetup();
     const alice = await player("Alice");

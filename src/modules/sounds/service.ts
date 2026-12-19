@@ -135,6 +135,10 @@ export function createSoundService({
       return repository.findFeatures(ids);
     },
 
+    ownerId(id: string): Promise<string | null | undefined> {
+      return repository.findOwnerId(id);
+    },
+
     playback(id: string): Promise<StoredFile | null> {
       return storage.read(playbackKey(id));
     },

@@ -105,13 +105,13 @@ Seule une proposition `PENDING` se traite. Elle est d'abord réservée par une m
 
 Un joueur n'a qu'un signalement ouvert par cible (même salle, même joueur et même round, ou même son) : un second répond 409 `ALREADY_REPORTED`.
 
-Motifs : `OFFENSIVE_AUDIO`, `OFFENSIVE_NAME`, `CHEATING`, `OTHER`. Le signaleur et le joueur signalé sont enregistrés avec leur pseudo, et leur compte s'ils en ont un.
+Motifs : `OFFENSIVE_AUDIO`, `OFFENSIVE_NAME`, `CHEATING`, `OTHER`. Le signaleur et le joueur signalé sont enregistrés avec leur pseudo, et leur compte s'ils en ont un. Pour un son personnel, le compte signalé est celui de son auteur, qui ne peut pas supprimer le son avant la fin du traitement.
 
 `POST /admin/reports/{id}/resolve` :
 
 - `{ action: "DISMISS" }` : classé sans suite (`DISMISSED`) ;
 - `{ action: "DELETE_CONTENT" }` : supprime l'imitation conservée, ou désactive le son signalé (`RESOLVED`). Sans contenu : 422 `NOTHING_TO_DELETE` ;
-- `{ action: "SANCTION", sanction }` : sanctionne le compte signalé, avec les règles ci-dessus. Un invité ou un son : 422 `TARGET_NOT_SANCTIONABLE`.
+- `{ action: "SANCTION", sanction }` : sanctionne le compte signalé, avec les règles ci-dessus. Un invité ou un son de la bibliothèque : 422 `TARGET_NOT_SANCTIONABLE`.
 
 Le signalement est réservé (passage à son statut final, conditionné sur `OPEN`) avant l'action : deux modérateurs ne sanctionnent pas deux fois. Si l'action échoue (rang insuffisant, son introuvable), il repasse en `OPEN`. Tant que l'action n'est pas terminée, `resolution` reste à `null` : un traitement interrompu par un arrêt du serveur se reprend après 5 minutes. Quelle que soit l'action, l'imitation conservée est supprimée de Garage une fois le signalement traité.
 

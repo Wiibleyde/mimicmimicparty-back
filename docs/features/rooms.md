@@ -180,7 +180,7 @@ Dans le lobby, l'hôte choisit le mode de jeu et les packs avec `update_settings
 Au lancement :
 
 - Les sons tirés sont l'union, sans doublon, des sons actifs des packs choisis. `NOT_ENOUGH_SOUNDS` se calcule sur cette union.
-- Les packs sont relus au moment du `start_game` (`src/modules/packs/sound-pool.ts`) : un pack dépublié ou supprimé pendant que la salle est dans le lobby donne `PACK_UNAVAILABLE`, et la partie reste dans le lobby. Un pack personnel donne aussi `PACK_UNAVAILABLE` si le compte de l'hôte n'y a pas accès (hôte invité, code révoqué, amitié retirée, pack repassé en `PRIVATE`) : le compte vérifié est celui de l'hôte au moment du lancement.
+- Les packs sont relus au moment du `start_game` (`src/modules/packs/sound-pool.ts`) : un pack dépublié ou supprimé pendant que la salle est dans le lobby donne `PACK_UNAVAILABLE`, et la partie reste dans le lobby. Un pack personnel donne aussi `PACK_UNAVAILABLE` si le compte de l'hôte n'y a pas accès (hôte invité, code révoqué, amitié retirée, compte bloqué, pack repassé en `PRIVATE`) : le compte vérifié est celui de l'hôte au moment du lancement.
 - Un pack `SHOP` est refusé (`PACK_LOCKED`) tant que la boutique (SCRUM-279) ne permet pas de savoir si l'hôte l'a acheté. Un pack indisponible l'emporte sur un pack verrouillé.
 - Il n'y a pas de pack par défaut : l'hôte qui ne choisit rien joue avec tout le catalogue.
 

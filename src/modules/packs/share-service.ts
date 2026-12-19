@@ -16,12 +16,14 @@ export function createPackShareService({
   packs,
   friendIds,
   areFriends,
+  blockedIds,
   newCode = newShareCode,
 }: {
   repository: PackShareRepository;
   packs: Pick<PersonalPackService, "owned">;
   friendIds: (userId: string) => Promise<string[]>;
   areFriends: (userId: string, otherId: string) => Promise<boolean>;
+  blockedIds: (userId: string) => Promise<string[]>;
   newCode?: () => string;
 }) {
   return {
@@ -50,7 +52,9 @@ export function createPackShareService({
     },
 
     async listShared(userId: string): Promise<SharedPack[]> {
-      return repository.listShared(userId, await friendIds(userId));
+      const [friends, blocked] = await Promise.all([friendIds(userId), blockedIds(userId)]);
+      const packs = await repository.listShared(userId, friends);
+      return packs.filter((pack) => !blocked.includes(pack.owner.id));
     },
 
     async canPlay(
@@ -59,6 +63,7 @@ export function createPackShareService({
     ): Promise<boolean> {
       if (!userId) return false;
       if (ownerId === userId) return true;
+      if ((await blockedIds(userId)).includes(ownerId)) return false;
       if (visibility === "FRIENDS" && (await areFriends(ownerId, userId))) return true;
       return repository.isMember(id, userId);
     },
@@ -70,4 +75,5 @@ export const packShareService = createPackShareService({
   packs: personalPackService,
   friendIds: (userId) => friendService.friendIds(userId),
   areFriends: (userId, otherId) => friendService.areFriends(userId, otherId),
+  blockedIds: (userId) => friendService.blockedEitherWay(userId),
 });
