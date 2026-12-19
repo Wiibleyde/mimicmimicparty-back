@@ -214,6 +214,8 @@ model Report {
   sound            Sound?       @relation(fields: [soundId], references: [id], onDelete: SetNull)
   roomCode         String
   roundId          String?
+  /// Signalement de la caméra du joueur : rien n'en est enregistré.
+  camera           Boolean      @default(false)
   reason           ReportReason
   comment          String?
   audioKey         String?      @unique

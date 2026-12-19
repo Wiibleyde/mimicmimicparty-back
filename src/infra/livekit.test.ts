@@ -56,19 +56,19 @@ describe("jeton", () => {
 });
 
 describe("API de LiveKit", () => {
-  test("ne donne que le micro quand le joueur peut parler", async () => {
-    await voiceServer().setCanPublish("12345", "alice", true);
+  test.each([
+    [["microphone"], { canPublish: true, canPublishSources: ["MICROPHONE"] }],
+    [["camera"], { canPublish: true, canPublishSources: ["CAMERA"] }],
+    [[], {}],
+  ] as const)("droits pour %p : seulement ces sources", async (sources, rights) => {
+    await voiceServer().setPublishSources("12345", "alice", [...sources]);
     expect(calls).toEqual([
       {
         method: "UpdateParticipant",
         body: {
           room: "12345",
           identity: "alice",
-          permission: {
-            canSubscribe: true,
-            canPublish: true,
-            canPublishSources: ["MICROPHONE"],
-          },
+          permission: { canSubscribe: true, ...rights },
         },
       },
     ]);
@@ -76,12 +76,12 @@ describe("API de LiveKit", () => {
 
   test("un participant déjà parti n'est pas une erreur, une panne en est une", async () => {
     refusal = { status: 404, code: "not_found" };
-    await voiceServer().setCanPublish("12345", "alice", false);
+    await voiceServer().setPublishSources("12345", "alice", []);
     await voiceServer().removeParticipant("12345", "alice");
     await voiceServer().closeRoom("12345");
 
     refusal = { status: 500, code: "internal" };
-    expect(voiceServer().setCanPublish("12345", "alice", false)).rejects.toThrow();
+    expect(voiceServer().setPublishSources("12345", "alice", [])).rejects.toThrow();
   });
 });
 

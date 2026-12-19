@@ -15,6 +15,7 @@ describe.skipIf(!dbIntegration)("report repository (Postgres)", () => {
       reportedNickname: null,
       soundId: sound.id,
       roundId: null,
+      camera: false,
     } as const;
     const report = await repository.create({
       ...key,
@@ -26,6 +27,7 @@ describe.skipIf(!dbIntegration)("report repository (Postgres)", () => {
       audioKey: null,
     });
     expect(await repository.hasOpen(key)).toBe(true);
+    expect(await repository.hasOpen({ ...key, camera: true })).toBe(false);
 
     const abandoned = {
       status: "RESOLVED",

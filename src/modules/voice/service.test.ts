@@ -64,7 +64,7 @@ describe("participants", () => {
     const { voice, host, webhook } = voiceSetup();
     await webhook("participant_joined", host.playerId);
     await settle();
-    expect(voice.rights.get(host.playerId)).toBe(true);
+    expect(voice.rights.get(host.playerId)).toEqual(["microphone"]);
   });
 
   test("refuse un webhook non signé", async () => {
@@ -123,6 +123,6 @@ describe("participants", () => {
       createdAt: new Date(),
     });
     await settle();
-    expect(voice.rights.get(host.playerId)).toBe(false);
+    expect(voice.rights.get(host.playerId)).toEqual([]);
   });
 });

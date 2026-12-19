@@ -27,6 +27,7 @@ type Admission = {
     lobbyReady: boolean;
     connected: boolean;
     voiceMuted: boolean;
+    cameraOn: boolean;
   }[];
   token: string;
 };
@@ -53,6 +54,7 @@ describe("POST /rooms/create", () => {
         lobbyReady: false,
         connected: true,
         voiceMuted: false,
+        cameraOn: false,
       },
     ]);
     expect(body.token).toBeString();

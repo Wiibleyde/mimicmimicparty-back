@@ -46,6 +46,7 @@ describe.skipIf(!dbIntegration)("sound repository (Postgres)", () => {
       soundId: own.id,
       roomCode: uniqueTag(),
       roundId: null,
+      camera: false,
       reason: "OFFENSIVE_AUDIO",
       comment: null,
       audioKey: null,

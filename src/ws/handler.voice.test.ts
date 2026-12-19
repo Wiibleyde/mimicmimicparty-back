@@ -15,7 +15,10 @@ describe("serveur WebSocket : chat vocal", () => {
     await client.next();
     await client.next();
     await client.next();
-    expect(await client.next()).toEqual({ type: "voice_state", payload: { open: true } });
+    expect(await client.next()).toEqual({
+      type: "voice_state",
+      payload: { open: true, cameraPlayerId: null },
+    });
     expect(await client.next()).toMatchObject({ type: "phase_changed" });
 
     const change = { type: "update_settings", payload: { voiceChatMode: "off" } };
@@ -24,7 +27,26 @@ describe("serveur WebSocket : chat vocal", () => {
       type: "settings_updated",
       payload: { packIds: [], mode: "classic", voiceChatMode: "off" },
     });
-    expect(await client.next()).toEqual({ type: "voice_state", payload: { open: false } });
+    expect(await client.next()).toEqual({
+      type: "voice_state",
+      payload: { open: false, cameraPlayerId: null },
+    });
+    client.ws.close();
+  });
+
+  test("partage l'état de la caméra avec la salle", async () => {
+    const client = await openClient(roomManager.create("Vik").token);
+    for (let i = 0; i < 4; i++) await client.next();
+    client.ws.send(JSON.stringify({ type: "set_camera", payload: { on: true } }));
+    expect(await client.next()).toMatchObject({
+      type: "players_updated",
+      payload: { players: [{ nickname: "Vik", cameraOn: true }] },
+    });
+    client.ws.send(JSON.stringify({ type: "set_camera", payload: { on: "yes" } }));
+    expect(await client.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_MESSAGE" },
+    });
     client.ws.close();
   });
 

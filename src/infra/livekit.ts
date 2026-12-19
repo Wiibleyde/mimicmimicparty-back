@@ -6,18 +6,21 @@ import {
   type WebhookEvent,
   WebhookReceiver,
 } from "livekit-server-sdk";
+import type { VoiceSource } from "../game/core/voice-policy";
 import { env } from "../lib/env";
 
 const TOKEN_TTL = "1m";
 const REQUEST_TIMEOUT_SECONDS = 3;
 const EMPTY_ROOM_TIMEOUT_SECONDS = 60;
 
+const TRACK_SOURCES = { microphone: TrackSource.MICROPHONE, camera: TrackSource.CAMERA };
+
 export type VoiceServer = {
   url: string;
   openRoom(room: string): Promise<void>;
   closeRoom(room: string): Promise<void>;
   joinToken(room: string, identity: string): Promise<string>;
-  setCanPublish(room: string, identity: string, canPublish: boolean): Promise<void>;
+  setPublishSources(room: string, identity: string, sources: VoiceSource[]): Promise<void>;
   removeParticipant(room: string, identity: string): Promise<void>;
   /** Échoue si la signature ne correspond pas à la clé d'API. */
   readWebhook(body: string, authorization: string | undefined): Promise<WebhookEvent>;
@@ -61,14 +64,15 @@ export function createVoiceServer({ url, apiUrl, apiKey, apiSecret }: LivekitCon
       return token.toJwt();
     },
 
-    setCanPublish: (room, identity, canPublish) =>
+    setPublishSources: (room, identity, sources) =>
       ignoreMissing(
         client.updateParticipant(room, identity, {
           permission: {
             canSubscribe: true,
-            canPublish,
+            // Pour LiveKit, une liste vide avec `canPublish` autorise toutes les sources.
+            canPublish: sources.length > 0,
             canPublishData: false,
-            canPublishSources: [TrackSource.MICROPHONE],
+            canPublishSources: sources.map((source) => TRACK_SOURCES[source]),
           },
         }),
       ),
