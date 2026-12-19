@@ -1,3 +1,4 @@
+import { activePlayerId } from "../game/core/chain-selectors";
 import { favoriteResults } from "../game/core/favorites";
 import { computeLeaderboard } from "../game/core/leaderboard";
 import {
@@ -11,6 +12,7 @@ import type { Room } from "../game/runtime/room";
 import { roundResults } from "../game/scoring/take";
 import { playbackPath } from "../modules/sounds/service";
 import { takeService } from "../modules/takes/service";
+import { phaseChain } from "./chain-messages";
 import type { ServerMessage } from "./protocol";
 
 export function playersUpdated({ hostId, players }: Room): ServerMessage {
@@ -22,7 +24,7 @@ export function settingsUpdated({ settings }: Room): ServerMessage {
 }
 
 function phaseChanged(room: Room): ServerMessage {
-  const { phase, round, rounds } = room.game;
+  const { phase, round, rounds, mode } = room.game;
   return {
     type: "phase_changed",
     payload: {
@@ -32,6 +34,7 @@ function phaseChanged(room: Room): ServerMessage {
             id: round.id,
             index: round.index,
             total: rounds,
+            mode: mode.id,
             rule: round.rule,
             soundId: round.soundId,
             soundUrl: round.soundId ? playbackPath(round.soundId) : null,
@@ -43,6 +46,7 @@ function phaseChanged(room: Room): ServerMessage {
             revealedScore: revealedScore(room.game),
             revealedTotal: revealedTotal(room.game),
             scores: visibleScores(room.game),
+            chain: phaseChain(room),
           }
         : null,
       deadline: round?.deadline ?? null,
@@ -50,13 +54,15 @@ function phaseChanged(room: Room): ServerMessage {
   };
 }
 
+function readyCounts({ round, playerIds, ...game }: Room["game"]) {
+  if (!round?.chain) return { ready: round?.readyIds.size ?? 0, total: playerIds.length };
+  const active = activePlayerId({ round, playerIds, ...game });
+  return { ready: active && round.readyIds.has(active) ? 1 : 0, total: 1 };
+}
+
 export function readyProgress({ game }: Room): ServerMessage | undefined {
-  const { round, playerIds } = game;
-  if (!round) return undefined;
-  return {
-    type: "ready_progress",
-    payload: { roundId: round.id, ready: round.readyIds.size, total: playerIds.length },
-  };
+  if (!game.round) return undefined;
+  return { type: "ready_progress", payload: { roundId: game.round.id, ...readyCounts(game) } };
 }
 
 export function phaseMessages(room: Room): ServerMessage[] {
@@ -83,6 +89,9 @@ export function phaseMessages(room: Room): ServerMessage[] {
     messages.push({ type: "leaderboard", payload: { entries } });
     const favorites = favoriteResults(room.game);
     if (favorites) messages.push({ type: "favorites", payload: favorites });
+  }
+  if (phase === "finished") {
+    messages.push({ type: "titles", payload: { titles: [...room.game.titles] } });
   }
   return messages;
 }

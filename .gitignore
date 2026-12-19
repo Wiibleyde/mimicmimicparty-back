@@ -37,9 +37,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 
-# worktrees de dev locaux (Claude Code)
-.claude/worktrees/
-
 /src/generated/prisma
 
 # document OpenAPI généré (artefact de la CI)

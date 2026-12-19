@@ -1,4 +1,4 @@
-import type { GameState } from "../core/types";
+import type { GameModeId, GameState } from "../core/types";
 import type { SoundFeatures } from "../scoring/features";
 
 export const PLAYER_COLORS = [
@@ -26,7 +26,7 @@ export type Player = {
   connected: boolean;
 };
 
-export type RoomSettings = { packIds: string[] };
+export type RoomSettings = { packIds: string[]; mode: GameModeId };
 
 export type Room = {
   code: string;
@@ -36,7 +36,8 @@ export type Room = {
   settings: RoomSettings;
   game: GameState;
   phaseTimer?: ReturnType<typeof setTimeout>;
-  playback?: { roundId: string; playedAt: Map<string, number> };
+  playback?: { roundId: string; startAt: number; playedAt: Map<string, number> };
+  takeAudio?: { roundId: string; playerIds: Set<string> };
   references: ReadonlyMap<string, SoundFeatures>;
 };
 

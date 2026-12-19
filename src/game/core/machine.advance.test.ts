@@ -45,7 +45,7 @@ describe("GameState.advance", () => {
     expect(revealStep.effects).toEqual([{ type: "phase_changed" }]);
   });
 
-  test("next fait toujours avancer en mode manuel, jusqu'à finished sur le dernier round", () => {
+  test("next fait toujours avancer en mode manuel, et funny_vote garde son timer", () => {
     const manualRevealing: Step[] = revealing.map((step) =>
       step === start ? { ...start, advance: "manual", rounds: 1 } : step,
     );
@@ -62,7 +62,11 @@ describe("GameState.advance", () => {
     expect(state.phase).toBe("results");
     expect(state.round?.deadline).toBeUndefined();
 
-    state = transition(state, { type: "next" }, ctx).state; // results -> finished (un seul round)
+    state = transition(state, { type: "next" }, ctx).state; // results -> funny_vote (un seul round)
+    expect(state.phase).toBe("funny_vote");
+    expect(state.round?.deadline).toBeDefined();
+
+    state = transition(state, { type: "next" }, ctx).state; // funny_vote -> finished
     expect(state.phase).toBe("finished");
   });
 });

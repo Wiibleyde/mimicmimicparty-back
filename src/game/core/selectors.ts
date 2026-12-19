@@ -30,14 +30,14 @@ export function ruledScores(round: GameRound): Record<string, TakeScore> {
   );
 }
 
-export function visibleScores({ phase, round, playerIds }: GameState): Record<string, number> {
-  if (!round) return {};
-  const visibleIds =
-    phase === "reveal"
-      ? round.revealOrder.slice(0, round.maxRevealIndex + 1)
-      : phase === "results" || phase === "finished"
-        ? playerIds
-        : [];
-  const scores = ruledScores(round);
-  return Object.fromEntries(visibleIds.map((id) => [id, scores[id]?.total ?? 0]));
+export function visiblePlayerIds({ phase, round, playerIds }: GameState): readonly string[] {
+  if (!round) return [];
+  if (phase === "reveal") return round.revealOrder.slice(0, round.maxRevealIndex + 1);
+  return phase === "results" || phase === "funny_vote" || phase === "finished" ? playerIds : [];
+}
+
+export function visibleScores(state: GameState): Record<string, number> {
+  if (!state.round) return {};
+  const scores = ruledScores(state.round);
+  return Object.fromEntries(visiblePlayerIds(state).map((id) => [id, scores[id]?.total ?? 0]));
 }

@@ -64,4 +64,20 @@ describe("roomManager.reportPlayback", () => {
       },
     });
   });
+
+  test("repart de zéro à chaque nouvelle écoute du même round (maillons du Téléphone arabe)", async () => {
+    const { rooms, room, roundId, aliceId, bobId } = await playingRoom();
+    rooms.ready(room.code, aliceId, roundId);
+    rooms.ready(room.code, bobId, roundId);
+    const round = room.game.round;
+    if (!round?.startAt) throw new Error("round non démarré");
+    rooms.reportPlayback(room.code, aliceId, roundId, round.startAt);
+
+    const startAt = round.startAt + 30_000;
+    room.game = { ...room.game, round: { ...round, startAt } };
+    expect(rooms.reportPlayback(room.code, bobId, roundId, startAt + 5)).toMatchObject({
+      ok: true,
+      report: { startAt, players: [{ playerId: bobId, deltaMs: 5 }], spreadMs: 0 },
+    });
+  });
 });

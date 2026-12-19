@@ -214,7 +214,9 @@ describe("phases de la partie", () => {
       imitatingMs: 5,
       submitGraceMs: 0,
       revealPaddingMs: 30,
+      takeListeningPaddingMs: 5,
       resultsMs: 30,
+      funnyVoteMs: 30,
     };
     const { rooms, room, phases, aliceId } = await playingRoom({ ...quickMode, durations: slow });
     expect(rooms.next(room.code, "nope")).toEqual({ ok: false, code: "NOT_HOST" });
@@ -298,6 +300,8 @@ describe("phases de la partie", () => {
       soundIds: [],
       roundTotals: [],
       roundFavorites: [],
+      funnyVotes: new Map(),
+      titles: [],
     });
     expect(room.references.size).toBe(0);
     expect(room.hostId).toBe(aliceId);

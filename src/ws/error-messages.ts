@@ -1,3 +1,4 @@
+import { telephoneMode } from "../game/modes/telephone";
 import type { StartRefusal } from "../game/runtime/room-results";
 
 const PLAYER_SKIPPED_MESSAGE = "Joueur exclu de ce round, pas prêt à temps";
@@ -6,11 +7,13 @@ export const startErrors = {
   NOT_HOST: "Seul l'hôte peut lancer la partie",
   GAME_ALREADY_STARTED: "La partie est déjà lancée",
   PLAYERS_NOT_READY: "Tous les joueurs doivent être prêts",
+  NOT_ENOUGH_PLAYERS: `Il faut au moins ${telephoneMode.minPlayers} joueurs pour le Téléphone arabe`,
 } as const;
 
 export const settingsErrors = {
-  NOT_HOST: "Seul l'hôte peut choisir les packs",
+  NOT_HOST: "Seul l'hôte peut changer les réglages de la partie",
   GAME_ALREADY_STARTED: startErrors.GAME_ALREADY_STARTED,
+  MODE_UNAVAILABLE: "Ce mode de jeu n'est pas encore jouable",
 } as const;
 
 const packErrors = {
@@ -25,7 +28,7 @@ export const playAgainErrors = {
 
 export const nextErrors = {
   NOT_HOST: "Seul l'hôte peut passer à la suite",
-  INVALID_PHASE: "Rien à passer en dehors du reveal et des résultats",
+  INVALID_PHASE: "Rien à passer en dehors du reveal, des résultats et du vote du plus drôle",
 } as const;
 
 export const revealPlayerErrors = {
@@ -36,14 +39,16 @@ export const revealPlayerErrors = {
 
 export const favoriteErrors = {
   UNKNOWN_ROUND: "Aucun round en cours avec cet id",
-  VOTE_CLOSED: "Le vote n'est ouvert que pendant le reveal",
+  VOTE_CLOSED: "Le vote n'est ouvert que pendant le reveal et le vote du plus drôle",
   INVALID_TARGET: "Choisis la prise déjà révélée d'un joueur présent, pas la tienne",
+  INVALID_FUNNY_TARGET: "Choisis un autre joueur présent, pas toi",
 } as const;
 
 export const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",
   PLAYER_SKIPPED: PLAYER_SKIPPED_MESSAGE,
+  NOT_YOUR_TURN: "Ce n'est pas ton tour dans la chaîne",
 } as const;
 
 export const playbackErrors = {
