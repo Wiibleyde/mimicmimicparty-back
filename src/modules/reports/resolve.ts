@@ -1,5 +1,6 @@
 import type { Storage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
+import { logger } from "../../lib/logger";
 import type { AdminActor } from "../admin/admin-auth";
 import type { AuditLog } from "../audit/service";
 import type { ModerationService } from "../moderation/service";
@@ -85,11 +86,15 @@ export function createReportResolution({
       await repository.update(id, REOPENED);
       return applied;
     }
-    if (report.audioKey) await files.delete(report.audioKey);
-    const handled = await repository.update(id, {
-      resolution: applied.resolution,
-      audioKey: null,
-    });
+    let handled = await repository.update(id, { resolution: applied.resolution });
+    if (report.audioKey) {
+      try {
+        await files.delete(report.audioKey);
+        handled = await repository.update(id, { audioKey: null });
+      } catch (error) {
+        logger.error({ err: error, reportId: id }, "Suppression de l'extrait vocal impossible");
+      }
+    }
     await audit.record(
       actor,
       "report.resolve",
