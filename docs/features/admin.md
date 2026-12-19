@@ -129,5 +129,5 @@ Un pack a un nom unique, un type d'accès (`FREE` ou `SHOP`), un état publié, 
 ## Limites connues
 
 - La fiche d'un compte n'a pas de nombre de parties jouées : aucune partie n'est enregistrée en base.
-- Une imitation n'est conservée que si le signalement arrive avant la fin du round : les prises sont effacées de la mémoire ensuite.
+- Une imitation n'est conservée que si le signalement arrive avant la fin du round : les prises sont effacées de la mémoire ensuite, sauf celles gardées pour le replay jusqu'à la fin de la partie ([takes.md](takes.md#replay-des-meilleures-prises-scrum-225)).
 - Les messages `sanction_received` et `submission_reviewed` changent le protocole : `src/lib/ws/protocol.ts` du front et [`websocket.md`](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/protocole/websocket.md) du dépôt parent sont à mettre à jour.

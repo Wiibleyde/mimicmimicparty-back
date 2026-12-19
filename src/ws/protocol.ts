@@ -11,6 +11,7 @@ import type { SoundFeatures } from "../game/scoring/features";
 import type { RoundResults, TakeScore } from "../game/scoring/take";
 import { describeFeaturesError, featuresSchema } from "../lib/features-schema";
 import { limits } from "../lib/limits";
+import type { ReplayControl, ReplayState, ReplayTake } from "../modules/takes/replays";
 
 type ChainLink = {
   playerId: string;
@@ -58,6 +59,8 @@ export type ClientMessage =
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "play_again" }
+  | { type: "keep_takes"; payload: { keep: boolean } }
+  | { type: "replay_control"; payload: ReplayControl }
   | { type: "ready"; payload: { roundId: string } }
   | { type: "playback_started"; payload: { roundId: string; playedAt: number } }
   | { type: "imitation_submitted"; payload: { roundId: string; features: SoundFeatures } }
@@ -83,6 +86,8 @@ export type ServerMessage =
   | { type: "leaderboard"; payload: { entries: LeaderboardEntry[] } }
   | { type: "favorites"; payload: FavoriteResults }
   | { type: "titles"; payload: { titles: GameTitle[] } }
+  | { type: "replay_takes"; payload: { takes: ReplayTake[] } }
+  | { type: "replay_state"; payload: ReplayState }
   | { type: "playback_report"; payload: PlaybackReport }
   | { type: "pong"; payload: { ts: number; serverTs: number } }
   | { type: "echo"; payload: { text: string } }
@@ -136,6 +141,7 @@ export type ErrorCode =
   | "INVALID_PHASE"
   | "INVALID_REVEAL_TARGET"
   | "INVALID_FAVORITE"
+  | "INVALID_REPLAY"
   | "PLAYER_SKIPPED"
   | "INVALID_SESSION"
   | "INTERNAL_ERROR";
@@ -159,6 +165,15 @@ const isPackIdList = (value: unknown): value is string[] =>
 
 const isGameModeId = (value: unknown): value is GameModeId =>
   GAME_MODE_IDS.includes(value as GameModeId);
+
+const isReplayControl = (value: unknown): value is ReplayControl =>
+  isRecord(value) &&
+  typeof value.roundId === "string" &&
+  typeof value.playerId === "string" &&
+  typeof value.positionMs === "number" &&
+  value.positionMs >= 0 &&
+  value.positionMs <= limits.replayPositionMaxMs &&
+  typeof value.playing === "boolean";
 
 function parseSettings(payload: unknown): Partial<RoomSettings> | undefined {
   if (!isRecord(payload)) return undefined;
@@ -232,6 +247,28 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
     }
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
+    case "keep_takes":
+      if (isRecord(payload) && typeof payload.keep === "boolean") {
+        return { ok: true, message: { type: "keep_takes", payload: { keep: payload.keep } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: "`keep_takes` requires a boolean `payload.keep`",
+      };
+    case "replay_control":
+      if (isReplayControl(payload)) {
+        const { roundId, playerId, positionMs, playing } = payload;
+        return {
+          ok: true,
+          message: { type: "replay_control", payload: { roundId, playerId, positionMs, playing } },
+        };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: `\`replay_control\` requires string \`payload.roundId\` and \`payload.playerId\`, \`payload.positionMs\` between 0 and ${limits.replayPositionMaxMs} and a boolean \`payload.playing\``,
+      };
     case "next":
       return { ok: true, message: { type: "next" } };
     case "reveal_player":

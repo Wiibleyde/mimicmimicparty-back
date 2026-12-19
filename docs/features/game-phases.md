@@ -117,7 +117,7 @@ Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 - entrée en `loading` : `ready_progress` ;
 - entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
 - entrée en `results` : `round_results`, `leaderboard` puis `favorites` ;
-- entrée en `finished` : `leaderboard` (classement final), `favorites` puis `titles`.
+- entrée en `finished` : `leaderboard` (classement final), `favorites`, `titles` puis `replay_takes` ([takes.md](takes.md#replay-des-meilleures-prises-scrum-225)).
 
 Un client qui se connecte alors que la partie est lancée reçoit `phase_changed` avec l'état courant, après `players_updated`, suivi des mêmes messages qu'à l'entrée de la phase (donc `round_results`, `leaderboard` et `favorites` en `results`, `leaderboard`, `favorites` et `titles` en `finished`).
 
@@ -302,7 +302,7 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 
 ## Titres de fin de partie : le plus drôle (SCRUM-224)
 
-Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`). Elle est sautée s'il reste moins de 2 joueurs.
+Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`, sauf les meilleures). Elle est sautée s'il reste moins de 2 joueurs.
 
 Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 

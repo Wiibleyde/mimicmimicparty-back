@@ -65,6 +65,11 @@ export function readyProgress({ game }: Room): ServerMessage | undefined {
   return { type: "ready_progress", payload: { roundId: game.round.id, ...readyCounts(game) } };
 }
 
+export const replayTakes = ({ code }: Room): ServerMessage => ({
+  type: "replay_takes",
+  payload: { takes: takeService.replays.list(code) },
+});
+
 export function phaseMessages(room: Room): ServerMessage[] {
   const { phase, round, playerIds } = room.game;
   const messages: ServerMessage[] = [];
@@ -92,6 +97,7 @@ export function phaseMessages(room: Room): ServerMessage[] {
   }
   if (phase === "finished") {
     messages.push({ type: "titles", payload: { titles: [...room.game.titles] } });
+    messages.push(replayTakes(room));
   }
   return messages;
 }

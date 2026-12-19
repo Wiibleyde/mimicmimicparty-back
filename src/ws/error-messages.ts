@@ -44,6 +44,12 @@ export const favoriteErrors = {
   INVALID_FUNNY_TARGET: "Choisis un autre joueur présent, pas toi",
 } as const;
 
+export const replayErrors = {
+  NOT_HOST: "Seul l'hôte peut lancer le replay pour toute la salle",
+  NOT_FINISHED: "Le replay n'est disponible qu'en fin de partie",
+  UNKNOWN_TAKE: "Cette imitation n'est pas ou plus conservée",
+} as const;
+
 export const submitErrors = {
   ROUND_NOT_FOUND: "Aucun round avec cet id",
   INVALID_PHASE: "Le round n'est pas en phase d'imitation",

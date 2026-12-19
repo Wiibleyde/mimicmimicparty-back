@@ -1,6 +1,6 @@
 # Audio des prises (SCRUM-420)
 
-Pendant la phase `imitating`, chaque joueur envoie l'enregistrement de son imitation en HTTP. Le back le convertit en MP3 et le garde en mémoire jusqu'à la fin du round, pour le faire réécouter à tous pendant le reveal. Code dans `src/modules/takes/` (store, service, routes ; qui peut lire quelle prise dans `access.ts`).
+Pendant la phase `imitating`, chaque joueur envoie l'enregistrement de son imitation en HTTP. Le back le convertit en MP3 et le garde en mémoire jusqu'à la fin du round, pour le faire réécouter à tous pendant le reveal. Les meilleures prises restent jusqu'à la fin de la partie, pour le [replay](#replay-des-meilleures-prises-scrum-225). Code dans `src/modules/takes/` (store, service, routes ; qui peut lire quelle prise dans `access.ts`).
 
 ## Flux
 
@@ -52,9 +52,9 @@ Une prise refusée en 413, 422 ou 503 libère la place : le joueur peut renvoyer
 
 ## Lecture
 
-`GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3` sert le MP3 en `audio/mpeg`, sans authentification : l'URL n'est pas devinable (`roundId` et `playerId` sont des UUID). Il ne le sert qu'en phase `reveal` du round, pour un joueur déjà révélé ou en cours de reveal (position dans `revealOrder` inférieure ou égale à `maxRevealIndex`, qui ne recule pas quand l'hôte revient sur un joueur, voir [game-phases.md](game-phases.md#naviguer-dans-le-reveal)) : aucune prise ne fuit pendant l'imitation ni avant son tour. Sinon, ou sans prise : 404 `TAKE_NOT_FOUND`.
+`GET /rooms/{code}/rounds/{roundId}/takes/{playerId}.mp3` sert le MP3 en `audio/mpeg`, sans authentification : l'URL n'est pas devinable (`roundId` et `playerId` sont des UUID). Pour le round en cours, il ne le sert qu'en phase `reveal`, pour un joueur déjà révélé ou en cours de reveal (position dans `revealOrder` inférieure ou égale à `maxRevealIndex`, qui ne recule pas quand l'hôte revient sur un joueur, voir [game-phases.md](game-phases.md#naviguer-dans-le-reveal)) : aucune prise ne fuit pendant l'imitation ni avant son tour. Sinon, ou sans prise : 404 `TAKE_NOT_FOUND`.
 
-Mêmes en-têtes que la lecture d'un son pour `<audio>` (`Content-Length`, `Accept-Ranges`, plages `Range`, `Cross-Origin-Resource-Policy: cross-origin` sur ce `GET` seulement, voir [`sounds.md`](sounds.md#lecture-dun-son)), mais `Cache-Control: no-store` : la prise disparaît à la fin du round.
+Mêmes en-têtes que la lecture d'un son pour `<audio>` (`Content-Length`, `Accept-Ranges`, plages `Range`, `Cross-Origin-Resource-Policy: cross-origin` sur ce `GET` seulement, voir [`sounds.md`](sounds.md#lecture-dun-son)), mais `Cache-Control: no-store` : la prise disparaît à la fin du round ou de la partie.
 
 ## Téléphone arabe (SCRUM-135)
 
@@ -71,11 +71,34 @@ Une prise stockée est signalée au `roomManager` (`recordTakeAudio`) : un maill
 
 Les prises vivent en mémoire (`src/modules/takes/store.ts`), une entrée par salle qui ne garde que le round en cours. Elles sont supprimées :
 
-- à l'entrée en `results` (fin du round), et en `finished` ou `lobby` ;
+- à l'entrée en `results` (fin du round), et en `finished` ou `lobby`, sauf les [meilleures](#replay-des-meilleures-prises-scrum-225), copiées à part ;
 - à la fermeture de la salle (`roomManager.onRoomClosed`, appelé quand le dernier joueur part) ;
 - au premier envoi d'un round suivant, qui remplace l'entrée. Une conversion du round précédent qui se termine après n'est pas gardée.
 
 Le service s'abonne à `roomManager.onPhaseChange` et `onRoomClosed`. L'authentification passe par `roomManager.authenticate(code, sessionToken)`, qui lit la session sans effet de bord (contrairement à `rejoin`).
+
+## Replay des meilleures prises (SCRUM-225)
+
+À l'entrée en `results`, avant le nettoyage du round, `src/modules/takes/replays.ts` garde les `limits.replayTakesPerRound` (2) prises les mieux notées du round (`bestTakes`, `src/game/core/best-takes.ts`, pur). Une prise doit avoir un audio stocké, un score au-dessus de 0, et un auteur encore présent qui n'a pas refusé la conservation. À égalité, l'ordre de reveal départage.
+
+- Stockage : en mémoire, comme les autres prises, jamais dans Garage. Au plus 120 Ko par prise, donc environ 2,4 Mo pour une partie de 10 rounds.
+- Durée : jusqu'à `play_again` (retour au `lobby`) ou la fermeture de la salle. Les prises d'un joueur qui quitte la salle sont supprimées à son départ.
+- Lecture : même `GET` que pendant le reveal, et même règle d'accès (URL non devinable).
+- Signalement : une prise conservée peut encore être jointe à un signalement ([admin.md](admin.md)).
+
+### Refus et suppression
+
+Par défaut, les prises peuvent être conservées, et le lobby l'annonce. Un joueur refuse avec `{ "type": "keep_takes", "payload": { "keep": false } }`, à tout moment :
+
+- ses prises déjà conservées sont supprimées tout de suite. En `finished`, la nouvelle liste est diffusée à la salle ;
+- ses prochaines prises ne sont pas retenues, la mieux notée suivante prend leur place ;
+- le choix vaut pour la salle, y compris après `play_again`, jusqu'à `{ "keep": true }`. Revenir sur un refus ne restaure rien.
+
+### Messages
+
+En `finished` (et au rejoin), `replay_takes { takes }` suit `titles` : `{ roundId, roundIndex, soundId, soundUrl, playerId, score, takeUrl }` par prise, dans l'ordre des rounds puis des scores. `score` est la note de la prise, sans la règle de la roue.
+
+L'hôte peut lancer le replay pour toute la salle (SCRUM-256) avec `replay_control { roundId, playerId, positionMs, playing }`. Le serveur diffuse `replay_state { roundId, playerId, positionMs, startAt }` : `startAt` (heure serveur, `ROUND_START_DELAY_MS` dans le futur) est l'instant où `positionMs` doit être audible, `null` en pause. La position compte depuis le début du son original, l'imitation suit. Le serveur ne garde pas cet état : un joueur qui se reconnecte attend la commande suivante. Tout refus renvoie `INVALID_REPLAY` (pas l'hôte, partie pas terminée, prise non conservée).
 
 ## Dans `phase_changed`
 

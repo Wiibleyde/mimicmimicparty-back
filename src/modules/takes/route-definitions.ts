@@ -20,7 +20,8 @@ export const uploadTakeRoute = createRoute({
   },
   responses: {
     201: {
-      description: "Prise convertie en MP3 et gardée jusqu'à la fin du round",
+      description:
+        "Prise convertie en MP3 et gardée jusqu'à la fin du round (de la partie pour les meilleures)",
       content: {
         "application/json": {
           schema: z.object({
@@ -83,7 +84,7 @@ export const takeRoute = createRoute({
     400: { description: "`INVALID_REQUEST`", content: errorContent },
     404: {
       description:
-        "`TAKE_NOT_FOUND` : pas de prise, hors phase `reveal` ou joueur pas encore révélé",
+        "`TAKE_NOT_FOUND` : pas de prise, joueur pas encore révélé, ou round terminé sans que la prise soit conservée pour le replay",
       content: errorContent,
     },
     416: { description: "Plage hors du fichier" },
