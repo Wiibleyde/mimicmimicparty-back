@@ -2,7 +2,14 @@ import { z } from "@hono/zod-openapi";
 import { limits } from "../../lib/limits";
 import { PACK_ACCESS } from "./types";
 
-const packNameSchema = z.string().trim().min(1).max(limits.packNameMaxLength);
+export const packNameSchema = z.string().trim().min(1).max(limits.packNameMaxLength);
+
+export const soundIdsSchema = (max: number) =>
+  z
+    .array(z.uuid())
+    .max(max)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "sons en double" });
+
 const accessSchema = z.enum(PACK_ACCESS).openapi({
   description: "`FREE` : ouvert à tous ; `SHOP` : réservé aux joueurs qui l'ont obtenu en boutique",
 });
@@ -57,10 +64,5 @@ export const packPatchSchema = z
   .openapi("PackPatch");
 
 export const packSoundsSchema = z
-  .object({
-    soundIds: z
-      .array(z.uuid())
-      .max(limits.packSoundsMax)
-      .refine((ids) => new Set(ids).size === ids.length, { message: "sons en double" }),
-  })
+  .object({ soundIds: soundIdsSchema(limits.packSoundsMax) })
   .openapi("PackSounds");

@@ -56,8 +56,10 @@ export function createGameCommands({
     ): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
-      const { packIds } = checked.room.settings;
-      const resolved = await soundCatalog.soundPool(packIds.length > 0 ? packIds : undefined);
+      const { settings, hostId, players } = checked.room;
+      const hostUserId = players.find((p) => p.id === hostId)?.userId ?? null;
+      const packIds = settings.packIds.length > 0 ? settings.packIds : undefined;
+      const resolved = await soundCatalog.soundPool(packIds, hostUserId);
       // La salle a pu changer pendant chaque lecture du catalogue (départ, second start_game).
       const afterPool = startable(code, playerId);
       if (!afterPool.ok) return afterPool;

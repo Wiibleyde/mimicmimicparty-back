@@ -29,6 +29,7 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 | Corps d'une requête HTTP                                       | 16 Kio                               | 413 `PAYLOAD_TOO_LARGE`                                  |
 | Ajout d'un son (`POST /admin/sounds`)                          | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                     |
 | Proposition d'un son (`POST /submissions`)                     | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                     |
+| Son personnel (`POST /me/sounds`)                              | 5 Mio + 64 Kio d'enveloppe multipart | 413 `FILE_TOO_LARGE`                                     |
 | Envoi d'une prise (`POST /rooms/{code}/rounds/{roundId}/take`) | 512 Kio, audio coupé à 16 s          | 413 `TAKE_TOO_LARGE`                                     |
 | Avatar (`POST /me/avatar`)                                     | 2 Mio, 4096 px de côté               | 413 `AVATAR_TOO_LARGE`, 422 `IMAGE_DIMENSIONS_TOO_LARGE` |
 | Visuel de pack (`PUT /admin/packs/{id}/cover`)                 | 2 Mio, 4096 px de côté               | 413 `COVER_TOO_LARGE`, 422 `IMAGE_DIMENSIONS_TOO_LARGE`  |
@@ -38,24 +39,30 @@ Le back ne sert que du JSON (et Swagger UI sur `/docs`) : pas de `Content-Securi
 
 L'ajout d'un son échappe à la limite de 16 Kio : sa propre limite est appliquée après la vérification de la clé admin, pour qu'un client sans clé ne puisse pas faire lire 5 Mio au serveur (voir [`sounds.md`](sounds.md)). La proposition d'un son par un joueur aussi, après la vérification de la session (voir [`admin.md`](admin.md#envoi-par-un-joueur-scrum-282)). L'envoi d'une prise y échappe aussi, avec sa propre limite de 512 Kio ; la session, le round et la phase sont vérifiés avant cette limite, donc avant toute lecture du corps, même en chunked. Au plus 4 conversions ffmpeg de prises tournent en même temps (`limits.takeTranscodesMax`), au-delà 503 `SERVER_BUSY` (voir [`takes.md`](takes.md)). L'avatar y échappe aussi : la session est vérifiée avant sa limite de 2 Mio (voir [`comptes.md`](comptes.md#avatar)). De même pour le visuel d'un pack, après la vérification admin (voir [`admin.md`](admin.md#packs-scrum-202-scrum-204)).
 
+L'envoi d'un son personnel (`POST /me/sounds`) y échappe aussi, avec la limite d'un ajout de son, appliquée après la vérification de la session (voir [`packs-personnels.md`](packs-personnels.md#sons-personnels)).
+
 ## Limite de débit HTTP
 
-Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mémoire sur une fenêtre fixe, par IP par défaut. Une route peut compter par une autre clé (le compte connecté pour `POST /submissions`) ; une requête sans clé n'est pas limitée. Au-delà du seuil, l'API répond 429 `TOO_MANY_REQUESTS` avec un en-tête `Retry-After` (en secondes).
+Middleware `rateLimit` (`src/http/middlewares/rate-limit.ts`) : compteur en mémoire sur une fenêtre fixe, par IP par défaut. Une route peut compter par une autre clé (le compte connecté pour `POST /submissions`, `/me/sounds`, `/me/packs` et `/me/shared-packs`) ; une requête sans clé n'est pas limitée. Au-delà du seuil, l'API répond 429 `TOO_MANY_REQUESTS` avec un en-tête `Retry-After` (en secondes).
 
-| Routes                                            | Seuil (par IP sauf mention)                             |
-| ------------------------------------------------- | ------------------------------------------------------- |
-| Toutes                                            | 300 requêtes / min                                      |
-| `POST /rooms/create`                              | 10 / min                                                |
-| `POST /rooms/{code}/join`                         | 30 / min (limite aussi la recherche de codes au hasard) |
-| `GET /rooms/{code}`                               | 30 / min (même raison)                                  |
-| `POST /rooms/{code}/rounds/{roundId}/take`        | 30 / min                                                |
-| `POST /auth/register`                             | 5 / min                                                 |
-| `POST /auth/login`                                | 10 / min                                                |
-| `PATCH /me`, `/me/avatar`                         | 20 / min                                                |
-| `POST` et `DELETE` de `/friends/*` et `/blocks/*` | 30 / min (compteur commun)                              |
-| `POST /rooms/{code}/invitations`                  | 20 / min                                                |
-| `POST /rooms/{code}/reports`                      | 10 / min                                                |
-| `POST /submissions`                               | 10 / heure par compte, quelle que soit l'IP             |
+| Routes                                              | Seuil (par IP sauf mention)                             |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| Toutes                                              | 300 requêtes / min                                      |
+| `POST /rooms/create`                                | 10 / min                                                |
+| `POST /rooms/{code}/join`                           | 30 / min (limite aussi la recherche de codes au hasard) |
+| `GET /rooms/{code}`                                 | 30 / min (même raison)                                  |
+| `POST /rooms/{code}/rounds/{roundId}/take`          | 30 / min                                                |
+| `POST /auth/register`                               | 5 / min                                                 |
+| `POST /auth/login`                                  | 10 / min                                                |
+| `PATCH /me`, `/me/avatar`                           | 20 / min                                                |
+| `POST` et `DELETE` de `/friends/*` et `/blocks/*`   | 30 / min (compteur commun)                              |
+| `POST /rooms/{code}/invitations`                    | 20 / min                                                |
+| `POST /rooms/{code}/reports`                        | 10 / min                                                |
+| `POST /submissions`                                 | 10 / heure par compte, quelle que soit l'IP             |
+| `POST /me/sounds`                                   | 20 / heure par compte                                   |
+| `POST`, `PUT`, `PATCH` et `DELETE` de `/me/packs/*` | 60 / min par compte                                     |
+| `POST /me/shared-packs` (saisie d'un code)          | 10 / min par compte                                     |
+| `DELETE /me/shared-packs/{id}`                      | 60 / min par compte                                     |
 
 Les compteurs vivent dans le processus : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances (un seul serveur, voir [ADR 0005](../adr/0005-deploiement-mono-serveur.md)).
 

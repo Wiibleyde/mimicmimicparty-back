@@ -57,5 +57,11 @@ export function createMemoryFriendRepository(): FriendRepository {
         .filter((key) => key.startsWith(`${blockerId}>`))
         .map((key) => key.slice(blockerId.length + 1));
     },
+    async blockedEitherWay(userId) {
+      return [...blocks]
+        .map((key) => key.split(">"))
+        .filter((pair) => pair.includes(userId))
+        .flatMap((pair) => pair.filter((id) => id !== userId));
+    },
   };
 }

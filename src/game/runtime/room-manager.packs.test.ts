@@ -10,7 +10,7 @@ const packSounds: Record<string, string[]> = {
 const packCatalog: SoundCatalog = {
   ...catalog,
   soundPool: async (packIds) => {
-    if (!packIds) return catalog.soundPool();
+    if (!packIds) return catalog.soundPool(undefined, null);
     if (packIds.includes("shop")) return { ok: false, code: "PACK_LOCKED" };
     if (packIds.some((id) => !packSounds[id])) return { ok: false, code: "PACK_UNAVAILABLE" };
     return { ok: true, soundIds: packIds.flatMap((id) => packSounds[id] ?? []) };
@@ -73,6 +73,25 @@ describe("roomManager.start avec des packs", () => {
     expect(room.game.soundIds.toSorted()).toEqual(["sound-a", "sound-b", "sound-c"]);
   });
 
+  test("vérifie les packs avec le compte de l'hôte", async () => {
+    const hosts: (string | null)[] = [];
+    const rooms = testRoomManager({
+      soundCatalog: {
+        ...packCatalog,
+        soundPool: async (packIds, hostUserId) => {
+          hosts.push(hostUserId);
+          return packCatalog.soundPool(packIds, hostUserId);
+        },
+      },
+    });
+    const account = { userId: "user-alice", avatarUrl: null };
+    const signedIn = rooms.create("Alice", undefined, { account });
+    const guest = rooms.create("Bob");
+    await rooms.start(signedIn.room.code, signedIn.playerId);
+    await rooms.start(guest.room.code, guest.playerId);
+    expect(hosts).toEqual(["user-alice", null]);
+  });
+
   test("refuse un pack verrouillé ou indisponible et reste dans le lobby", async () => {
     const { rooms, room, playerId } = lobbyWithPacks(["animals", "shop"]);
     expect(await rooms.start(room.code, playerId)).toEqual({ ok: false, code: "PACK_LOCKED" });
@@ -101,9 +120,9 @@ describe("roomManager.start avec des packs", () => {
     const { rooms, room, playerId } = lobbyWithPacks(["shop"], {
       soundCatalog: {
         ...packCatalog,
-        soundPool: async (packIds) => {
+        soundPool: async (packIds, hostUserId) => {
           leave();
-          return packCatalog.soundPool(packIds);
+          return packCatalog.soundPool(packIds, hostUserId);
         },
       },
     });
