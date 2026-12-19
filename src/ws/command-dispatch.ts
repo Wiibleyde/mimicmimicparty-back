@@ -1,16 +1,25 @@
 import type { WSContext } from "hono/ws";
 import type { Session } from "../game/runtime/room";
+import type { StartOptions } from "../game/runtime/room-results";
 import type { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
+import { takeService } from "../modules/takes/service";
 import {
+  favoriteErrors,
+  guessErrors,
   nextErrors,
   playAgainErrors,
   playbackErrors,
+  replayErrors,
+  revealPlayerErrors,
+  settingsErrors,
   startErrorMessage,
   startErrors,
   submitErrors,
+  voteControlErrors,
 } from "./error-messages";
 import type { ClientMessage } from "./protocol";
+import { replayTakes } from "./room-messages";
 import { broadcast, send, sendError } from "./sockets";
 
 type Log = typeof logger;
@@ -18,13 +27,14 @@ type Log = typeof logger;
 function startGame(
   ws: WSContext,
   { code, playerId }: Session,
-  rounds: number | undefined,
+  options: StartOptions | undefined,
   log: Log,
 ): Promise<void> {
-  return roomManager.start(code, playerId, rounds).then((started) => {
+  const withPacks = (roomManager.get(code)?.settings.packIds.length ?? 0) > 0;
+  return roomManager.start(code, playerId, options).then((started) => {
     if (!started.ok) {
       log.warn({ errorCode: started.code }, "Game start refused");
-      sendError(ws, started.code, startErrorMessage(started));
+      sendError(ws, started.code, startErrorMessage(started, withPacks));
       return;
     }
     log.info("Game started");
@@ -43,14 +53,38 @@ export function dispatchCommand(
     case "ping":
       send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
       break;
-    case "echo":
-      send(ws, { type: "echo", payload: { text: message.payload.text } });
-      break;
     case "start_game":
-      return startGame(ws, session, message.payload?.rounds, log);
+      return startGame(ws, session, message.payload, log);
+    case "update_settings": {
+      const updated = roomManager.updateSettings(code, playerId, message.payload);
+      if (!updated.ok) sendError(ws, updated.code, settingsErrors[updated.code]);
+      break;
+    }
     case "next": {
       const next = roomManager.next(code, playerId);
       if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);
+      break;
+    }
+    case "reveal_player": {
+      const revealed = roomManager.revealPlayer(code, playerId, message.payload.playerId);
+      if (!revealed.ok) sendError(ws, revealed.code, revealPlayerErrors[revealed.code]);
+      break;
+    }
+    case "open_vote": {
+      const { roundId, duration } = message.payload;
+      const opened = roomManager.openVote(code, playerId, roundId, duration);
+      if (!opened.ok) sendError(ws, opened.code, voteControlErrors[opened.code]);
+      break;
+    }
+    case "close_vote": {
+      const closed = roomManager.closeVote(code, playerId);
+      if (!closed.ok) sendError(ws, closed.code, voteControlErrors[closed.code]);
+      break;
+    }
+    case "favorite": {
+      const { roundId, playerId: targetId } = message.payload;
+      const favorite = roomManager.favorite(code, playerId, roundId, targetId);
+      if (!favorite.ok) sendError(ws, "INVALID_FAVORITE", favoriteErrors[favorite.reason]);
       break;
     }
     case "rejoin":
@@ -66,6 +100,21 @@ export function dispatchCommand(
       if (!replayed.ok) sendError(ws, replayed.code, playAgainErrors[replayed.code]);
       break;
     }
+    case "keep_takes": {
+      takeService.replays.setKeepTakes(code, playerId, message.payload.keep);
+      const room = roomManager.get(code);
+      if (room?.game.phase === "finished") broadcast(room, replayTakes(room));
+      break;
+    }
+    case "replay_control": {
+      const replay = takeService.replays.control(code, playerId, message.payload);
+      if (!replay.ok) {
+        sendError(ws, "INVALID_REPLAY", replayErrors[replay.reason]);
+        break;
+      }
+      broadcast(replay.room, { type: "replay_state", payload: replay.state });
+      break;
+    }
     case "ready": {
       const ready = roomManager.ready(code, playerId, message.payload.roundId);
       if (!ready.ok) sendError(ws, ready.code, "Aucun round en chargement avec cet id");
@@ -75,6 +124,12 @@ export function dispatchCommand(
       const { roundId, features } = message.payload;
       const submitted = roomManager.submit(code, playerId, roundId, features);
       if (!submitted.ok) sendError(ws, submitted.code, submitErrors[submitted.code]);
+      break;
+    }
+    case "guess": {
+      const { roundId, choice } = message.payload;
+      const guessed = roomManager.guess(code, playerId, roundId, choice);
+      if (!guessed.ok) sendError(ws, guessed.code, guessErrors[guessed.code]);
       break;
     }
     case "playback_started": {

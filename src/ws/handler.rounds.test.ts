@@ -6,6 +6,7 @@ import { roomManager } from "../modules/rooms/manager";
 import {
   features,
   imitatingSteps,
+  instantWheel,
   openClientInRoom,
   play,
   rejoinMessages,
@@ -29,11 +30,9 @@ describe("serveur WebSocket", () => {
     await judy.next();
     await karl.next();
 
+    instantWheel(host.room);
     judy.ws.send(JSON.stringify({ type: "start_game" }));
-    for (const client of [judy, karl]) {
-      await client.next();
-      await client.next();
-    }
+    for (const client of [judy, karl]) for (let i = 0; i < 3; i++) await client.next();
     const progress = await judy.next();
     await karl.next();
     if (progress.type !== "ready_progress") throw new Error(progress.type);
@@ -119,7 +118,7 @@ describe("serveur WebSocket", () => {
     expect(await nina.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
 
     nina.ws.send(JSON.stringify({ type: "start_game" }));
-    for (const client of [nina, oscar]) for (let i = 0; i < 3; i++) await client.next();
+    for (const client of [nina, oscar]) for (let i = 0; i < 2; i++) await client.next();
     const room = roomManager.get(host.room.code);
     if (!room) throw new Error("room not found");
     clearTimeout(room.phaseTimer);
@@ -155,7 +154,7 @@ describe("serveur WebSocket", () => {
     expect(await nina.next()).toEqual({ type: "game_started" });
     expect(await nina.next()).toMatchObject({
       type: "phase_changed",
-      payload: { phase: "loading", round: { index: 0 } },
+      payload: { phase: "wheel", round: { index: 0 } },
     });
     nina.ws.close();
     oscar.ws.close();
@@ -183,6 +182,7 @@ describe("serveur WebSocket", () => {
     });
     const steps: (GameEvent | "tick")[] = [
       { type: "start", playerIds: ids, soundIds: ["sound-a", "sound-b"], rounds: 2 },
+      "tick",
       ...ids.map((playerId): GameEvent => ({ type: "ready", playerId })),
       "tick",
       ...ids.map(
@@ -208,6 +208,16 @@ describe("serveur WebSocket", () => {
       type: "phase_changed",
       payload: { phase: "reveal", round: { revealedPlayerId: host.playerId } },
     });
+    const roundId = host.room.game.round?.id ?? "";
+    expect(await abel.next()).toMatchObject({ type: "phase_changed" });
+    const favorite = (playerId: string) =>
+      JSON.stringify({ type: "favorite", payload: { roundId, playerId } });
+    abel.ws.send(favorite(host.playerId));
+    abel.ws.send(favorite(guest.playerId));
+    expect(await abel.next()).toMatchObject({
+      type: "error",
+      payload: { code: "INVALID_FAVORITE" },
+    });
     zoe.ws.send(JSON.stringify({ type: "next" }));
     expect(await zoe.next()).toMatchObject({
       type: "phase_changed",
@@ -218,10 +228,14 @@ describe("serveur WebSocket", () => {
       type: "leaderboard",
       payload: { entries: [{ total: 50 }, { total: 50 }] },
     });
+    expect(await zoe.next()).toEqual({
+      type: "favorites",
+      payload: { roundId, votes: { [host.playerId]: 1 }, totals: { [host.playerId]: 1 } },
+    });
     zoe.ws.send(JSON.stringify({ type: "next" }));
     expect(await zoe.next()).toMatchObject({
       type: "phase_changed",
-      payload: { phase: "loading", round: { index: 1, total: 2 } },
+      payload: { phase: "wheel", round: { index: 1, total: 2 } },
     });
     zoe.ws.close();
     abel.ws.close();
@@ -248,13 +262,18 @@ describe("serveur WebSocket", () => {
         ],
       },
     };
+    const favorites: ServerMessage = {
+      type: "favorites",
+      payload: { roundId: roundId ?? "", votes: {}, totals: {} },
+    };
     const atResults = await rejoinMessages(host.room.code, guest.sessionToken);
-    expect(atResults.slice(-3)).toEqual([
+    expect(atResults.slice(-4)).toEqual([
       expect.objectContaining({
         type: "phase_changed",
         payload: expect.objectContaining({
           round: expect.objectContaining({
             revealedScore: null,
+            revealedTotal: null,
             scores: { [host.playerId]: 70, [guest.playerId]: 40 },
           }),
         }),
@@ -267,12 +286,24 @@ describe("serveur WebSocket", () => {
         },
       },
       leaderboard,
+      favorites,
     ]);
 
     host.room.game = { ...results, phase: "finished" };
     const atFinished = await rejoinMessages(host.room.code, guest.sessionToken);
-    expect(atFinished.slice(-2).map((m) => m.type)).toEqual(["phase_changed", "leaderboard"]);
-    expect(atFinished.at(-1)).toEqual(leaderboard);
+    expect(atFinished.slice(-5).map((m) => m.type)).toEqual([
+      "phase_changed",
+      "leaderboard",
+      "favorites",
+      "titles",
+      "replay_takes",
+    ]);
+    expect(atFinished.slice(-4)).toEqual([
+      leaderboard,
+      favorites,
+      { type: "titles", payload: { titles: [] } },
+      { type: "replay_takes", payload: { takes: [] } },
+    ]);
     roomManager.leave(host.room.code, guest.playerId);
     roomManager.leave(host.room.code, host.playerId);
   });

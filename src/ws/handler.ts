@@ -3,23 +3,31 @@ import { type Span, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import type { Session } from "../game/runtime/room";
+import { isWatchable } from "../game/runtime/spectator-membership";
 import { errorBody } from "../http/errors";
+import { rejectForeignOrigin } from "../http/middlewares/origin-check";
 import { instruments } from "../infra/metrics";
 import { errorReporter } from "../infra/sentry";
 import { telemetryAttributes } from "../infra/telemetry";
+import { env } from "../lib/env";
 import { limits } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
+import { spectatorsUpdated } from "./audience-messages";
 import { dispatchCommand } from "./command-dispatch";
 import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
 import { parseClientMessage } from "./protocol";
 import { forwardRoomEvents } from "./room-broadcast";
-import { phaseMessages, playersUpdated } from "./room-messages";
-import { registerSocket, releaseSocket, send, sendError } from "./sockets";
-
-export const POLICY_VIOLATION = 1008;
-const REJOIN_TIMEOUT_MS = 10_000;
+import { phaseMessages, playersUpdated, settingsUpdated } from "./room-messages";
+import {
+  POLICY_VIOLATION,
+  REJOIN_TIMEOUT_MS,
+  registerSocket,
+  releaseSocket,
+  send,
+  sendError,
+} from "./sockets";
 
 forwardRoomEvents();
 
@@ -32,6 +40,7 @@ export const websocketHandler = {
 
 export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
   "/ws",
+  rejectForeignOrigin(() => env.frontOrigin),
   async (c, next) => {
     if (c.req.query("rejoin") === undefined) {
       const session = roomManager.connect(c.req.query("token") ?? "");
@@ -66,7 +75,9 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       const room = roomManager.get(code);
       if (!room) return;
       send(ws, playersUpdated(room));
-      if (room.game.phase !== "lobby") for (const message of phaseMessages(room)) send(ws, message);
+      send(ws, settingsUpdated(room));
+      if (isWatchable(room)) send(ws, spectatorsUpdated(room));
+      for (const message of phaseMessages(room, playerId)) send(ws, message);
     }
 
     function rejoin(ws: WSContext, code: string, sessionToken: string) {

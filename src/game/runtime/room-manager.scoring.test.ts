@@ -8,6 +8,7 @@ import {
   quickMode,
   reference,
   revealingRoom,
+  startGame,
   take,
   testRoomManager,
   worstCase,
@@ -45,6 +46,14 @@ describe("scoring des prises", () => {
     rooms.leave(room.code, bobId);
   });
 
+  test("garde le retard moyen des attaques pour les titres de fin de partie", async () => {
+    const late = { ...reference, onsets: reference.onsets.map((onset) => onset + 400) };
+    const { rooms, room, aliceId, bobId } = await revealingRoom(() => 0, {}, late);
+    expect(room.game.round?.offsetsMs).toEqual({ [aliceId]: 400, [bobId]: 400 });
+    rooms.leave(room.code, aliceId);
+    rooms.leave(room.code, bobId);
+  });
+
   test("ne recalcule pas le score d'une soumission répétée", async () => {
     const rooms = testRoomManager({
       mode: { ...quickMode, durations: { ...quickMode.durations, imitatingMs: 60_000 } },
@@ -55,7 +64,7 @@ describe("scoring des prises", () => {
     const bob = rooms.join(room.code, "Bob");
     if (!bob.ok) throw new Error(bob.code);
     rooms.setLobbyReady(room.code, bob.playerId, true);
-    await rooms.start(room.code, aliceId);
+    await startGame(rooms, room, aliceId);
     const roundId = room.game.round?.id ?? "";
     for (const id of [aliceId, bob.playerId]) rooms.ready(room.code, id, roundId);
     await waitFor(() => room.game.phase === "imitating");
@@ -76,7 +85,7 @@ describe("scoring des prises", () => {
       soundCatalog: { ...catalog, referenceFeatures: async () => new Map() },
     });
     const { room, playerId } = rooms.create("Alice");
-    await rooms.start(room.code, playerId);
+    await startGame(rooms, room, playerId);
     const roundId = room.game.round?.id ?? "";
     rooms.ready(room.code, playerId, roundId);
     await waitFor(() => room.game.phase === "imitating");

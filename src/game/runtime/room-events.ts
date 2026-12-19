@@ -1,5 +1,6 @@
 import { errorReporter } from "../../infra/sentry";
 import { logger } from "../../lib/logger";
+import type { Phase } from "../core/types";
 import type { Room } from "./room";
 
 type RoomListener = (room: Room) => void;
@@ -11,18 +12,25 @@ export type RoomEvents = ReturnType<typeof createRoomEvents>;
 export function createRoomEvents() {
   const playersListeners = new Set<RoomListener>();
   const phaseListeners = new Set<RoomListener>();
+  const settingsListeners = new Set<RoomListener>();
   const progressListeners = new Set<RoomListener>();
+  const spectatorsListeners = new Set<RoomListener>();
+  const votesListeners = new Set<RoomListener>();
   const connectionListeners = new Set<ConnectionListener>();
   const closeListeners = new Set<CloseListener>();
 
-  function notifySafely(listener: RoomListener, room: Room) {
+  function notifySafely(notify: () => void, tags: { roomCode: string; phase?: Phase }) {
     try {
-      listener(room);
+      notify();
     } catch (err) {
-      const tags = { roomCode: room.code, phase: room.game.phase };
       logger.error({ err, ...tags }, "Game listener failed");
       errorReporter.capture(err, tags);
     }
+  }
+
+  function notifyAll(listeners: Set<RoomListener>, room: Room) {
+    const tags = { roomCode: room.code, phase: room.game.phase };
+    for (const listener of listeners) notifySafely(() => listener(room), tags);
   }
 
   return {
@@ -30,11 +38,20 @@ export function createRoomEvents() {
       onPlayersChange(listener: RoomListener) {
         playersListeners.add(listener);
       },
+      onSettingsChange(listener: RoomListener) {
+        settingsListeners.add(listener);
+      },
       onConnectionChange(listener: ConnectionListener) {
         connectionListeners.add(listener);
       },
       onPhaseChange(listener: RoomListener) {
         phaseListeners.add(listener);
+      },
+      onSpectatorsChange(listener: RoomListener) {
+        spectatorsListeners.add(listener);
+      },
+      onVotesChange(listener: RoomListener) {
+        votesListeners.add(listener);
       },
       onRoomClosed(listener: CloseListener) {
         closeListeners.add(listener);
@@ -45,19 +62,32 @@ export function createRoomEvents() {
     },
     emit: {
       playersChanged(room: Room) {
-        for (const listener of playersListeners) listener(room);
+        notifyAll(playersListeners, room);
+      },
+      settingsChanged(room: Room) {
+        notifyAll(settingsListeners, room);
       },
       connectionChanged(room: Room, playerId: string, connected: boolean) {
-        for (const listener of connectionListeners) listener(room, playerId, connected);
+        const tags = { roomCode: room.code, phase: room.game.phase };
+        for (const listener of connectionListeners) {
+          notifySafely(() => listener(room, playerId, connected), tags);
+        }
       },
       phaseChanged(room: Room) {
-        for (const listener of phaseListeners) notifySafely(listener, room);
+        notifyAll(phaseListeners, room);
       },
       readyProgress(room: Room) {
-        for (const listener of progressListeners) notifySafely(listener, room);
+        notifyAll(progressListeners, room);
+      },
+      spectatorsChanged(room: Room) {
+        notifyAll(spectatorsListeners, room);
+      },
+      votesChanged(room: Room) {
+        notifyAll(votesListeners, room);
       },
       roomClosed(code: string) {
-        for (const listener of closeListeners) listener(code);
+        for (const listener of closeListeners)
+          notifySafely(() => listener(code), { roomCode: code });
       },
     },
   };

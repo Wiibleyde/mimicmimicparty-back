@@ -2,7 +2,7 @@ import { getConnInfo } from "@hono/bun";
 import type { Context, MiddlewareHandler } from "hono";
 import { env } from "../../lib/env";
 import type { RateWindow } from "../../lib/limits";
-import { createClientIpResolver } from "../client-ip";
+import { createClientIpResolver, ipRateKey } from "../client-ip";
 import { errorBody } from "../errors";
 
 type Window = { count: number; resetAt: number };
@@ -22,26 +22,31 @@ function remoteAddress(c: Context) {
 
 function clientIp(c: Context): string | undefined {
   const headerValue = env.clientIpHeader ? c.req.header(env.clientIpHeader) : undefined;
-  return resolveClientIp(remoteAddress(c), headerValue);
+  const ip = resolveClientIp(remoteAddress(c), headerValue);
+  return ip && ipRateKey(ip);
 }
 
-export function rateLimit({ max, windowMs }: RateWindow): MiddlewareHandler {
+/** `key` regroupe les requêtes comptées ensemble ; sans clé, la requête n'est pas limitée. */
+export function rateLimit(
+  { max, windowMs }: RateWindow,
+  key: (c: Context) => string | undefined = clientIp,
+): MiddlewareHandler {
   const windows = new Map<string, Window>();
 
   setInterval(() => {
     const now = Date.now();
-    for (const [ip, window] of windows) if (window.resetAt <= now) windows.delete(ip);
+    for (const [id, window] of windows) if (window.resetAt <= now) windows.delete(id);
   }, windowMs).unref();
 
   return async (c, next) => {
-    const ip = clientIp(c);
-    if (!ip) return next();
+    const id = key(c);
+    if (!id) return next();
 
     const now = Date.now();
-    let window = windows.get(ip);
+    let window = windows.get(id);
     if (!window || window.resetAt <= now) {
       window = { count: 0, resetAt: now + windowMs };
-      windows.set(ip, window);
+      windows.set(id, window);
     }
     window.count++;
 

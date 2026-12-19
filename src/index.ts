@@ -1,12 +1,14 @@
 import "./infra/telemetry";
 import "./infra/sentry";
 import { app } from "./http/app";
+import { warnMissingClientIp } from "./http/client-ip";
 import { observeActiveRooms } from "./infra/metrics";
 import { prisma } from "./infra/prisma";
 import { storage } from "./infra/storage";
 import { shutdownTelemetry } from "./infra/telemetry";
 import { env } from "./lib/env";
 import { logger } from "./lib/logger";
+import { scheduleSessionCleanup } from "./modules/auth/service";
 import { roomManager } from "./modules/rooms/manager";
 import { websocketHandler } from "./ws/handler";
 
@@ -22,6 +24,8 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   });
 }
 
+warnMissingClientIp({ nodeEnv: env.nodeEnv, header: env.clientIpHeader }, logger);
+
 await prisma.$queryRaw`SELECT 1`;
 await storage.check();
 
@@ -32,6 +36,7 @@ const server = Bun.serve({
 });
 
 observeActiveRooms(() => roomManager.count());
+scheduleSessionCleanup();
 
 logger.info({ url: server.url.href }, "Server listening");
 

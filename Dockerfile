@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4-alpine AS deps
+FROM oven/bun:1.4.5-alpine AS deps
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ RUN bun install --frozen-lockfile --production \
     && rm -rf node_modules/typescript node_modules/@typescript
 
 
-FROM oven/bun:1.4.4-alpine
+FROM oven/bun:1.4.5-alpine AS runtime
 
 WORKDIR /app
 
@@ -23,7 +23,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/src/generated ./src/generated
 COPY package.json tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma
-COPY scripts/entrypoint.ts scripts/sounds-import.ts ./scripts/
+COPY scripts/entrypoint.ts scripts/sounds-import.ts scripts/set-role.ts ./scripts/
 COPY src ./src
 
 USER bun

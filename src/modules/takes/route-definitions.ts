@@ -20,7 +20,8 @@ export const uploadTakeRoute = createRoute({
   },
   responses: {
     201: {
-      description: "Prise convertie en MP3 et gardée jusqu'à la fin du round",
+      description:
+        "Prise convertie en MP3 et gardée jusqu'à la fin du round (de la partie pour les meilleures)",
       content: {
         "application/json": {
           schema: z.object({
@@ -36,6 +37,11 @@ export const uploadTakeRoute = createRoute({
     400: { description: "`INVALID_REQUEST` : code ou id invalide", content: errorContent },
     401: {
       description: "`INVALID_SESSION` : `sessionToken` absent ou invalide",
+      content: errorContent,
+    },
+    403: {
+      description:
+        "`ACCOUNT_MUTED` : le compte du joueur est rendu muet, sa prise n'est pas partagée",
       content: errorContent,
     },
     404: { description: "`ROOM_NOT_FOUND` ou `ROUND_NOT_FOUND`", content: errorContent },
@@ -78,7 +84,7 @@ export const takeRoute = createRoute({
     400: { description: "`INVALID_REQUEST`", content: errorContent },
     404: {
       description:
-        "`TAKE_NOT_FOUND` : pas de prise, hors phase `reveal` ou joueur pas encore révélé",
+        "`TAKE_NOT_FOUND` : pas de prise, joueur pas encore révélé, ou round terminé sans que la prise soit conservée pour le replay",
       content: errorContent,
     },
     416: { description: "Plage hors du fichier" },

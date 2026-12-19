@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Player } from "../game/runtime/room";
 import { roomManager } from "../modules/rooms/manager";
-import { catalog, openClientInRoom, useWsServer } from "./handler-fixtures";
+import { catalog, instantWheel, openClientInRoom, useWsServer } from "./handler-fixtures";
 
 describe("serveur WebSocket", () => {
   useWsServer();
@@ -15,6 +15,8 @@ describe("serveur WebSocket", () => {
       id: host.playerId,
       nickname: "Frank",
       color: "chart-2",
+      userId: null,
+      avatarUrl: null,
       lobbyReady: false,
       connected: true,
     };
@@ -22,6 +24,8 @@ describe("serveur WebSocket", () => {
       id: guest.playerId,
       nickname: "Grace",
       color: "chart-3",
+      userId: null,
+      avatarUrl: null,
       lobbyReady: false,
       connected: true,
     };
@@ -76,38 +80,53 @@ describe("serveur WebSocket", () => {
     });
     expect(await ivan.next()).toEqual(ivanReady);
 
+    instantWheel(host.room);
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
     expect(await heidi.next()).toEqual({ type: "game_started" });
     expect(await ivan.next()).toEqual({ type: "game_started" });
-    const loading = await heidi.next();
-    if (loading.type !== "phase_changed") throw new Error(loading.type);
-    const soundId = loading.payload.round?.soundId;
-    expect(loading).toEqual({
+    const wheel = await heidi.next();
+    if (wheel.type !== "phase_changed") throw new Error(wheel.type);
+    const soundId = wheel.payload.round?.soundId;
+    expect(wheel).toEqual({
       type: "phase_changed",
       payload: {
-        phase: "loading",
+        phase: "wheel",
         round: {
           id: expect.any(String),
           index: 0,
           total: 3,
+          mode: "classic",
+          rule: expect.any(String),
           soundId: expect.stringMatching(/^sound-[abc]$/),
           soundUrl: `/sounds/${soundId}/playback.mp3`,
-          startAt: null,
+          startAt: expect.any(Number),
           skippedIds: [],
           revealOrder: [],
           revealedPlayerId: null,
           takeUrl: null,
           revealedScore: null,
+          revealedTotal: null,
           scores: {},
+          chain: null,
+          mystery: null,
+          vote: null,
         },
         deadline: expect.any(Number),
       },
     });
+    expect(await ivan.next()).toEqual(wheel);
+    const roundId = wheel.payload.round?.id ?? "";
+    const loading = await heidi.next();
+    expect(loading).toMatchObject({
+      type: "phase_changed",
+      payload: {
+        phase: "loading",
+        round: { id: roundId, rule: wheel.payload.round?.rule, startAt: null },
+      },
+    });
     expect(await ivan.next()).toEqual(loading);
     const progress = await heidi.next();
-    if (progress.type !== "ready_progress") throw new Error(progress.type);
-    const { roundId } = progress.payload;
-    expect(progress.payload).toEqual({ roundId, ready: 0, total: 2 });
+    expect(progress).toEqual({ type: "ready_progress", payload: { roundId, ready: 0, total: 2 } });
     expect(await ivan.next()).toEqual(progress);
 
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
@@ -149,12 +168,13 @@ describe("serveur WebSocket", () => {
     expect(await yann.next()).toEqual({ type: "game_started" });
     expect(await yann.next()).toMatchObject({
       type: "phase_changed",
-      payload: { phase: "loading", round: { index: 0, total: 2 } },
+      payload: { phase: "wheel", round: { index: 0, total: 2 } },
     });
     expect(host.room.game.mode.rounds).toBe(3);
-    await yann.next();
 
     yann.ws.send(JSON.stringify({ type: "next" }));
+    expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
+    yann.ws.send(JSON.stringify({ type: "reveal_player", payload: { playerId: host.playerId } }));
     expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
     yann.ws.close();
     roomManager.leave(host.room.code, host.playerId);

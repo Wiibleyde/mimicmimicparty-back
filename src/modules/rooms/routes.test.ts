@@ -1,7 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { app } from "../../http/app";
+import { accountRepository } from "../auth/service";
 import { soundService } from "../sounds/service";
 import { roomManager } from "./manager";
+
+spyOn(accountRepository, "findByPseudo").mockResolvedValue(null);
 
 function post(path: string, body: unknown) {
   return app.request(path, {
@@ -19,6 +22,8 @@ type Admission = {
     id: string;
     nickname: string;
     color: string;
+    userId: string | null;
+    avatarUrl: string | null;
     lobbyReady: boolean;
     connected: boolean;
   }[];
@@ -42,6 +47,8 @@ describe("POST /rooms/create", () => {
         id: body.playerId,
         nickname: "Alice",
         color: "chart-1",
+        userId: null,
+        avatarUrl: null,
         lobbyReady: false,
         connected: true,
       },
@@ -53,6 +60,20 @@ describe("POST /rooms/create", () => {
     const res = await post("/rooms/create", { nickname: "Alice", color: "red" });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+  });
+
+  test("refuse un pseudo à caractère de contrôle ou vide une fois normalisé", async () => {
+    for (const nickname of ["Al\u0000ice", "Al\nice", "\u200b\u200d"]) {
+      const res = await post("/rooms/create", { nickname });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  test("accepte un emoji composé", async () => {
+    const res = await post("/rooms/create", {
+      nickname: "\u{1F468}\u200d\u{1F469}\u200d\u{1F467}",
+    });
+    expect(res.status).toBe(201);
   });
 
   test("refuse un pseudo vide ou trop long", async () => {
@@ -163,5 +184,25 @@ describe("GET /rooms/{code}", () => {
     const res = await app.request(`/rooms/${code}`);
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "ROOM_FULL" } });
+  });
+});
+
+describe("POST /rooms/{code}/watch", () => {
+  test("donne une session de spectateur sans compte ni pseudo, en mode Public vote", async () => {
+    const { code, playerId } = await createRoom();
+    const refused = await post(`/rooms/${code}/watch`, {});
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "NOT_WATCHABLE" } });
+
+    roomManager.updateSettings(code, playerId, { mode: "public_vote" });
+    const res = await post(`/rooms/${code}/watch`, {});
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      code,
+      nickname: null,
+      spectatorId: expect.any(String),
+      sessionToken: expect.any(String),
+    });
+    expect((await post("/rooms/00000/watch", {})).status).toBe(404);
   });
 });

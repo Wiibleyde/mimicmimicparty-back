@@ -1,10 +1,12 @@
 import { initialState } from "../core/machine";
 import type { GameMode } from "../core/types";
+import { nicknameKey } from "./nickname";
 import {
   type Admission,
   DEFAULT_PLAYER_COLOR,
   PLAYER_COLORS,
   type Player,
+  type PlayerAccount,
   type PlayerColor,
   type Room,
   type Session,
@@ -42,10 +44,14 @@ export type MembershipDeps = {
   settings: MembershipSettings;
 };
 
-const newPlayer = (nickname: string, color: PlayerColor): Player => ({
+type CreateOptions = { capacity?: number; account?: PlayerAccount };
+
+const newPlayer = (nickname: string, color: PlayerColor, account?: PlayerAccount): Player => ({
   id: crypto.randomUUID(),
   nickname,
   color,
+  userId: account?.userId ?? null,
+  avatarUrl: account?.avatarUrl ?? null,
   lobbyReady: false,
   connected: true,
 });
@@ -104,17 +110,25 @@ export function createRoomMembership({
   }
 
   return {
-    create(nickname: string, color = DEFAULT_PLAYER_COLOR, capacity = MAX_PLAYERS): Admission {
+    create(
+      nickname: string,
+      color = DEFAULT_PLAYER_COLOR,
+      { capacity = MAX_PLAYERS, account }: CreateOptions = {},
+    ): Admission {
       let code = generateCode();
       while (rooms.has(code)) code = generateCode();
-      const host = newPlayer(nickname, color);
+      const host = newPlayer(nickname, color, account);
       const room: Room = {
         code,
         hostId: host.id,
         capacity,
         players: [],
+        spectators: new Map(),
+        overlay: { token: crypto.randomUUID(), connectedIds: new Set() },
+        settings: { packIds: [], mode: mode.id },
         game: initialState(mode),
         references: new Map(),
+        soundNames: new Map(),
       };
       rooms.set(code, room);
       return admit(room, host);
@@ -122,18 +136,22 @@ export function createRoomMembership({
 
     findJoinable,
 
-    join(code: string, nickname: string, color?: PlayerColor): JoinResult {
+    join(code: string, nickname: string, color?: PlayerColor, account?: PlayerAccount): JoinResult {
       const joinable = findJoinable(code);
       if (!joinable.ok) return joinable;
       const { room } = joinable;
-      const lowerNickname = nickname.toLowerCase();
-      if (room.players.some((p) => p.nickname.toLowerCase() === lowerNickname)) {
+      if (account && room.players.some((p) => p.userId === account.userId)) {
+        return { ok: false, code: "ALREADY_IN_ROOM" };
+      }
+      const key = nicknameKey(nickname);
+      if (room.players.some((p) => nicknameKey(p.nickname) === key)) {
         return { ok: false, code: "NICKNAME_TAKEN" };
       }
       if (color && room.players.some((p) => p.color === color)) {
         return { ok: false, code: "COLOR_TAKEN" };
       }
-      return { ok: true, ...admit(room, newPlayer(nickname, color ?? firstFreeColor(room))) };
+      const player = newPlayer(nickname, color ?? firstFreeColor(room), account);
+      return { ok: true, ...admit(room, player) };
     },
 
     connect(token: string): Session | undefined {
@@ -174,5 +192,17 @@ export function createRoomMembership({
     },
 
     leave,
+
+    /** Retire un compte de toutes ses salles, et renvoie les ids de joueur qu'il y occupait. */
+    leaveAccount(userId: string): string[] {
+      const left: string[] = [];
+      for (const room of [...rooms.values()]) {
+        const player = room.players.find((p) => p.userId === userId);
+        if (!player) continue;
+        leave(room.code, player.id);
+        left.push(player.id);
+      }
+      return left;
+    },
   };
 }

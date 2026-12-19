@@ -3,6 +3,7 @@ import { roomManager } from "../modules/rooms/manager";
 import { takeService } from "../modules/takes/service";
 import {
   openClientInRoom,
+  play,
   rejoinMessages,
   revealingGame,
   score,
@@ -61,6 +62,38 @@ describe("serveur WebSocket", () => {
     trent.ws.close();
   });
 
+  test("renvoie la phase lobby à un joueur qui revient quand la salle y est", async () => {
+    const host = roomManager.create("Wanda");
+    const messages = await rejoinMessages(host.room.code, host.sessionToken);
+    expect(messages.at(-1)).toEqual({
+      type: "phase_changed",
+      payload: { phase: "lobby", round: null, deadline: null },
+    });
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
+  test("renvoie la roue en cours, avec game_started au premier round, à un joueur qui revient", async () => {
+    const host = roomManager.create("Uma");
+    const guest = roomManager.join(host.room.code, "Victor");
+    if (!guest.ok) throw new Error(guest.code);
+    const playerIds = [host.playerId, guest.playerId];
+    host.room.game = play(host.room.game, [{ type: "start", playerIds, soundIds: ["sound-a"] }]);
+
+    const messages = await rejoinMessages(host.room.code, guest.sessionToken);
+    const started = messages.findIndex((m) => m.type === "game_started");
+    expect(started).toBeGreaterThan(-1);
+    expect(messages[started + 1]).toMatchObject({
+      type: "phase_changed",
+      payload: {
+        phase: "wheel",
+        round: { index: 0, rule: "saturated", startAt: expect.any(Number) },
+        deadline: expect.any(Number),
+      },
+    });
+    roomManager.leave(host.room.code, guest.playerId);
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
   test("renvoie l'ordre de reveal et les seuls scores révélés à un joueur qui se reconnecte", async () => {
     const host = roomManager.create("Wendy");
     const guest = roomManager.join(host.room.code, "Xavier");
@@ -79,6 +112,7 @@ describe("serveur WebSocket", () => {
           revealedPlayerId: guest.playerId,
           takeUrl,
           revealedScore: score(40),
+          revealedTotal: 40,
           scores: { [guest.playerId]: 40 },
         },
         deadline: expect.any(Number),

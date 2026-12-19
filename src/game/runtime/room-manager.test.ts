@@ -40,7 +40,7 @@ describe("roomManager.join", () => {
 
   test("refuse une salle pleine", () => {
     const rooms = testRoomManager();
-    const { room } = rooms.create("Alice", "chart-1", 1);
+    const { room } = rooms.create("Alice", "chart-1", { capacity: 1 });
     expect(rooms.join(room.code, "Bob")).toEqual({ ok: false, code: "ROOM_FULL" });
   });
 
@@ -48,6 +48,14 @@ describe("roomManager.join", () => {
     const rooms = testRoomManager();
     const { room } = rooms.create("Alice");
     expect(rooms.join(room.code, "ALICE")).toEqual({ ok: false, code: "NICKNAME_TAKEN" });
+  });
+
+  test("refuse un pseudo qui ne diffère que par un caractère invisible ou une forme Unicode", () => {
+    const rooms = testRoomManager();
+    const { room } = rooms.create("Alice");
+    for (const nickname of ["Alice\u200b", "Al\u00adice", "\uff21lice"]) {
+      expect(rooms.join(room.code, nickname)).toEqual({ ok: false, code: "NICKNAME_TAKEN" });
+    }
   });
 
   test("refuse une couleur déjà prise et la libère quand le joueur quitte", () => {

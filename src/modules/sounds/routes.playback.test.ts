@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createMemorySoundRepository } from "./memory-repository";
 import { addSound, routes } from "./routes-fixtures";
 
 describe("GET /sounds/{id}/playback.mp3", () => {
@@ -12,6 +13,16 @@ describe("GET /sounds/{id}/playback.mp3", () => {
     expect(playback.headers.get("accept-ranges")).toBe("bytes");
     expect(playback.headers.get("content-length")).toBe("3");
     expect((await playback.arrayBuffer()).byteLength).toBe(3);
+  });
+
+  test("sert un son personnel avec un cache privé et court", async () => {
+    const repository = createMemorySoundRepository();
+    const { res, router } = await addSound(routes(undefined, undefined, repository));
+    const { playbackUrl } = (await res.json()) as { playbackUrl: string };
+    repository.findOwnerId = async () => crypto.randomUUID();
+    const playback = await router.request(playbackUrl);
+    expect(playback.status).toBe(200);
+    expect(playback.headers.get("cache-control")).toBe("private, max-age=300");
   });
 
   test("sert une plage demandée par Range en 206", async () => {

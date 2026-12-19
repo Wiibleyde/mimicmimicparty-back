@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { ffmpegAudio, transcodeTake, withTempFile } from "../../infra/audio";
+import { ffmpegAudio, transcodeTake } from "../../infra/audio";
+import { withTempFile } from "../../infra/ffmpeg";
 import { hasFfmpeg, imitating, submitAll, takePath, upload } from "./routes-fixtures";
 
 describe.skipIf(!hasFfmpeg)("conversion réelle", () => {

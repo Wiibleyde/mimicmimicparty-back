@@ -34,6 +34,8 @@ describe("traces et métriques WebSocket", () => {
     await new Promise((resolve) => ws.addEventListener("open", resolve, { once: true }));
     await nextMessage();
     await nextMessage();
+    await nextMessage();
+    await nextMessage();
     return { ws, nextMessage, code: room.code, playerId };
   }
 

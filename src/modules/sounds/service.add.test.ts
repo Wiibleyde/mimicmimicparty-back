@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AudioProcessor } from "../../infra/audio";
-import { AudioError } from "../../infra/audio";
+import { FfmpegError } from "../../infra/ffmpeg";
 import type { Storage } from "../../infra/storage";
 import { createMemoryStorage } from "../../infra/storage";
 import { limits } from "../../lib/limits";
@@ -16,6 +16,14 @@ describe("sound service : ajout", () => {
     );
     await service.add(input);
     expect(await storage.exists("sounds/sound-1/original.flac")).toBe(true);
+  });
+
+  test("enregistre l'empreinte SHA-256 du fichier", async () => {
+    const { service } = setup();
+    await service.add(input);
+    const riffSha256 = "a40ff3d5900fb7698b8c865041347cb49eccedc8f93945f89629ad104aaecce4";
+    expect(await service.hasFileHash(riffSha256)).toBe(true);
+    expect(await service.hasFileHash("0".repeat(64))).toBe(false);
   });
 
   test("refuse un fichier de plus de 5 Mio sans l'analyser", async () => {
@@ -49,7 +57,7 @@ describe("sound service : ajout", () => {
       "un fichier que ffmpeg ne décode pas",
       fakeAudio({
         decodeToPcm: async () => {
-          throw new AudioError("ffmpeg exited with 1");
+          throw new FfmpegError("ffmpeg exited with 1");
         },
       }),
       "INVALID_AUDIO",
@@ -59,7 +67,7 @@ describe("sound service : ajout", () => {
       fakeAudio({
         decodeToPcm: async () => new Float32Array(16_000),
         transcodeForPlayback: async () => {
-          throw new AudioError("lame: calc_energy: Assertion `el >= 0' failed");
+          throw new FfmpegError("lame: calc_energy: Assertion `el >= 0' failed");
         },
       }),
       "SILENT_SOUND",
