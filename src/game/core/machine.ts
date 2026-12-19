@@ -6,8 +6,9 @@ import { finish, listen, reveal, spin, startReveals, takeDuration, unchanged } f
 import { reachableRevealIndex } from "./selectors";
 import { canVoteFunniest } from "./titles";
 import type { GameEvent, GameMode, GameState, Phase, Transition, TransitionContext } from "./types";
+import { openVote } from "./vote-steps";
 
-const NEXT_PHASES: readonly Phase[] = ["reveal", "results", "funny_vote"];
+export const NEXT_PHASES: readonly Phase[] = ["reveal", "voting", "results", "funny_vote"];
 
 export function initialState(mode: GameMode): GameState {
   return {
@@ -112,6 +113,9 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
     case "guess":
       if (!round?.mystery) return unchanged(state);
       return mysteryGuess(state, round, round.mystery, event, ctx);
+
+    case "open_vote":
+      return openVote(state, event.durationMs, ctx);
 
     case "timeout":
       if (!round || event.phase !== state.phase || event.stepId !== round.stepId) {

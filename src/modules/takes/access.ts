@@ -6,7 +6,7 @@ export const takeUrl = (code: string, roundId: string, playerId: string) =>
 
 export const isRevealed = (room: Room, roundId: string, playerId: string) => {
   const { phase, round } = room.game;
-  if (phase !== "reveal" || round?.id !== roundId) return false;
+  if ((phase !== "reveal" && phase !== "voting") || round?.id !== roundId) return false;
   const position = round.revealOrder.indexOf(playerId);
   return position !== -1 && position <= round.maxRevealIndex;
 };

@@ -14,6 +14,7 @@ import {
   startErrorMessage,
   startErrors,
   submitErrors,
+  voteControlErrors,
 } from "./error-messages";
 import type { ClientMessage } from "./protocol";
 import { broadcast, send, sendError } from "./sockets";
@@ -67,6 +68,17 @@ export function dispatchCommand(
     case "reveal_player": {
       const revealed = roomManager.revealPlayer(code, playerId, message.payload.playerId);
       if (!revealed.ok) sendError(ws, revealed.code, revealPlayerErrors[revealed.code]);
+      break;
+    }
+    case "open_vote": {
+      const { roundId, duration } = message.payload;
+      const opened = roomManager.openVote(code, playerId, roundId, duration);
+      if (!opened.ok) sendError(ws, opened.code, voteControlErrors[opened.code]);
+      break;
+    }
+    case "close_vote": {
+      const closed = roomManager.closeVote(code, playerId);
+      if (!closed.ok) sendError(ws, closed.code, voteControlErrors[closed.code]);
       break;
     }
     case "favorite": {

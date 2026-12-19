@@ -27,7 +27,14 @@ export const playAgainErrors = {
 
 export const nextErrors = {
   NOT_HOST: "Seul l'hôte peut passer à la suite",
-  INVALID_PHASE: "Rien à passer en dehors du reveal, des résultats et du vote du plus drôle",
+  INVALID_PHASE: "Rien à passer en dehors du reveal, des votes et des résultats",
+} as const;
+
+export const voteControlErrors = {
+  NOT_HOST: "Seul l'hôte peut ouvrir ou clôturer le vote",
+  ROUND_NOT_FOUND: "Aucun round en cours avec cet id",
+  INVALID_PHASE:
+    "Le vote s'ouvre une fois, après les imitations, et se clôture quand il est ouvert",
 } as const;
 
 export const revealPlayerErrors = {

@@ -15,6 +15,7 @@ import { takeService } from "../modules/takes/service";
 import { phaseChain } from "./chain-messages";
 import { hidesSound, phaseMystery } from "./mystery-messages";
 import type { ServerMessage } from "./protocol";
+import { phaseVote } from "./vote-messages";
 
 export function playersUpdated({ hostId, players }: Room): ServerMessage {
   return { type: "players_updated", payload: { hostId, players } };
@@ -50,6 +51,7 @@ function phaseChanged(room: Room, viewerId: string): ServerMessage {
             scores: visibleScores(room.game),
             chain: phaseChain(room),
             mystery: phaseMystery(room, viewerId),
+            vote: phaseVote(room),
           }
         : null,
       deadline: round?.deadline ?? null,

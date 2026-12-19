@@ -34,3 +34,44 @@ Refus de la place : `ROOM_NOT_FOUND`, `NOT_WATCHABLE` (la salle n'est pas en mod
 - Une session ouverte deux fois : la nouvelle connexion remplace l'ancienne (code 1000).
 - `spectators_updated { count }` ne compte que les spectateurs connectés. Il est envoyé aux joueurs et au public, au plus une fois par `limits.spectatorCountIntervalMs` (1 s) et par salle.
 - Quand la salle ferme, le public reçoit `INVALID_SESSION` puis la connexion est fermée (1008).
+
+## Ouvrir et clôturer le vote (SCRUM-138)
+
+| Fichier                             | Rôle                                                       |
+| ----------------------------------- | ---------------------------------------------------------- |
+| `src/game/core/vote-steps.ts`       | Ouverture, clôture et départ d'un candidat pendant le vote |
+| `src/game/core/vote-selectors.ts`   | Candidats, décompte, gagnants                              |
+| `src/game/runtime/vote-commands.ts` | Commandes, droits de l'hôte                                |
+| `src/ws/vote-messages.ts`           | `phase_changed.round.vote`                                 |
+
+```
+... -> reveal(X) -> reveal(Y) -> voting (pending) -> voting (open) -> results -> ...
+```
+
+- Après le dernier reveal, la phase `voting` attend l'hôte, sans minuteur. Sans aucune prise soumise, le round passe directement en `results`.
+- `open_vote { roundId, duration }` : `duration` en ms, de 5 s à 10 min (`limits.voteMinDurationMs`, `limits.voteMaxDurationMs`). La `deadline` du vote est diffusée dans `phase_changed`, le serveur clôture seul à cette heure.
+- `close_vote` clôture avant la fin. `next` clôture aussi, et permet de passer un vote qui n'a pas été ouvert.
+- Un vote clôturé ne se rouvre pas.
+- Refus : `NOT_HOST`, `ROUND_NOT_FOUND`, `INVALID_PHASE` (hors `voting`, vote déjà ouvert, ou pas encore ouvert pour `close_vote`).
+- Les joueurs et le public sont prévenus de l'ouverture et de la clôture par `phase_changed`.
+
+Candidats : les joueurs encore présents dont la prise a été révélée. Si un candidat part, les votes pour lui sont annulés (leurs auteurs peuvent revoter) ; s'il n'en reste aucun, le vote est clôturé.
+
+### Dans `phase_changed`
+
+`round.vote` (`null` dans les autres modes) :
+
+```json
+{
+  "status": "open",
+  "candidates": [{ "playerId": "<id>", "takeUrl": "/rooms/12345/rounds/<roundId>/takes/<id>.mp3" }],
+  "counts": { "<id>": 3 },
+  "winnerIds": []
+}
+```
+
+- `status` : `pending`, `open` ou `closed`.
+- `takeUrl` : seulement en `voting`, `null` si la prise n'a pas d'audio.
+- `winnerIds` : rempli à la clôture. Plusieurs joueurs en cas d'égalité, aucun sans vote.
+
+Le vote du public ne change ni le score ni le classement, calculés comme en classique : il désigne un vainqueur par round.

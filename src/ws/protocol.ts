@@ -2,7 +2,7 @@ import type { ChainLinkStatus } from "../game/core/chain-selectors";
 import type { FavoriteResults } from "../game/core/favorites";
 import type { LeaderboardEntry } from "../game/core/leaderboard";
 import type { GameTitle } from "../game/core/titles";
-import type { AdvanceMode, GameModeId, Phase } from "../game/core/types";
+import type { AdvanceMode, GameModeId, Phase, VoteState } from "../game/core/types";
 import type { WheelRuleId } from "../game/core/wheel-rules";
 import { GAME_MODE_IDS } from "../game/modes/game-modes";
 import type { Player, RoomSettings } from "../game/runtime/room";
@@ -45,6 +45,15 @@ export type PhaseMystery = {
   points: Record<string, number> | null;
 };
 
+export type PhaseVote = {
+  status: VoteState["status"];
+  /** Prise écoutable pendant la phase `voting`, `null` sans audio. */
+  candidates: { playerId: string; takeUrl: string | null }[];
+  counts: Record<string, number>;
+  /** Vide avant la clôture et sans aucun vote, plusieurs en cas d'égalité. */
+  winnerIds: string[];
+};
+
 export type PhaseRound = {
   id: string;
   index: number;
@@ -64,6 +73,7 @@ export type PhaseRound = {
   scores: Record<string, number>;
   chain: PhaseChain | null;
   mystery: PhaseMystery | null;
+  vote: PhaseVote | null;
 };
 
 export type ClientMessage =
@@ -73,6 +83,8 @@ export type ClientMessage =
   | { type: "update_settings"; payload: Partial<RoomSettings> }
   | { type: "next" }
   | { type: "reveal_player"; payload: { playerId: string } }
+  | { type: "open_vote"; payload: { roundId: string; duration: number } }
+  | { type: "close_vote" }
   | { type: "favorite"; payload: { roundId: string; playerId: string } }
   | { type: "lobby_ready"; payload: { ready: boolean } }
   | { type: "play_again" }
@@ -180,6 +192,11 @@ const isRoundCount = (value: unknown): value is number =>
 const isAdvanceMode = (value: unknown): value is AdvanceMode =>
   value === "auto" || value === "manual";
 
+const isVoteDuration = (value: unknown): value is number =>
+  Number.isInteger(value) &&
+  (value as number) >= limits.voteMinDurationMs &&
+  (value as number) <= limits.voteMaxDurationMs;
+
 const isPackIdList = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length <= limits.gamePacksMax &&
@@ -276,6 +293,22 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
     }
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
+    case "open_vote":
+      if (
+        isRecord(payload) &&
+        typeof payload.roundId === "string" &&
+        isVoteDuration(payload.duration)
+      ) {
+        const { roundId, duration } = payload;
+        return { ok: true, message: { type: "open_vote", payload: { roundId, duration } } };
+      }
+      return {
+        ok: false,
+        code: "INVALID_MESSAGE",
+        message: `\`open_vote\` requires a string \`payload.roundId\` and an integer \`payload.duration\` between ${limits.voteMinDurationMs} and ${limits.voteMaxDurationMs} ms`,
+      };
+    case "close_vote":
+      return { ok: true, message: { type: "close_vote" } };
     case "next":
       return { ok: true, message: { type: "next" } };
     case "reveal_player":

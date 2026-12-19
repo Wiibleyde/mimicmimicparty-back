@@ -36,6 +36,10 @@ export type PlayAgainResult = { ok: true } | { ok: false; code: "NOT_HOST" | "IN
 
 export type NextResult = { ok: true } | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" };
 
+export type VoteControlResult =
+  | { ok: true }
+  | { ok: false; code: "NOT_HOST" | "ROUND_NOT_FOUND" | "INVALID_PHASE" };
+
 export type RevealPlayerResult =
   | { ok: true }
   | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" | "INVALID_REVEAL_TARGET" };

@@ -1,3 +1,4 @@
+import { NEXT_PHASES } from "../core/machine";
 import { turnPlayerId } from "../core/mystery-selectors";
 import { reachableRevealIndex } from "../core/selectors";
 import type { SoundFeatures } from "../scoring/features";
@@ -64,8 +65,7 @@ export function createGameCommands({
     next(code: string, playerId: string): NextResult {
       const room = rooms.get(code);
       if (!room || room.hostId !== playerId) return { ok: false, code: "NOT_HOST" };
-      const { phase } = room.game;
-      if (phase !== "reveal" && phase !== "results" && phase !== "funny_vote") {
+      if (!NEXT_PHASES.includes(room.game.phase)) {
         return { ok: false, code: "INVALID_PHASE" };
       }
       dispatch(room, { type: "next" });

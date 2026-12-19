@@ -77,6 +77,10 @@ En mode Son mystère ([son-mystere.md](son-mystere.md)), seule la prise de l'imi
 
 Le choix d'envoyer la prise enregistrée plutôt que de diffuser l'imitation en direct est décrit dans l'ADR 0003 du dépôt parent ([0003-son-mystere-prise-enregistree.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/adr/0003-son-mystere-prise-enregistree.md)).
 
+## Public vote (SCRUM-138)
+
+En mode Public vote ([vote-du-public.md](vote-du-public.md)), les prises révélées restent servies pendant la phase `voting`, pour que le public les réécoute avant de voter. Leurs chemins sont dans `phase_changed.round.vote.candidates`.
+
 ## Stockage et nettoyage
 
 Les prises vivent en mémoire (`src/modules/takes/store.ts`), une entrée par salle qui ne garde que le round en cours. Elles sont supprimées :

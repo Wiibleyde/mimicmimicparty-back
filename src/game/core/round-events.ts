@@ -15,6 +15,7 @@ import {
   unchanged,
 } from "./round-steps";
 import type { GameRound, GameState, Transition, TransitionContext } from "./types";
+import { closeVote, votingPlayerLeft } from "./vote-steps";
 
 export const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>
   playerIds.every((id) => ids.has(id));
@@ -42,6 +43,8 @@ export function onTimeout(state: GameState, round: GameRound, ctx: TransitionCon
       return startReveals(state, round, ctx);
     case "reveal":
       return reveal(state, round, round.revealIndex + 1, ctx);
+    case "voting":
+      return closeVote(state, round, ctx);
     case "results": {
       const index = nextRoundIndex(state, round.index + 1);
       if (index !== null) return spin(state, index, ctx);
@@ -77,6 +80,7 @@ export function onPlayerLeft(
     if (allIn(readyIds, playerIds)) return listen(left, next, ctx);
     return { state: { ...left, round: next }, effects: [{ type: "ready_progress" }] };
   }
+  if (state.phase === "voting") return votingPlayerLeft(left, round, playerId, ctx);
   if (state.phase === "funny_vote") {
     const funnyVotes = new Map(
       [...state.funnyVotes].filter(
