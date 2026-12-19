@@ -57,13 +57,16 @@ export function createPackShareService({
       return packs.filter((pack) => !blocked.includes(pack.owner.id));
     },
 
+    blockedIds,
+
     async canPlay(
       { id, ownerId, visibility }: PersonalDrawPack,
       userId: string | null,
+      blocked: readonly string[],
     ): Promise<boolean> {
       if (!userId) return false;
       if (ownerId === userId) return true;
-      if ((await blockedIds(userId)).includes(ownerId)) return false;
+      if (blocked.includes(ownerId)) return false;
       if (visibility === "FRIENDS" && (await areFriends(ownerId, userId))) return true;
       return repository.isMember(id, userId);
     },
