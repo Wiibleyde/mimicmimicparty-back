@@ -53,6 +53,7 @@ const newPlayer = (nickname: string, color: PlayerColor, account?: PlayerAccount
   avatarUrl: account?.avatarUrl ?? null,
   lobbyReady: false,
   connected: true,
+  voiceMuted: false,
 });
 
 export function createRoomMembership({

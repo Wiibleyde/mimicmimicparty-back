@@ -1,5 +1,8 @@
 import { createRoomManager } from "../../game/runtime/room-manager";
 import type { VoiceServer } from "../../infra/livekit";
+import { testAccounts } from "../../testing/account-fixtures";
+import { createMemoryAuditRepository } from "../audit/memory-repository";
+import { createAuditLog } from "../audit/service";
 import { createModerationEvents } from "../moderation/events";
 import { createVoiceRoutes } from "./routes";
 import { createVoiceService } from "./service";
@@ -47,14 +50,17 @@ export function voiceSetup({
     { random: () => 0 },
   );
   const voice = fakeVoiceServer();
+  const audit = createMemoryAuditRepository();
   const sanctions = createModerationEvents();
   const service = createVoiceService({
     rooms,
     server: configured ? voice.server : undefined,
     isMuted,
     sanctions,
+    audit: createAuditLog(audit),
   });
-  const router = createVoiceRoutes(service);
+  const accounts = testAccounts();
+  const router = createVoiceRoutes(service, accounts.service);
   const host = rooms.create("Alice", undefined, {
     account: { userId: "u-alice", avatarUrl: null },
   });
@@ -68,7 +74,7 @@ export function voiceSetup({
       "signed",
     );
 
-  return { rooms, room, host, guest, voice, sanctions, service, router, webhook };
+  return { rooms, room, host, guest, voice, sanctions, audit, accounts, service, router, webhook };
 }
 
 export type VoiceSetup = ReturnType<typeof voiceSetup>;

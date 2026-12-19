@@ -24,6 +24,8 @@ export type Player = {
   avatarUrl: string | null;
   lobbyReady: boolean;
   connected: boolean;
+  /** Coupé du chat vocal par l'hôte ou un modérateur. */
+  voiceMuted: boolean;
 };
 
 export type RoomSettings = { packIds: string[]; mode: GameModeId };

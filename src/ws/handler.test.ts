@@ -35,6 +35,7 @@ describe("serveur WebSocket", () => {
             avatarUrl: null,
             lobbyReady: false,
             connected: true,
+            voiceMuted: false,
           },
         ],
       },

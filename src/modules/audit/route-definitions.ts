@@ -7,7 +7,10 @@ import { adminAuthResponses, adminSecurity } from "../admin/route-definitions";
 const auditEntrySchema = z
   .object({
     id: z.uuid(),
-    actorId: z.uuid().nullable().openapi({ description: "`null` : action faite par un script" }),
+    actorId: z
+      .uuid()
+      .nullable()
+      .openapi({ description: "`null` : action faite par un script ou par un hôte sans compte" }),
     action: z.string().openapi({ example: "sanction.create" }),
     targetType: z.string().openapi({ example: "user" }),
     targetId: z.string(),

@@ -22,7 +22,7 @@ export function createVoiceParticipants({
     const player = room?.players.find((p) => p.id === playerId);
     if (!player) return server.removeParticipant(code, playerId);
     const sanctioned = player.userId !== null && (await isMuted(player.userId));
-    await server.setCanPublish(code, playerId, !sanctioned);
+    await server.setCanPublish(code, playerId, !sanctioned && !player.voiceMuted);
   }
 
   // Appels en file par joueur : l'état est relu au moment de l'appel, le dernier envoyé est donc le bon.

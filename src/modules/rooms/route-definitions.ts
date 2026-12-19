@@ -42,6 +42,9 @@ const admissionSchema = z
           .openapi({ description: "Chemin de l'avatar sur cette API, `null` sans avatar" }),
         lobbyReady: z.boolean().openapi({ description: "Prêt en lobby, voir `lobby_ready`" }),
         connected: z.boolean().openapi({ description: "`false` pendant le délai de reconnexion" }),
+        voiceMuted: z
+          .boolean()
+          .openapi({ description: "Coupé du chat vocal par l'hôte ou un modérateur" }),
       }),
     ),
     token: z

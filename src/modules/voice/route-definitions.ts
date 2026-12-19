@@ -32,3 +32,27 @@ export const voiceTokenRoute = createRoute({
     },
   },
 });
+
+export const voiceMuteRoute = createRoute({
+  method: "put",
+  path: "/voice/players/{playerId}/mute",
+  security: [{ sessionToken: [] }],
+  request: {
+    params: z.object({ playerId: z.uuid() }),
+    body: {
+      required: true,
+      content: jsonContent(z.object({ code: roomCodeSchema, muted: z.boolean() })),
+    },
+  },
+  responses: {
+    204: { description: "Joueur coupé du vocal, ou rétabli. Diffusé par `players_updated`" },
+    400: invalidRequest,
+    401: { description: "`INVALID_SESSION`", content: errorContent },
+    403: {
+      description: "`FORBIDDEN` : ni l'hôte, ni un modérateur joueur de cette salle",
+      content: errorContent,
+    },
+    404: { description: "`PLAYER_NOT_FOUND`", content: errorContent },
+    429: { description: "`TOO_MANY_REQUESTS`", content: errorContent },
+  },
+});
