@@ -19,6 +19,7 @@ export const limits = {
   roomPreviewRate: { max: 30, windowMs: MINUTE_MS },
   wsPayloadMaxBytes: 16 * 1024,
   wsMessages: { max: 20, windowMs: 1_000 },
+  accountSocketsMax: 10,
   soundMaxBytes: 5 * 1024 * 1024,
   soundMaxDurationMs: 15_000,
   soundNameMaxLength: 60,

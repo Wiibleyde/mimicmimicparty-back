@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { isValidNickname } from "../../game/runtime/nickname";
 import { PLAYER_COLORS } from "../../game/runtime/room";
 import { errorContent, jsonContent, roomCodeSchema } from "../../http/openapi";
 import { limits } from "../../lib/limits";
@@ -11,11 +12,18 @@ const playerBody = {
   content: {
     "application/json": {
       schema: z.object({
-        nickname: z.string().trim().min(1).max(limits.nicknameMaxLength).optional().openapi({
-          example: "Alice",
-          description:
-            "Obligatoire pour un invité. Ignoré pour un joueur connecté, qui prend le pseudo de son compte",
-        }),
+        nickname: z
+          .string()
+          .trim()
+          .min(1)
+          .max(limits.nicknameMaxLength)
+          .refine(isValidNickname, "caractères de contrôle ou pseudo vide une fois normalisé")
+          .optional()
+          .openapi({
+            example: "Alice",
+            description:
+              "Obligatoire pour un invité. Ignoré pour un joueur connecté, qui prend le pseudo de son compte",
+          }),
         color: colorSchema.optional().openapi({
           description:
             "Unique dans la salle. Par défaut : `chart-1` à la création, première couleur libre pour rejoindre",
@@ -91,7 +99,13 @@ export const watchRoomRoute = createRoute({
       required: true,
       content: jsonContent(
         z.object({
-          nickname: z.string().trim().min(1).max(limits.nicknameMaxLength).optional(),
+          nickname: z
+            .string()
+            .trim()
+            .min(1)
+            .max(limits.nicknameMaxLength)
+            .refine(isValidNickname, "caractères de contrôle ou pseudo vide une fois normalisé")
+            .optional(),
         }),
       ),
     },

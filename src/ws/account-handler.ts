@@ -10,9 +10,9 @@ import { currentAccount, loadAccount, requireAccount } from "../modules/auth/mid
 import { accountService } from "../modules/auth/service";
 import { accountConnected, accountDisconnected, forwardAccountEvents } from "./account-broadcast";
 import { registerAccountSocket, releaseAccountSocket } from "./account-sockets";
-import { POLICY_VIOLATION } from "./handler";
 import { messageQuota } from "./message-quota";
 import { enforceSanctions, notifySubmissionReviews } from "./moderation-notices";
+import { POLICY_VIOLATION } from "./sockets";
 
 forwardAccountEvents();
 enforceSanctions();

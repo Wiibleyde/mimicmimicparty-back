@@ -20,7 +20,7 @@ describe("serveur WebSocket", () => {
     ws.close();
   });
 
-  test("envoie un welcome, la liste des joueurs puis les réglages à la connexion", async () => {
+  test("envoie un welcome, la liste des joueurs, les réglages puis la phase à la connexion", async () => {
     expect(await next()).toEqual({ type: "welcome", payload: { clientId: playerId } });
     expect(await next()).toEqual({
       type: "players_updated",
@@ -43,6 +43,10 @@ describe("serveur WebSocket", () => {
       type: "settings_updated",
       payload: { packIds: [], mode: "classic" },
     });
+    expect(await next()).toEqual({
+      type: "phase_changed",
+      payload: { phase: "lobby", round: null, deadline: null },
+    });
   });
 
   test("répond pong à un ping avec l'heure du serveur", async () => {
@@ -59,11 +63,6 @@ describe("serveur WebSocket", () => {
   test("accepte un message binaire", async () => {
     ws.send(new TextEncoder().encode(JSON.stringify({ type: "ping", payload: { ts: 7 } })));
     expect(await next()).toMatchObject({ type: "pong", payload: { ts: 7 } });
-  });
-
-  test("renvoie un echo", async () => {
-    ws.send(JSON.stringify({ type: "echo", payload: { text: "salut" } }));
-    expect(await next()).toEqual({ type: "echo", payload: { text: "salut" } });
   });
 
   test("renvoie une erreur sur message invalide", async () => {

@@ -12,11 +12,10 @@ import { audienceSnapshot } from "./audience-messages";
 import { parseAudienceMessage } from "./audience-parser";
 import { registerAudienceSocket, releaseAudienceSocket } from "./audience-sockets";
 import { voteErrors } from "./error-messages";
-import { POLICY_VIOLATION, REJOIN_TIMEOUT_MS } from "./handler";
 import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage } from "./message-telemetry";
 import type { AudienceClientMessage } from "./protocol";
-import { send, sendError } from "./sockets";
+import { POLICY_VIOLATION, REJOIN_TIMEOUT_MS, send, sendError } from "./sockets";
 import { voteRecorded } from "./vote-messages";
 
 type Member = { code: string; id: string; role: "spectator" | "overlay" };

@@ -62,6 +62,16 @@ describe("serveur WebSocket", () => {
     trent.ws.close();
   });
 
+  test("renvoie la phase lobby à un joueur qui revient quand la salle y est", async () => {
+    const host = roomManager.create("Wanda");
+    const messages = await rejoinMessages(host.room.code, host.sessionToken);
+    expect(messages.at(-1)).toEqual({
+      type: "phase_changed",
+      payload: { phase: "lobby", round: null, deadline: null },
+    });
+    roomManager.leave(host.room.code, host.playerId);
+  });
+
   test("renvoie la roue en cours, avec game_started au premier round, à un joueur qui revient", async () => {
     const host = roomManager.create("Uma");
     const guest = roomManager.join(host.room.code, "Victor");

@@ -76,6 +76,13 @@ describe("salle et compte", () => {
     },
   );
 
+  test("refuse à un invité le pseudo d'un compte suivi d'un caractère invisible", async () => {
+    findByPseudo.mockImplementation(async (pseudo) => (pseudo === "Alice" ? alice : null));
+    const res = await post("/rooms/create", { nickname: "Alice\u200b" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "NICKNAME_RESERVED" } });
+  });
+
   test("un connecté n'est pas bloqué par un invité au pseudo libre", async () => {
     const { code } = (await (await post("/rooms/create", { nickname: "Bob" })).json()) as Admission;
     const res = await post(`/rooms/${code}/join`, {}, true);

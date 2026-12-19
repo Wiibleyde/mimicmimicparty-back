@@ -2,7 +2,7 @@ import { getConnInfo } from "@hono/bun";
 import type { Context, MiddlewareHandler } from "hono";
 import { env } from "../../lib/env";
 import type { RateWindow } from "../../lib/limits";
-import { createClientIpResolver } from "../client-ip";
+import { createClientIpResolver, ipRateKey } from "../client-ip";
 import { errorBody } from "../errors";
 
 type Window = { count: number; resetAt: number };
@@ -22,7 +22,8 @@ function remoteAddress(c: Context) {
 
 function clientIp(c: Context): string | undefined {
   const headerValue = env.clientIpHeader ? c.req.header(env.clientIpHeader) : undefined;
-  return resolveClientIp(remoteAddress(c), headerValue);
+  const ip = resolveClientIp(remoteAddress(c), headerValue);
+  return ip && ipRateKey(ip);
 }
 
 /** `key` regroupe les requêtes comptées ensemble ; sans clé, la requête n'est pas limitée. */

@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { normalizeNickname } from "../../game/runtime/nickname";
 import type { PlayerAccount } from "../../game/runtime/room";
 import { avatarUrl } from "../auth/account-view";
 import type { AccountRepository } from "../auth/repository";
@@ -26,6 +27,7 @@ export async function playerIdentity(
     };
   }
   if (!nickname) return { ok: false, code: "NICKNAME_REQUIRED" };
-  if (await accounts.findByPseudo(nickname)) return { ok: false, code: "NICKNAME_RESERVED" };
+  if (await accounts.findByPseudo(normalizeNickname(nickname)))
+    return { ok: false, code: "NICKNAME_RESERVED" };
   return { ok: true, identity: { nickname } };
 }
