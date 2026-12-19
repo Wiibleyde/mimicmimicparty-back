@@ -20,14 +20,14 @@ describe("POST /submissions", () => {
     const res = await ctx.submit({
       file: new File(["fLaC"], "chat.mp3", { type: "audio/mpeg" }),
       category: "animaux",
-      source: " https://example.test/chat ",
+      source: " https://youtu.be/chat ",
     });
     expect(res.status).toBe(201);
     const body = (await res.json()) as { id: string };
     expect(body).toMatchObject({
       name: "Chat",
       category: "animaux",
-      source: "https://example.test/chat",
+      source: "https://youtu.be/chat",
       status: "PENDING",
       reviewComment: null,
       soundId: null,
@@ -70,6 +70,9 @@ describe("POST /submissions", () => {
   test.each([
     ["sans fichier", { file: "" }],
     ["sans nom", { name: " " }],
+    ["avec un lien hors YouTube et SoundCloud", { source: "https://example.test/chat" }],
+    ["avec un lien en http", { source: "http://youtube.com/watch?v=abc" }],
+    ["avec un sous-domaine trompeur", { source: "https://youtube.com.exemple.fr/x" }],
     ["avec une source trop longue", { source: "a".repeat(limits.submissionSourceMaxLength + 1) }],
   ])("refuse un envoi %s", async (_, fields) => {
     const res = await (await authorSetup()).submit(fields);
