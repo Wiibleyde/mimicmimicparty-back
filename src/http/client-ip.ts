@@ -54,3 +54,19 @@ export function warnMissingClientIp(
     "CLIENT_IP_HEADER is not set: behind a reverse proxy, every client shares the proxy's rate limit quota",
   );
 }
+
+/** Un client IPv6 dispose en général d'un /64 entier : la clé de limite de débit est ce préfixe. */
+export function ipRateKey(address: string): string {
+  if (isIP(address) !== 6) return address;
+  const canonical = new URL(`http://[${address.split("%")[0]}]`).hostname.slice(1, -1);
+  const [head = "", tail] = canonical.split("::");
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const fill =
+    tail === undefined ? [] : Array<string>(8 - headGroups.length - tailGroups.length).fill("0");
+  const groups = [...headGroups, ...fill, ...tailGroups];
+  if (groups.slice(0, 5).every((g) => Number.parseInt(g, 16) === 0) && groups[5] === "ffff") {
+    return canonical;
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
