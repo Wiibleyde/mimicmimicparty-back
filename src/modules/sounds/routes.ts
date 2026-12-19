@@ -33,6 +33,7 @@ export const addSoundErrors = {
   SILENT_SOUND: { status: 422, message: "Le son est muet" },
   NO_ONSET: { status: 422, message: "Aucune note détectée dans le son" },
   NAME_TAKEN: { status: 409, message: "Un son porte déjà ce nom" },
+  SERVER_BUSY: { status: 503, message: "Serveur occupé, réessaie dans un instant" },
 } as const satisfies Record<AddSoundError, { status: number; message: string }>;
 
 export const soundBodyLimit = bodyLimit({
