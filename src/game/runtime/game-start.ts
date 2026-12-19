@@ -31,12 +31,14 @@ export function createStartCommand({
     async start(
       code: string,
       playerId: string,
-      { rounds }: StartOptions = {},
+      { rounds, advance }: StartOptions = {},
     ): Promise<StartResult> {
       const checked = startable(code, playerId);
       if (!checked.ok) return checked;
-      const { packIds } = checked.room.settings;
-      const resolved = await soundCatalog.soundPool(packIds.length > 0 ? packIds : undefined);
+      const { settings, hostId, players } = checked.room;
+      const hostUserId = players.find((p) => p.id === hostId)?.userId ?? null;
+      const packIds = settings.packIds.length > 0 ? settings.packIds : undefined;
+      const resolved = await soundCatalog.soundPool(packIds, hostUserId);
       // La salle a pu changer pendant chaque lecture du catalogue (départ, second start_game).
       const afterPool = startable(code, playerId);
       if (!afterPool.ok) return afterPool;
@@ -62,7 +64,7 @@ export function createStartCommand({
       room.soundNames = soundNames;
       const playerIds = room.players.map((p) => p.id);
       const mystery = choices ? { order: playerIds.slice(0, mode.rounds), choices } : undefined;
-      dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds, mystery });
+      dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds, advance, mystery });
       return { ok: true, room };
     },
   };

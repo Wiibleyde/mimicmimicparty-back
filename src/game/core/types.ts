@@ -69,6 +69,8 @@ type MysteryGame = {
   choices: readonly (readonly string[])[];
 };
 
+export type AdvanceMode = "auto" | "manual";
+
 export type GameRound = {
   id: string;
   index: number;
@@ -93,6 +95,7 @@ export type GameState = {
   phase: Phase;
   mode: GameMode;
   rounds: number;
+  advance: AdvanceMode;
   playerIds: readonly string[];
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
@@ -116,6 +119,7 @@ export type GameEvent =
       soundIds: string[];
       rounds?: number;
       mystery?: MysteryGame;
+      advance?: AdvanceMode;
     }
   | { type: "ready"; playerId: string }
   | {

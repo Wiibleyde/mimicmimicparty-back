@@ -14,6 +14,7 @@ export function initialState(mode: GameMode): GameState {
     phase: "lobby",
     mode,
     rounds: mode.rounds,
+    advance: "auto",
     playerIds: [],
     soundIds: [],
     roundTotals: [],
@@ -28,13 +29,14 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
   switch (event.type) {
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
-      const { playerIds, soundIds, rounds = state.mode.rounds, mystery } = event;
+      const { playerIds, soundIds, rounds = state.mode.rounds, advance = "auto", mystery } = event;
       const fresh = {
         ...state,
         playerIds,
         soundIds,
         rounds,
         mystery,
+        advance,
         roundTotals: [],
         roundFavorites: [],
         funnyVotes: new Map<string, string>(),

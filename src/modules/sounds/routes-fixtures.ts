@@ -18,9 +18,10 @@ const beep = Float32Array.from({ length: 16_000 }, (_, i) =>
 export function routes(
   probe: AudioProcessor["probe"] = async () => ({ format: "wav", durationMs: 1000 }),
   setup?: Pick<AdminSetup, "auth" | "audit">,
+  repository = createMemorySoundRepository(),
 ) {
   const service = createSoundService({
-    repository: createMemorySoundRepository(),
+    repository,
     storage: createMemoryStorage(),
     audio: {
       probe,

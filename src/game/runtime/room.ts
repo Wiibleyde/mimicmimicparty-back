@@ -52,7 +52,7 @@ export type PackRefusal = "PACK_UNAVAILABLE" | "PACK_LOCKED";
 export type SoundPool = { ok: true; soundIds: string[] } | { ok: false; code: PackRefusal };
 
 export type SoundCatalog = {
-  soundPool(packIds?: readonly string[]): Promise<SoundPool>;
+  soundPool(packIds: readonly string[] | undefined, hostUserId: string | null): Promise<SoundPool>;
   referenceFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
   soundNames(ids: readonly string[]): Promise<Map<string, string>>;
 };

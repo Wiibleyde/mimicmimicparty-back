@@ -116,6 +116,10 @@ export function createFriendService({
       return friendships.filter((f) => f.status === "ACCEPTED").map((f) => f.otherId);
     },
 
+    blockedEitherWay(userId: string): Promise<string[]> {
+      return repository.blockedEitherWay(userId);
+    },
+
     async list(userId: string): Promise<FriendList> {
       const friendships = await repository.listFor(userId);
       const ids = (keep: (f: (typeof friendships)[number]) => boolean) =>

@@ -1,3 +1,4 @@
+import type { AdvanceMode } from "../core/types";
 import type { Admission, PackRefusal, Room } from "./room";
 
 export type JoinableRoomResult =
@@ -17,7 +18,7 @@ export type StartRefusal =
   | { ok: false; code: "NOT_ENOUGH_PLAYERS"; minPlayers: number }
   | { ok: false; code: "NOT_ENOUGH_SOUNDS"; available: number; required: number };
 
-export type StartOptions = { rounds?: number };
+export type StartOptions = { rounds?: number; advance?: AdvanceMode };
 
 export type StartResult = { ok: true; room: Room } | StartRefusal;
 

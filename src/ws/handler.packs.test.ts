@@ -61,7 +61,7 @@ describe("serveur WebSocket : packs de la partie", () => {
         message: "Un des packs choisis est payant, il n'est pas encore jouable",
       },
     });
-    expect(resolve).toHaveBeenCalledWith(["shop-pack"]);
+    expect(resolve).toHaveBeenCalledWith(["shop-pack"], null);
     expect(host.room.game.phase).toBe("lobby");
     resolve.mockRestore();
     quentin.ws.close();
