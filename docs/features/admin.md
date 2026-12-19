@@ -101,9 +101,10 @@ Seule une proposition `PENDING` se traite. Elle est d'abord réservée par une m
 `POST /rooms/{code}/reports`, authentifié par le `sessionToken` de la salle comme l'envoi d'une prise, limité à 10 par minute et par IP :
 
 - `{ target: { type: "PLAYER", playerId, roundId? }, reason, comment? }` : un joueur de la salle, pour son pseudo ou son imitation. Avec `roundId`, si la prise est encore en mémoire (de son envoi à la fin du round), elle est recopiée dans Garage (`reports/<id>.mp3`) jusqu'au traitement ;
+- `{ target: { type: "PLAYER", playerId, camera: true }, reason, comment? }` : la caméra d'un joueur (SCRUM-242). Aucune image n'est enregistrée et `roundId` est ignoré : le signalement ne garde que les pseudos, la salle et `camera: true`. Colonne booléenne plutôt qu'une nouvelle valeur de `targetType`, pour que la version précédente du back sache encore lire la file ;
 - `{ target: { type: "SOUND", soundId }, reason, comment? }` : un son joué dans cette partie.
 
-Un joueur n'a qu'un signalement ouvert par cible (même salle, même joueur et même round, ou même son) : un second répond 409 `ALREADY_REPORTED`.
+Un joueur n'a qu'un signalement ouvert par cible (même salle, même joueur et même round, même caméra, ou même son) : un second répond 409 `ALREADY_REPORTED`.
 
 Motifs : `OFFENSIVE_AUDIO`, `OFFENSIVE_NAME`, `CHEATING`, `OTHER`. Le signaleur et le joueur signalé sont enregistrés avec leur pseudo, et leur compte s'ils en ont un. Pour un son personnel, le compte signalé est celui de son auteur, qui ne peut pas supprimer le son avant la fin du traitement.
 

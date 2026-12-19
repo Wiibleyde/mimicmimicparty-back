@@ -143,6 +143,26 @@ describe("POST /rooms/{code}/reports", () => {
     expect((await ctx.report(target(crypto.randomUUID()))).status).toBe(409);
   });
 
+  test("signale la caméra sans rien conserver, en plus d'un signalement du joueur", async () => {
+    const ctx = await setup();
+    const { playerId } = ctx.host;
+    const camera = { type: "PLAYER", playerId, roundId: ROUND, camera: true };
+    const first = await ctx.report({ target: camera, reason: "OTHER" });
+    expect(first.status).toBe(201);
+    const id = await created(first);
+    expect(await ctx.repository.findById(id)).toMatchObject({
+      reportedNickname: "Alice",
+      camera: true,
+      roundId: null,
+      audioKey: null,
+    });
+    expect(await ctx.files.exists(`reports/${id}.mp3`)).toBe(false);
+    expect((await ctx.report({ target: camera, reason: "OTHER" })).status).toBe(409);
+    const name = { type: "PLAYER", playerId };
+    expect((await ctx.report({ target: name, reason: "OFFENSIVE_NAME" })).status).toBe(201);
+    expect((await ctx.resolve(id, { action: "DISMISS" })).status).toBe(200);
+  });
+
   test("supprime l'extrait vocal si le signalement n'est pas enregistré", async () => {
     const ctx = await setup();
     ctx.repository.create = async () => {

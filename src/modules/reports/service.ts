@@ -41,22 +41,23 @@ export function createReportService({
     room: NonNullable<ReturnType<Rooms["get"]>>,
     base: Omit<
       NewReport,
-      "targetType" | "soundId" | "reportedUserId" | "reportedNickname" | "roundId"
+      "targetType" | "soundId" | "reportedUserId" | "reportedNickname" | "roundId" | "camera"
     >,
     reporterId: string,
-    target: { playerId: string; roundId?: string },
+    { playerId, roundId, camera = false }: { playerId: string; roundId?: string; camera?: boolean },
   ): Promise<CreateReportResult> {
-    const reported = room.players.find((p) => p.id === target.playerId);
+    const reported = room.players.find((p) => p.id === playerId);
     if (!reported) return { ok: false, code: "PLAYER_NOT_FOUND" };
     if (reported.id === reporterId) return { ok: false, code: "CANNOT_REPORT_SELF" };
-    const audio = target.roundId && takes.recording(room.code, target.roundId, reported.id);
+    const audio = !camera && roundId && takes.recording(room.code, roundId, reported.id);
     const key = {
       roomCode: base.roomCode,
       reporterNickname: base.reporterNickname,
       targetType: "PLAYER" as const,
       reportedNickname: reported.nickname,
       soundId: null,
-      roundId: audio ? (target.roundId ?? null) : null,
+      roundId: audio ? roundId : null,
+      camera,
     };
     if (await repository.hasOpen(key)) return { ok: false, code: "ALREADY_REPORTED" };
     const audioKey = audio ? `${REPORT_AUDIO_PREFIX}${base.id}.mp3` : null;
@@ -111,6 +112,7 @@ export function createReportService({
         reportedNickname: null,
         soundId: target.soundId,
         roundId: null,
+        camera: false,
       };
       if (await repository.hasOpen(key)) return { ok: false, code: "ALREADY_REPORTED" };
       const reportedUserId = (await sounds.ownerId(target.soundId)) ?? null;

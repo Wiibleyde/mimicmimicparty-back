@@ -16,6 +16,7 @@ export type Report = {
   soundId: string | null;
   roomCode: string;
   roundId: string | null;
+  camera: boolean;
   reason: ReportReason;
   comment: string | null;
   audioKey: string | null;
@@ -43,11 +44,17 @@ export const isHandleable = (
 
 export type ReportTargetKey = Pick<
   Report,
-  "roomCode" | "reporterNickname" | "targetType" | "reportedNickname" | "soundId" | "roundId"
+  | "roomCode"
+  | "reporterNickname"
+  | "targetType"
+  | "reportedNickname"
+  | "soundId"
+  | "roundId"
+  | "camera"
 >;
 
 type ReportTarget =
-  | { type: "PLAYER"; playerId: string; roundId?: string }
+  | { type: "PLAYER"; playerId: string; roundId?: string; camera?: boolean }
   | { type: "SOUND"; soundId: string };
 
 export type CreateReportInput = {

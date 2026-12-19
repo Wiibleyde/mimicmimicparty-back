@@ -13,6 +13,10 @@ export const createReportSchema = z
           description:
             "Round de l'imitation signalée : la prise est conservée si elle est encore en mémoire (phase `reveal`)",
         }),
+        camera: z.boolean().optional().openapi({
+          description:
+            "Signale la caméra du joueur. `roundId` est alors ignoré, rien n'est conservé",
+        }),
       }),
       z.object({ type: z.literal("SOUND"), soundId: z.uuid() }),
     ]),
@@ -32,6 +36,7 @@ export const reportSchema = z
     soundId: z.uuid().nullable(),
     roomCode: z.string(),
     roundId: z.string().nullable(),
+    camera: z.boolean().openapi({ description: "Signalement de la caméra du joueur" }),
     reason: z.enum(REPORT_REASONS),
     comment: z.string().nullable(),
     status: z.enum(REPORT_STATUSES),
