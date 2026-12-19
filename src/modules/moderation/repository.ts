@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { type Page, type PageQuery, skipTake } from "../../lib/pagination";
 import type { NewSanction, Sanction, UserRecord, UserSummary } from "./types";
 
@@ -6,7 +6,7 @@ export interface ModerationRepository {
   searchUsers(query: string | undefined, page: PageQuery): Promise<Page<UserSummary>>;
   findUser(id: string): Promise<UserRecord | null>;
   listSanctions(userId: string): Promise<Sanction[]>;
-  /** Enregistre la sanction et l'état courant du compte ; un ban supprime aussi ses sessions. */
+  /** Enregistre la sanction et l'état courant du compte ; un ban supprime aussi ses sessions. Une sanction en cours plus longue est gardée. */
   applySanction(sanction: NewSanction, now: Date): Promise<Sanction>;
   liftRestrictions(userId: string): Promise<boolean>;
   mutedUntil(userId: string): Promise<Date | null>;
@@ -33,9 +33,25 @@ function searchWhere(query: string | undefined) {
   };
 }
 
-function restriction({ type, expiresAt }: NewSanction, now: Date) {
-  if (type === "BAN") return { bannedAt: now, bannedUntil: expiresAt };
-  if (type === "MUTE") return { mutedUntil: expiresAt };
+/** Le `where` écarte une sanction en cours qui finit plus tard : la plus longue reste. */
+function restriction(
+  { userId, type, expiresAt }: NewSanction,
+  now: Date,
+): Prisma.UserUpdateManyArgs | undefined {
+  const before = { lt: expiresAt ?? undefined };
+  if (type === "BAN") {
+    const shorter = expiresAt ? { OR: [{ bannedAt: null }, { bannedUntil: before }] } : {};
+    return {
+      where: { id: userId, ...shorter },
+      data: { bannedAt: now, bannedUntil: expiresAt },
+    };
+  }
+  if (type === "MUTE") {
+    return {
+      where: { id: userId, OR: [{ mutedUntil: null }, { mutedUntil: before }] },
+      data: { mutedUntil: expiresAt },
+    };
+  }
   return undefined;
 }
 
@@ -70,7 +86,7 @@ export function createPrismaModerationRepository(prisma: PrismaClient): Moderati
       const state = restriction(sanction, now);
       const [created] = await prisma.$transaction([
         prisma.sanction.create({ data: sanction }),
-        ...(state ? [prisma.user.update({ where: { id: sanction.userId }, data: state })] : []),
+        ...(state ? [prisma.user.updateMany(state)] : []),
         ...(sanction.type === "BAN"
           ? [prisma.session.deleteMany({ where: { userId: sanction.userId } })]
           : []),
