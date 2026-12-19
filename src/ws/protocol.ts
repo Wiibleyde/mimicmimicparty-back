@@ -77,6 +77,9 @@ export type PhaseRound = {
   vote: PhaseVote | null;
 };
 
+/** Envoyé seulement si le chat vocal est configuré. `open` : les joueurs peuvent parler dans cette phase. */
+export type VoiceState = { open: boolean };
+
 export type ClientMessage =
   | { type: "ping"; payload: { ts: number } }
   | { type: "rejoin"; payload: { code: string; sessionToken: string } }
@@ -113,6 +116,7 @@ export type ServerMessage =
       payload: { hostId: string; players: Player[] };
     }
   | { type: "settings_updated"; payload: RoomSettings }
+  | { type: "voice_state"; payload: VoiceState }
   | { type: "spectators_updated"; payload: { count: number } }
   | { type: "player_disconnected"; payload: { playerId: string } }
   | { type: "player_reconnected"; payload: { playerId: string } }

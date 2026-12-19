@@ -25,6 +25,10 @@ export function settingsUpdated({ settings }: Room): ServerMessage {
   return { type: "settings_updated", payload: settings };
 }
 
+export function voiceState(_room: Room): ServerMessage {
+  return { type: "voice_state", payload: { open: true } };
+}
+
 function phaseChanged(room: Room, viewerId: string): ServerMessage {
   const { phase, round, rounds, mode } = room.game;
   const soundId = hidesSound(room, viewerId) ? null : (round?.soundId ?? null);

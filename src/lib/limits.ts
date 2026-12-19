@@ -43,6 +43,7 @@ export const limits = {
   takeAudioMaxBytes: 512 * 1024,
   takeUploadRate: { max: 30, windowMs: MINUTE_MS },
   takeTranscodesMax: 4,
+  voiceRate: { max: 60, windowMs: MINUTE_MS },
   replayTakesPerRound: 2,
   replayPositionMaxMs: 60_000,
   maxRounds: 10,
