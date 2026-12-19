@@ -17,9 +17,9 @@ const played: Step[] = [
   ready("b"),
   ready("c"),
   "tick",
-  submit("a"),
-  submit("b"),
-  submit("c"),
+  submit("a", 100, 0),
+  submit("b", 100, 0),
+  submit("c", 100, 0),
 ];
 const vote = (playerId: string, targetId: string): GameEvent => ({
   type: "funny_vote",

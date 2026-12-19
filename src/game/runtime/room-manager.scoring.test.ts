@@ -46,6 +46,14 @@ describe("scoring des prises", () => {
     rooms.leave(room.code, bobId);
   });
 
+  test("garde le retard moyen des attaques pour les titres de fin de partie", async () => {
+    const late = { ...reference, onsets: reference.onsets.map((onset) => onset + 400) };
+    const { rooms, room, aliceId, bobId } = await revealingRoom(() => 0, {}, late);
+    expect(room.game.round?.offsetsMs).toEqual({ [aliceId]: 400, [bobId]: 400 });
+    rooms.leave(room.code, aliceId);
+    rooms.leave(room.code, bobId);
+  });
+
   test("ne recalcule pas le score d'une soumission répétée", async () => {
     const rooms = testRoomManager({
       mode: { ...quickMode, durations: { ...quickMode.durations, imitatingMs: 60_000 } },

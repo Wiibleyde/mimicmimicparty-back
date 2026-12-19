@@ -292,6 +292,7 @@ describe("phases de la partie", () => {
       soundIds: [],
       roundTotals: [],
       roundFavorites: [],
+      roundTakes: [],
       funnyVotes: new Map(),
       titles: [],
     });

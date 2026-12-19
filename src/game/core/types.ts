@@ -1,7 +1,7 @@
 import type { SoundFeatures } from "../scoring/features";
 import type { TakeScore } from "../scoring/take";
 import type { RoundTotals } from "./leaderboard";
-import type { GameTitle } from "./titles";
+import type { GameTitle, RoundTakes } from "./titles";
 import type { WheelRuleId } from "./wheel-rules";
 
 export type Phase =
@@ -60,6 +60,7 @@ export type GameRound = {
   startAt?: number;
   deadline?: number;
   scores: Readonly<Record<string, TakeScore>>;
+  offsetsMs: Readonly<Record<string, number | null>>;
   chain?: ChainState;
 };
 
@@ -71,6 +72,7 @@ export type GameState = {
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
   roundFavorites: readonly RoundTotals[];
+  roundTakes: readonly RoundTakes[];
   funnyVotes: ReadonlyMap<string, string>;
   titles: readonly GameTitle[];
   round?: GameRound;
@@ -90,6 +92,8 @@ export type GameEvent =
       playerId: string;
       durationMs: number;
       score: TakeScore;
+      /** Retard moyen des attaques sur le son écouté, négatif en avance. */
+      offsetMs?: number | null;
       chain?: ChainSubmission;
     }
   | { type: "player_left"; playerId: string }
