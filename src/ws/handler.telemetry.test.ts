@@ -35,6 +35,7 @@ describe("traces et métriques WebSocket", () => {
     await nextMessage();
     await nextMessage();
     await nextMessage();
+    await nextMessage();
     return { ws, nextMessage, code: room.code, playerId };
   }
 

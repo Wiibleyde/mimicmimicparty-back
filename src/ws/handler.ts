@@ -77,7 +77,6 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       send(ws, playersUpdated(room));
       send(ws, settingsUpdated(room));
       if (isWatchable(room)) send(ws, spectatorsUpdated(room));
-      if (room.game.phase === "lobby") return;
       for (const message of phaseMessages(room, playerId)) send(ws, message);
     }
 

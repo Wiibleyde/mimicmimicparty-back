@@ -60,9 +60,7 @@ export async function openClient(token: string) {
 
 export async function openClientInRoom(token: string) {
   const client = await openClient(token);
-  await client.next();
-  await client.next();
-  await client.next();
+  for (let i = 0; i < 4; i++) await client.next();
   return client;
 }
 
