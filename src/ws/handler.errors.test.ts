@@ -2,8 +2,8 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { errorReporter } from "../infra/sentry";
 import { limits } from "../lib/limits";
 import { roomManager } from "../modules/rooms/manager";
-import { POLICY_VIOLATION } from "./handler";
 import { catalog, closeCodeAfter, openClientInRoom, useWsServer } from "./handler-fixtures";
+import { POLICY_VIOLATION } from "./sockets";
 
 describe("serveur WebSocket", () => {
   useWsServer();

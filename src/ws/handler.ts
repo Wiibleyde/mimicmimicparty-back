@@ -20,10 +20,14 @@ import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
 import { parseClientMessage } from "./protocol";
 import { forwardRoomEvents } from "./room-broadcast";
 import { phaseMessages, playersUpdated, settingsUpdated } from "./room-messages";
-import { registerSocket, releaseSocket, send, sendError } from "./sockets";
-
-export const POLICY_VIOLATION = 1008;
-export const REJOIN_TIMEOUT_MS = 10_000;
+import {
+  POLICY_VIOLATION,
+  REJOIN_TIMEOUT_MS,
+  registerSocket,
+  releaseSocket,
+  send,
+  sendError,
+} from "./sockets";
 
 forwardRoomEvents();
 

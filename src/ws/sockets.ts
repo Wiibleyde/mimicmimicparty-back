@@ -2,6 +2,9 @@ import type { WSContext } from "hono/ws";
 import type { Room } from "../game/runtime/room";
 import { type ErrorCode, type ServerMessage, serialize } from "./protocol";
 
+export const POLICY_VIOLATION = 1008;
+export const REJOIN_TIMEOUT_MS = 10_000;
+
 const socketsByPlayer = new Map<string, WSContext>();
 
 export function send(ws: WSContext, message: ServerMessage) {
