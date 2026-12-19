@@ -15,9 +15,12 @@ export function audiencePlayers(room: Room): ServerMessage {
   });
 }
 
-/** Les autres modes cachent des informations à certains joueurs : rien n'en sort vers le public. */
+/**
+ * Les autres modes cachent des informations à certains joueurs : rien n'en sort vers le public.
+ * Les joueurs n'acceptent la conservation de leurs prises que pour la salle : pas de `replay_takes`.
+ */
 export const audiencePhaseMessages = (room: Room): ServerMessage[] =>
-  isWatchable(room) ? phaseMessages(room, "") : [];
+  isWatchable(room) ? phaseMessages(room, "").filter(({ type }) => type !== "replay_takes") : [];
 
 export const audienceSnapshot = (room: Room): ServerMessage[] => [
   audiencePlayers(room),

@@ -62,6 +62,17 @@ describe("vote du public par WebSocket", () => {
     for (const { ws } of [host, first, second]) ws.close();
   });
 
+  test("en fin de partie, le public reçoit les titres mais pas les prises conservées", async () => {
+    const { room } = votingRoom();
+    room.game = { ...room.game, phase: "finished" };
+    const spectator = await watch(room.code).open();
+    await spectator.waitForType("titles");
+    spectator.send({ type: "ping", payload: { ts: 1 } });
+    await spectator.waitForType("pong");
+    expect(spectator.all("replay_takes")).toHaveLength(0);
+    spectator.ws.close();
+  });
+
   test("une session qui se reconnecte retrouve son vote et ne vote pas deux fois", async () => {
     const { room, hostId, bobId, roundId } = votingRoom();
     roomManager.openVote(room.code, hostId, roundId, 60_000);

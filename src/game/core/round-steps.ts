@@ -2,7 +2,7 @@ import { tallyFavorites } from "./favorites";
 import { mysteryPoints } from "./mystery-scoring";
 import { revealedPlayerId, ruledScores } from "./selectors";
 import { shuffle } from "./shuffle";
-import { awardTitles } from "./titles";
+import { awardTitles, roundTakes } from "./titles";
 import type { GameRound, GameState, Phase, Transition, TransitionContext } from "./types";
 import { voteCandidateIds } from "./vote-selectors";
 import { drawRule } from "./wheel-rules";
@@ -50,6 +50,7 @@ export function spin(state: GameState, index: number, ctx: TransitionContext): T
     maxRevealIndex: 0,
     favorites: new Map(),
     scores: {},
+    offsetsMs: {},
     startAt: ctx.now,
     deadline: ctx.now + wheelMs,
     chain:
@@ -107,6 +108,7 @@ export function results(state: GameState, round: GameRound, ctx: TransitionConte
     ...state,
     roundTotals: [...state.roundTotals, totals],
     roundFavorites: [...state.roundFavorites, tallyFavorites(round, state.playerIds)],
+    roundTakes: [...state.roundTakes, roundTakes(round)],
   };
   const delayMs = state.advance === "manual" ? undefined : resultsMs;
   const deadline = delayMs === undefined ? undefined : ctx.now + resultsMs;
@@ -152,6 +154,6 @@ export function funnyVote(state: GameState, round: GameRound, ctx: TransitionCon
 }
 
 export function finish(state: GameState, round: GameRound, ctx: TransitionContext) {
-  const titles = awardTitles(state.funnyVotes, state.playerIds);
+  const titles = awardTitles(state);
   return enter({ ...state, titles }, "finished", { ...round, deadline: undefined }, ctx);
 }

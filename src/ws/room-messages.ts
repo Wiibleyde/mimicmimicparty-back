@@ -72,6 +72,11 @@ export function readyProgress({ game }: Room): ServerMessage | undefined {
   return { type: "ready_progress", payload: { roundId: game.round.id, ...readyCounts(game) } };
 }
 
+export const replayTakes = ({ code }: Room): ServerMessage => ({
+  type: "replay_takes",
+  payload: { takes: takeService.replays.list(code) },
+});
+
 /** `phase_changed` dépend du destinataire en Son mystère : il se construit par joueur. */
 export function phaseMessages(room: Room, viewerId: string): ServerMessage[] {
   const { phase, round, playerIds } = room.game;
@@ -100,6 +105,7 @@ export function phaseMessages(room: Room, viewerId: string): ServerMessage[] {
   }
   if (phase === "finished") {
     messages.push({ type: "titles", payload: { titles: [...room.game.titles] } });
+    messages.push(replayTakes(room));
   }
   return messages;
 }

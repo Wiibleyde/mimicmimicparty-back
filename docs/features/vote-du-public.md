@@ -17,7 +17,7 @@ Le mode `public_vote` (`src/game/modes/public-vote.ts`) reprend les durées et l
 | `src/ws/throttle-by-room.ts`               | Limite de fréquence d'une diffusion (premier envoi, puis regroupement) |
 
 1. `POST /rooms/{code}/watch { nickname? }` donne `{ code, spectatorId, nickname, sessionToken }`, à tout moment de la partie. Sans compte, pseudo facultatif, jamais diffusé aux autres.
-2. Le client ouvre `/ws/watch` et envoie `rejoin { code, sessionToken }` dans les 10 s. Il reçoit `welcome`, `players_updated`, `settings_updated`, `spectators_updated` et l'état de la phase, puis les mêmes phases et résultats que les joueurs.
+2. Le client ouvre `/ws/watch` et envoie `rejoin { code, sessionToken }` dans les 10 s. Il reçoit `welcome`, `players_updated`, `settings_updated`, `spectators_updated` et l'état de la phase, puis les mêmes phases et résultats que les joueurs, sauf `replay_takes` et `replay_state` : les prises conservées restent dans la salle.
 
 Refus de la place : `ROOM_NOT_FOUND`, `NOT_WATCHABLE` (la salle n'est pas en mode Public vote), `SPECTATORS_FULL`.
 
