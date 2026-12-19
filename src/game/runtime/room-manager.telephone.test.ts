@@ -43,7 +43,11 @@ describe("mode Téléphone arabe", () => {
 
   test("refuse de lancer une chaîne à moins de 3 joueurs", async () => {
     const { rooms, room, hostId } = telephoneLobby(["Bob"]);
-    expect(await rooms.start(room.code, hostId)).toEqual({ ok: false, code: "NOT_ENOUGH_PLAYERS" });
+    expect(await rooms.start(room.code, hostId)).toEqual({
+      ok: false,
+      code: "NOT_ENOUGH_PLAYERS",
+      minPlayers: 3,
+    });
     expect(room.game.phase).toBe("lobby");
   });
 

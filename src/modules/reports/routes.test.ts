@@ -9,7 +9,7 @@ import { createReportService } from "./service";
 const ROUND = "00000000-0000-4000-8000-0000000000c1";
 const SOUND = "00000000-0000-4000-8000-0000000000d1";
 
-async function setup({ soundUpdateFails = false } = {}) {
+async function setup({ soundUpdateFails = false, ownedSound = false } = {}) {
   const moderation = await moderationSetup();
   const rooms = testRoomManager();
   const host = rooms.create("Alice", undefined, {
@@ -39,6 +39,7 @@ async function setup({ soundUpdateFails = false } = {}) {
         deactivated.push(id);
         return { ok: true, sound: {} as never };
       },
+      ownerId: async () => (ownedSound ? moderation.player.id : null),
     },
   });
   const router = createReportRoutes({ reports: service, auth: moderation.auth });
@@ -239,6 +240,20 @@ describe("POST /admin/reports/{id}/resolve", () => {
       sanction: { type: "WARNING", reason: "Triche" },
     });
     expect(await res.json()).toMatchObject({ status: "RESOLVED" });
+    expect(ctx.sanctioned).toMatchObject([{ userId: ctx.player.id, type: "WARNING" }]);
+  });
+
+  test("sanctionne l'auteur d'un son personnel signalé", async () => {
+    const ctx = await setup({ ownedSound: true });
+    const id = await created(
+      await ctx.report({ target: { type: "SOUND", soundId: SOUND }, reason: "OFFENSIVE_AUDIO" }),
+    );
+    expect(await ctx.repository.findById(id)).toMatchObject({ reportedUserId: ctx.player.id });
+    const res = await ctx.resolve(id, {
+      action: "SANCTION",
+      sanction: { type: "WARNING", reason: "Son offensant" },
+    });
+    expect(res.status).toBe(200);
     expect(ctx.sanctioned).toMatchObject([{ userId: ctx.player.id, type: "WARNING" }]);
   });
 

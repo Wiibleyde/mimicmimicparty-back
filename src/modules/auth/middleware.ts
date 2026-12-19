@@ -34,3 +34,5 @@ export function currentAccount(c: Context): Account {
   if (!account) throw new HTTPException(401, { message: "Connexion requise" });
   return account;
 }
+
+export const accountRateKey = (c: Context) => c.get("account")?.id;

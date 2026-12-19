@@ -18,7 +18,7 @@ export function createUser(role: Role = "PLAYER") {
   });
 }
 
-export function createSound(active = true) {
+export function createSound(active = true, ownerId: string | null = null) {
   const tag = uniqueTag();
   return prisma.sound.create({
     data: {
@@ -30,6 +30,7 @@ export function createSound(active = true) {
       features: {},
       featuresVersion: 1,
       active,
+      ownerId,
     },
   });
 }

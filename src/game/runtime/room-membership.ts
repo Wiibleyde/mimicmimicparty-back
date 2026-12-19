@@ -125,6 +125,7 @@ export function createRoomMembership({
         settings: { packIds: [], mode: mode.id },
         game: initialState(mode),
         references: new Map(),
+        soundNames: new Map(),
       };
       rooms.set(code, room);
       return admit(room, host);

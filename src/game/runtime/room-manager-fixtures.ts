@@ -19,6 +19,7 @@ export const take: SoundFeatures = { ...reference, onsets: [0, 300] };
 export const catalog: SoundCatalog = {
   soundPool: async () => ({ ok: true, soundIds: ["sound-a", "sound-b", "sound-c"] }),
   referenceFeatures: async (ids) => new Map(ids.map((id) => [id, reference])),
+  soundNames: async (ids) => new Map(ids.map((id) => [id, `Nom de ${id}`])),
 };
 
 export type TestOptions = Parameters<typeof createRoomManager>[1] & {

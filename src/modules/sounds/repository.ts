@@ -26,6 +26,7 @@ type NewFeatures = { features: SoundFeatures; featuresVersion: number; durationM
 type NewSound = Omit<SoundSummary, "active" | "packs" | "createdAt" | "updatedAt"> & {
   features: SoundFeatures;
   fileHash: string;
+  ownerId: string | null;
 };
 
 export type SoundPatch = Partial<Pick<SoundSummary, "name" | "aliases" | "category" | "active">>;
@@ -35,17 +36,25 @@ export interface SoundRepository {
   list(filters: SoundFilters, query: PageQuery): Promise<Page<SoundSummary>>;
   listCategories(): Promise<string[]>;
   findById(id: string): Promise<SoundSummary | null>;
+  /** `null` : son de la bibliothèque, `undefined` : son inconnu. */
+  findOwnerId(id: string): Promise<string | null | undefined>;
   updateFeatures(id: string, data: NewFeatures): Promise<SoundSummary | null>;
   listActiveIds(): Promise<string[]>;
   findFeatures(ids: readonly string[]): Promise<Map<string, SoundFeatures>>;
+  findNames(ids: readonly string[]): Promise<Map<string, string>>;
   findByName(name: string): Promise<SoundSummary | null>;
   hasFileHash(fileHash: string): Promise<boolean>;
   update(id: string, patch: SoundPatch): Promise<SoundSummary | null>;
 }
 
+const library = { ownerId: null } satisfies Prisma.SoundWhereInput;
+const officialPack = { pack: { ownerId: null } } satisfies Prisma.PackSoundWhereInput;
+
 const summaryArgs = {
-  omit: { features: true, fileHash: true },
-  include: { packs: { select: { pack: { select: { id: true, name: true } } } } },
+  omit: { features: true, fileHash: true, ownerId: true },
+  include: {
+    packs: { where: officialPack, select: { pack: { select: { id: true, name: true } } } },
+  },
 } as const;
 
 const toSummary = <T extends { packs: { pack: { id: string; name: string } }[] }>({
@@ -54,7 +63,8 @@ const toSummary = <T extends { packs: { pack: { id: string; name: string } }[] }
 }: T) => ({ ...sound, packs: packs.map(({ pack }) => pack) });
 
 const filtersWhere = ({ packId, category, active }: SoundFilters): Prisma.SoundWhereInput => ({
-  ...(packId && { packs: { some: { packId } } }),
+  ...library,
+  ...(packId && { packs: { some: { ...officialPack, packId } } }),
   ...(category && { category }),
   ...(active !== undefined && { active }),
 });
@@ -102,7 +112,7 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
     },
     async listCategories() {
       const rows = await prisma.sound.findMany({
-        where: { category: { not: null } },
+        where: { ...library, category: { not: null } },
         select: { category: true },
         distinct: ["category"],
         orderBy: { category: "asc" },
@@ -110,7 +120,10 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
       return rows.flatMap(({ category }) => category ?? []);
     },
     async listActiveIds() {
-      const sounds = await prisma.sound.findMany({ where: { active: true }, select: { id: true } });
+      const sounds = await prisma.sound.findMany({
+        where: { ...library, active: true },
+        select: { id: true },
+      });
       return sounds.map((sound) => sound.id);
     },
     async findFeatures(ids) {
@@ -120,19 +133,30 @@ export function createPrismaSoundRepository(prisma: PrismaClient): SoundReposito
       });
       return validReferences(sounds);
     },
+    async findNames(ids) {
+      const sounds = await prisma.sound.findMany({
+        where: { id: { in: [...ids] } },
+        select: { id: true, name: true },
+      });
+      return new Map(sounds.map(({ id, name }) => [id, name]));
+    },
     async findById(id) {
       const sound = await prisma.sound.findUnique({ where: { id }, ...summaryArgs });
       return sound && toSummary(sound);
     },
+    async findOwnerId(id) {
+      const sound = await prisma.sound.findUnique({ where: { id }, select: { ownerId: true } });
+      return sound?.ownerId;
+    },
     async findByName(name) {
       const sound = await prisma.sound.findFirst({
-        where: { name: { equals: name, mode: "insensitive" } },
+        where: { ...library, name: { equals: name, mode: "insensitive" } },
         ...summaryArgs,
       });
       return sound && toSummary(sound);
     },
     async hasFileHash(fileHash) {
-      return (await prisma.sound.count({ where: { fileHash }, take: 1 })) > 0;
+      return (await prisma.sound.count({ where: { ...library, fileHash }, take: 1 })) > 0;
     },
     update(id, patch) {
       return updateOrNull(() =>

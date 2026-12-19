@@ -1,5 +1,7 @@
 import { isTurnPhase } from "./chain-selectors";
 import { chainPlayerLeft, chainTimeout } from "./chain-steps";
+import { isBeforeGuessing, nextRoundIndex } from "./mystery-selectors";
+import { mysteryPlayerLeft, mysteryTimeout } from "./mystery-steps";
 import {
   finish,
   funnyVote,
@@ -21,8 +23,10 @@ export const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
   playerIds.every((id) => round.skippedIds.has(id) || round.takeDurationsMs.has(id));
 
 export function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
-  const chained = round.chain && chainTimeout(state, round, round.chain, ctx);
-  if (chained) return chained;
+  const special =
+    (round.chain && chainTimeout(state, round, round.chain, ctx)) ||
+    (round.mystery && mysteryTimeout(state, round, ctx));
+  if (special) return special;
   switch (state.phase) {
     case "wheel":
       return load(state, round, ctx);
@@ -38,10 +42,12 @@ export function onTimeout(state: GameState, round: GameRound, ctx: TransitionCon
       return startReveals(state, round, ctx);
     case "reveal":
       return reveal(state, round, round.revealIndex + 1, ctx);
-    case "results":
-      if (round.index + 1 < state.rounds) return spin(state, round.index + 1, ctx);
+    case "results": {
+      const index = nextRoundIndex(state, round.index + 1);
+      if (index !== null) return spin(state, index, ctx);
       if (state.playerIds.length < 2) return finish(state, round, ctx);
       return funnyVote(state, round, ctx);
+    }
     case "funny_vote":
       return finish(state, round, ctx);
     default:
@@ -61,6 +67,9 @@ export function onPlayerLeft(
   const round = { ...state.round, skippedIds };
   if (round.chain && isTurnPhase(state.phase)) {
     return chainPlayerLeft(state, left, round, round.chain, playerId, ctx);
+  }
+  if (round.mystery && (isBeforeGuessing(state.phase) || state.phase === "guessing")) {
+    return mysteryPlayerLeft(state, left, round, round.mystery, playerId, ctx);
   }
   if (state.phase === "loading") {
     const readyIds = new Set([...round.readyIds].filter((id) => id !== playerId));

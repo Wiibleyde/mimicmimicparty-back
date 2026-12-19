@@ -10,6 +10,7 @@ export type Phase =
   | "loading"
   | "listening"
   | "imitating"
+  | "guessing"
   | "reveal"
   | "results"
   | "funny_vote"
@@ -17,11 +18,21 @@ export type Phase =
 
 export type GameModeId = "classic" | "telephone" | "public_vote" | "mystery";
 
+/** Son mystère : durée de la devinette, nombre de choix et barème des points. */
+export type MysteryRules = {
+  guessingMs: number;
+  choiceCount: number;
+  guesserMaxPoints: number;
+  guesserMinPoints: number;
+  imitatorMaxPoints: number;
+};
+
 export type GameMode = {
   id: GameModeId;
   rounds: number;
   minPlayers: number;
   uniqueSounds: boolean;
+  mystery?: MysteryRules;
   durations: {
     wheelMs: number;
     listeningMs: number;
@@ -44,6 +55,22 @@ export type ChainState = {
   audioIds: ReadonlySet<string>;
 };
 
+type MysteryGuess = { choice: number; at: number };
+
+/** `choices` : sons proposés aux devineurs, dans l'ordre affiché ; le son du round en fait partie. */
+export type MysteryRound = {
+  imitatorId: string;
+  choices: readonly string[];
+  guesses: ReadonlyMap<string, MysteryGuess>;
+};
+
+type MysteryGame = {
+  order: readonly string[];
+  choices: readonly (readonly string[])[];
+};
+
+export type AdvanceMode = "auto" | "manual";
+
 export type GameRound = {
   id: string;
   index: number;
@@ -62,12 +89,14 @@ export type GameRound = {
   scores: Readonly<Record<string, TakeScore>>;
   offsetsMs: Readonly<Record<string, number | null>>;
   chain?: ChainState;
+  mystery?: MysteryRound;
 };
 
 export type GameState = {
   phase: Phase;
   mode: GameMode;
   rounds: number;
+  advance: AdvanceMode;
   playerIds: readonly string[];
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
@@ -75,6 +104,7 @@ export type GameState = {
   roundTakes: readonly RoundTakes[];
   funnyVotes: ReadonlyMap<string, string>;
   titles: readonly GameTitle[];
+  mystery?: MysteryGame;
   round?: GameRound;
 };
 
@@ -85,7 +115,14 @@ export type ChainSubmission = {
 };
 
 export type GameEvent =
-  | { type: "start"; playerIds: string[]; soundIds: string[]; rounds?: number }
+  | {
+      type: "start";
+      playerIds: string[];
+      soundIds: string[];
+      rounds?: number;
+      mystery?: MysteryGame;
+      advance?: AdvanceMode;
+    }
   | { type: "ready"; playerId: string }
   | {
       type: "submit";
@@ -95,6 +132,7 @@ export type GameEvent =
       /** Retard moyen des attaques sur le son écouté, négatif en avance. */
       offsetMs?: number | null;
       chain?: ChainSubmission;
+      hasAudio?: boolean;
     }
   | { type: "player_left"; playerId: string }
   | { type: "play_again" }
@@ -102,6 +140,7 @@ export type GameEvent =
   | { type: "reveal_player"; playerId: string }
   | { type: "favorite"; playerId: string; targetId: string }
   | { type: "funny_vote"; playerId: string; targetId: string }
+  | { type: "guess"; playerId: string; choice: number }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 type Effect =

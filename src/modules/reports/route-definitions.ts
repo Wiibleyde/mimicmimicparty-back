@@ -98,7 +98,7 @@ export const resolveReportRoute = createRoute({
     409: { description: "`REPORT_ALREADY_HANDLED`", content: errorContent },
     422: {
       description:
-        "`NOTHING_TO_DELETE` (aucun contenu conservé) ou `TARGET_NOT_SANCTIONABLE` (invité ou son)",
+        "`NOTHING_TO_DELETE` (aucun contenu conservé) ou `TARGET_NOT_SANCTIONABLE` (invité ou son de la bibliothèque)",
       content: errorContent,
     },
   },

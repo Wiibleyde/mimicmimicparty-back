@@ -80,6 +80,27 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse l'enchaînement de start_game et refuse une valeur invalide", () => {
+    for (const advance of ["auto", "manual"] as const) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { advance } })),
+      ).toEqual({ ok: true, message: { type: "start_game", payload: { advance } } });
+    }
+    expect(
+      parseClientMessage(
+        JSON.stringify({ type: "start_game", payload: { rounds: 2, advance: "manual" } }),
+      ),
+    ).toEqual({
+      ok: true,
+      message: { type: "start_game", payload: { rounds: 2, advance: "manual" } },
+    });
+    for (const advance of ["manuel", 1, true, ""]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "start_game", payload: { advance } })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
   test("parse le mode de jeu de update_settings, seul ou avec les packs", () => {
     const valid: Partial<RoomSettings>[] = [
       { mode: "mystery" },
@@ -103,6 +124,19 @@ describe("parseClientMessage", () => {
       expect(
         parseClientMessage(JSON.stringify({ type: "update_settings", payload })),
       ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
+  test("parse une réponse du Son mystère et refuse un choix non entier", () => {
+    const payload = { roundId: "r1", choice: 2 };
+    expect(parseClientMessage(JSON.stringify({ type: "guess", payload }))).toEqual({
+      ok: true,
+      message: { type: "guess", payload },
+    });
+    for (const invalid of [{ roundId: "r1", choice: 1.5 }, { roundId: "r1" }, { choice: 0 }]) {
+      expect(parseClientMessage(JSON.stringify({ type: "guess", payload: invalid }))).toMatchObject(
+        { ok: false, code: "INVALID_MESSAGE" },
+      );
     }
   });
 

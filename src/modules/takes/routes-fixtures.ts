@@ -64,6 +64,7 @@ export async function imitating({
     {
       soundPool: async () => ({ ok: true, soundIds: ["sound-a"] }),
       referenceFeatures: async () => new Map(),
+      soundNames: async () => new Map(),
     },
     {
       modes: { classic: mode, telephone: { ...mode, id: "telephone", minPlayers: 3 } },
