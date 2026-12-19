@@ -102,11 +102,11 @@ Le service s'abonne à `roomManager.onPhaseChange` et `onRoomClosed`. L'authenti
 
 ### Accord et suppression
 
-Rien n'est conservé sans accord préalable (SCRUM-254) : un joueur accepte avec `{ "type": "keep_takes", "payload": { "keep": true } }`, à tout moment, et le lobby le lui demande avant la partie. Sans ce message, aucune de ses prises n'est retenue. Il retire son accord avec `{ "keep": false } ` :
+Rien n'est conservé sans accord préalable (SCRUM-254) : un joueur accepte avec `{ "type": "keep_takes", "payload": { "keep": true } }`, à tout moment, et le lobby le lui demande avant la partie. Sans ce message, aucune de ses prises n'est retenue. Il retire son accord avec `{ "keep": false }` :
 
 - ses prises déjà conservées sont supprimées tout de suite. En `finished`, la nouvelle liste est diffusée à la salle ;
 - ses prochaines prises ne sont pas retenues, la mieux notée suivante prend leur place ;
-- l'accord vaut pour la salle, y compris après `play_again`, jusqu'à `{ "keep": false }`, au départ du joueur ou à la fermeture de la salle. Retirer l'accord ne restaure rien en le redonnant.
+- l'accord vaut pour la salle, y compris après `play_again`, jusqu'à `{ "keep": false }`, au départ du joueur ou à la fermeture de la salle. Redonner l'accord ne restaure rien.
 
 ### Messages
 
