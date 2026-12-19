@@ -14,6 +14,7 @@ export function createRoomEvents() {
   const settingsListeners = new Set<RoomListener>();
   const progressListeners = new Set<RoomListener>();
   const spectatorsListeners = new Set<RoomListener>();
+  const votesListeners = new Set<RoomListener>();
   const connectionListeners = new Set<ConnectionListener>();
   const closeListeners = new Set<CloseListener>();
 
@@ -44,6 +45,9 @@ export function createRoomEvents() {
       onSpectatorsChange(listener: RoomListener) {
         spectatorsListeners.add(listener);
       },
+      onVotesChange(listener: RoomListener) {
+        votesListeners.add(listener);
+      },
       onRoomClosed(listener: CloseListener) {
         closeListeners.add(listener);
       },
@@ -69,6 +73,9 @@ export function createRoomEvents() {
       },
       spectatorsChanged(room: Room) {
         for (const listener of spectatorsListeners) notifySafely(listener, room);
+      },
+      votesChanged(room: Room) {
+        for (const listener of votesListeners) notifySafely(listener, room);
       },
       roomClosed(code: string) {
         for (const listener of closeListeners) listener(code);

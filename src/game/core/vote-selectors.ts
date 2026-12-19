@@ -4,6 +4,11 @@ export function voteCandidateIds({ round, playerIds }: GameState): string[] {
   return round?.revealOrder.filter((id) => playerIds.includes(id)) ?? [];
 }
 
+export const canVote = (state: GameState, targetId: string) =>
+  state.phase === "voting" &&
+  state.round?.vote?.status === "open" &&
+  voteCandidateIds(state).includes(targetId);
+
 export function voteCounts(state: GameState): Record<string, number> {
   const counts = Object.fromEntries(voteCandidateIds(state).map((id) => [id, 0]));
   for (const targetId of state.round?.vote?.ballots.values() ?? []) {

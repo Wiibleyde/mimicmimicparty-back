@@ -11,11 +11,13 @@ import { forwardAudienceEvents } from "./audience-broadcast";
 import { audienceSnapshot } from "./audience-messages";
 import { parseAudienceMessage } from "./audience-parser";
 import { registerAudienceSocket, releaseAudienceSocket } from "./audience-sockets";
+import { voteErrors } from "./error-messages";
 import { POLICY_VIOLATION, REJOIN_TIMEOUT_MS } from "./handler";
 import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage } from "./message-telemetry";
 import type { AudienceClientMessage } from "./protocol";
 import { send, sendError } from "./sockets";
+import { voteRecorded } from "./vote-messages";
 
 type Member = { code: string; id: string };
 
@@ -26,6 +28,22 @@ function admit(message: AudienceClientMessage): Member | undefined {
   const { code, sessionToken } = message.payload;
   const spectator = roomManager.connectSpectator(code, sessionToken);
   return spectator && { code, id: spectator.id };
+}
+
+function sendRecordedVote({ code, id }: Member, ws: WSContext) {
+  const room = roomManager.get(code);
+  const recorded = room && voteRecorded(room, id);
+  if (recorded) send(ws, recorded);
+}
+
+function vote(
+  member: Member,
+  { roundId, targetPlayerId }: Extract<AudienceClientMessage, { type: "vote" }>["payload"],
+  ws: WSContext,
+) {
+  const voted = roomManager.vote(member.code, member.id, roundId, targetPlayerId);
+  if (voted.ok) sendRecordedVote(member, ws);
+  else sendError(ws, voted.code, voteErrors[voted.code]);
 }
 
 export const audienceWsRoutes = new Hono().get(
@@ -44,7 +62,9 @@ export const audienceWsRoutes = new Hono().get(
       logger.info({ clientId: next.id, roomCode: next.code }, "Audience WebSocket connected");
       send(ws, { type: "welcome", payload: { clientId: next.id } });
       const room = roomManager.get(next.code);
-      if (room) for (const message of audienceSnapshot(room)) send(ws, message);
+      if (!room) return;
+      for (const message of audienceSnapshot(room)) send(ws, message);
+      sendRecordedVote(next, ws);
     }
 
     return {
@@ -72,9 +92,11 @@ export const audienceWsRoutes = new Hono().get(
         }
         if (message?.type === "ping") {
           send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
-          return;
+        } else if (message?.type === "vote") {
+          vote(member, message.payload, ws);
+        } else {
+          sendError(ws, "INVALID_MESSAGE", "Message refusé : le public ne peut que voter");
         }
-        sendError(ws, "INVALID_MESSAGE", "Message refusé : le public ne peut que suivre la partie");
       },
 
       onClose(_event, ws) {

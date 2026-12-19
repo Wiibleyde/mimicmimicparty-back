@@ -5,6 +5,7 @@ import { audienceSockets, broadcastAudience } from "./audience-sockets";
 import { settingsUpdated } from "./room-messages";
 import { broadcast, sendError } from "./sockets";
 import { throttleByRoom } from "./throttle-by-room";
+import { voteUpdate } from "./vote-messages";
 
 export function forwardAudienceEvents(closeCode: number) {
   roomManager.onPlayersChange((room) => broadcastAudience(room, audiencePlayers(room)));
@@ -18,6 +19,14 @@ export function forwardAudienceEvents(closeCode: number) {
   roomManager.onSpectatorsChange(
     throttleByRoom(limits.spectatorCountIntervalMs, (room) => {
       const message = spectatorsUpdated(room);
+      broadcast(room, message);
+      broadcastAudience(room, message);
+    }),
+  );
+  roomManager.onVotesChange(
+    throttleByRoom(limits.voteUpdateIntervalMs, (room) => {
+      const message = voteUpdate(room);
+      if (!message) return;
       broadcast(room, message);
       broadcastAudience(room, message);
     }),

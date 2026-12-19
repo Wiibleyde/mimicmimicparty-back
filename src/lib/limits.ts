@@ -12,6 +12,7 @@ export const limits = {
   spectatorsMax: 200,
   audienceMessages: { max: 10, windowMs: 1_000 },
   spectatorCountIntervalMs: 1_000,
+  voteUpdateIntervalMs: 300,
   voteMinDurationMs: 5_000,
   voteMaxDurationMs: 10 * MINUTE_MS,
   roomPreviewRate: { max: 30, windowMs: MINUTE_MS },

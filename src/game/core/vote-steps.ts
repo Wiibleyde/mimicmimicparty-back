@@ -1,6 +1,6 @@
 import { enter, results, unchanged } from "./round-steps";
 import type { GameRound, GameState, Transition, TransitionContext } from "./types";
-import { voteCandidateIds } from "./vote-selectors";
+import { canVote, voteCandidateIds } from "./vote-selectors";
 
 export function openVote(state: GameState, durationMs: number, ctx: TransitionContext): Transition {
   const { phase, round } = state;
@@ -11,6 +11,17 @@ export function openVote(state: GameState, durationMs: number, ctx: TransitionCo
     deadline: ctx.now + durationMs,
   };
   return enter(state, "voting", next, ctx, durationMs);
+}
+
+/** Le dernier choix d'un spectateur remplace le précédent. */
+export function castVote(state: GameState, voterId: string, targetId: string): Transition {
+  const { round } = state;
+  if (!round?.vote || !canVote(state, targetId)) return unchanged(state);
+  const ballots = new Map(round.vote.ballots).set(voterId, targetId);
+  return {
+    state: { ...state, round: { ...round, vote: { ...round.vote, ballots } } },
+    effects: [{ type: "votes_changed" }],
+  };
 }
 
 export function closeVote(state: GameState, round: GameRound, ctx: TransitionContext): Transition {

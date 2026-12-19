@@ -7,6 +7,10 @@ const audienceMessageSchema: z.ZodType<AudienceClientMessage> = z.discriminatedU
     type: z.literal("rejoin"),
     payload: z.object({ code: z.string(), sessionToken: z.string() }),
   }),
+  z.object({
+    type: z.literal("vote"),
+    payload: z.object({ roundId: z.string(), targetPlayerId: z.string() }),
+  }),
 ]);
 
 /** Le public n'a que ces messages : une commande de joueur est refusée avant d'être lue. */

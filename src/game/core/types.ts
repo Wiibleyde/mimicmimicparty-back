@@ -146,11 +146,13 @@ export type GameEvent =
   | { type: "funny_vote"; playerId: string; targetId: string }
   | { type: "guess"; playerId: string; choice: number }
   | { type: "open_vote"; durationMs: number }
+  | { type: "vote"; voterId: string; targetId: string }
   | { type: "timeout"; phase: Phase; stepId: string };
 
 type Effect =
   | { type: "phase_changed" }
   | { type: "ready_progress" }
+  | { type: "votes_changed" }
   | { type: "schedule"; delayMs: number; event: GameEvent };
 
 export type TransitionContext = {

@@ -1,6 +1,7 @@
+import { canVote } from "../core/vote-selectors";
 import type { Room } from "./room";
 import type { Dispatch } from "./room-dispatch";
-import type { VoteControlResult } from "./room-results";
+import type { VoteControlResult, VoteResult } from "./room-results";
 
 export function createVoteCommands({
   rooms,
@@ -35,6 +36,18 @@ export function createVoteCommands({
         return { ok: false, code: "INVALID_PHASE" };
       }
       dispatch(room, { type: "next" });
+      return { ok: true };
+    },
+
+    vote(code: string, spectatorId: string, roundId: string, targetId: string): VoteResult {
+      const room = rooms.get(code);
+      if (!room || room.game.round?.id !== roundId) return { ok: false, code: "ROUND_NOT_FOUND" };
+      const { phase, round } = room.game;
+      if (phase !== "voting" || round.vote?.status !== "open") {
+        return { ok: false, code: "INVALID_PHASE" };
+      }
+      if (!canVote(room.game, targetId)) return { ok: false, code: "INVALID_VOTE" };
+      dispatch(room, { type: "vote", voterId: spectatorId, targetId });
       return { ok: true };
     },
   };

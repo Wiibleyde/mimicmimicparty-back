@@ -75,3 +75,14 @@ Candidats : les joueurs encore présents dont la prise a été révélée. Si un
 - `winnerIds` : rempli à la clôture. Plusieurs joueurs en cas d'égalité, aucun sans vote.
 
 Le vote du public ne change ni le score ni le classement, calculés comme en classique : il désigne un vainqueur par round.
+
+## Voter et suivre les résultats (SCRUM-139)
+
+- `vote { roundId, targetPlayerId }`, sur `/ws/watch` seulement : un joueur qui l'envoie sur `/ws` reçoit `INVALID_MESSAGE`. Refus : `ROUND_NOT_FOUND`, `INVALID_PHASE` (vote pas ouvert), `INVALID_VOTE` (pas un candidat).
+- Un vote par session et par round, le suivant remplace le précédent jusqu'à la clôture. Le serveur confirme au seul votant par `vote_recorded { roundId, targetPlayerId }`, renvoyé aussi à la reconnexion.
+- Chaque changement diffuse `vote_update { roundId, counts }` aux joueurs et au public, au plus une fois par `limits.voteUpdateIntervalMs` (300 ms) et par salle. Qui a voté pour qui n'est jamais diffusé.
+- Le décompte final et le gagnant partent avec le `phase_changed` de `results`.
+
+### Limite de l'anti-doublon
+
+Le vote est lié à une session, pas à une personne : sans compte, rien n'empêche d'ouvrir une seconde session (autre navigateur, stockage effacé) et de voter à nouveau, y compris pour un joueur. Les freins sont la limite de `POST /rooms/{code}/watch` par IP (30 / min), le nombre de sessions par salle et le quota de messages. Le vote reste donc un jeu, pas un scrutin fiable.

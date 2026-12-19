@@ -26,6 +26,7 @@ export function createDispatch(emit: RoomEvents["emit"], settings: TransitionSet
     for (const effect of effects) {
       if (effect.type === "phase_changed") emit.phaseChanged(room);
       else if (effect.type === "ready_progress") emit.readyProgress(room);
+      else if (effect.type === "votes_changed") emit.votesChanged(room);
     }
   }
   return dispatch;

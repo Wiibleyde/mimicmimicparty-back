@@ -40,6 +40,10 @@ export type VoteControlResult =
   | { ok: true }
   | { ok: false; code: "NOT_HOST" | "ROUND_NOT_FOUND" | "INVALID_PHASE" };
 
+export type VoteResult =
+  | { ok: true }
+  | { ok: false; code: "ROUND_NOT_FOUND" | "INVALID_PHASE" | "INVALID_VOTE" };
+
 export type RevealPlayerResult =
   | { ok: true }
   | { ok: false; code: "NOT_HOST" | "INVALID_PHASE" | "INVALID_REVEAL_TARGET" };

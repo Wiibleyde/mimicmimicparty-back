@@ -73,6 +73,18 @@ describe("vote du public", () => {
     expect(voteWinnerIds(close([]))).toEqual([]);
   });
 
+  test("un vote par spectateur, modifiable, seulement pour un candidat et pendant l'ouverture", () => {
+    const vote = (voterId: string, targetId: string) =>
+      ({ type: "vote", voterId, targetId }) as const;
+    expect(voteCounts(play(vote("s1", "a")).state)).toEqual({ a: 0, b: 0 });
+    const { state, effects } = play(open, vote("s1", "a"), vote("s2", "a"), vote("s1", "b"));
+    expect(voteCounts(state)).toEqual({ a: 1, b: 1 });
+    expect(effects).toEqual([{ type: "votes_changed" }]);
+    expect(transition(state, vote("s3", "inconnu"), context()).effects).toEqual([]);
+    const closed = play(open, "tick", vote("s1", "a"));
+    expect(voteCounts(closed.state)).toEqual({ a: 0, b: 0 });
+  });
+
   test("le départ d'un candidat annule ses votes, et clôture s'il n'en reste aucun", () => {
     const opened = withBallots(play(open).state, [
       ["s1", "a"],
