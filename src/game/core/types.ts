@@ -82,7 +82,8 @@ export type GameRound = {
   id: string;
   index: number;
   soundId: string | null;
-  rule: WheelRuleId;
+  /** `null` quand la partie se joue sans la roue. */
+  rule: WheelRuleId | null;
   readyIds: ReadonlySet<string>;
   takeDurationsMs: ReadonlyMap<string, number>;
   skippedIds: ReadonlySet<string>;
@@ -105,6 +106,7 @@ export type GameState = {
   mode: GameMode;
   rounds: number;
   advance: AdvanceMode;
+  wheel: boolean;
   playerIds: readonly string[];
   soundIds: readonly string[];
   roundTotals: readonly RoundTotals[];
@@ -130,6 +132,7 @@ export type GameEvent =
       rounds?: number;
       mystery?: MysteryGame;
       advance?: AdvanceMode;
+      wheel?: boolean;
     }
   | { type: "ready"; playerId: string }
   | {

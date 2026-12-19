@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initialState, transition } from "./machine";
 import type { Step } from "./machine-fixtures";
-import { context, imitating, mode, ready, revealing, run, start, submit } from "./machine-fixtures";
+import { context, imitating, mode, ready, run, start, submit } from "./machine-fixtures";
 
 describe("GameState.advance", () => {
   test("défaut auto à l'état initial et à l'absence de choix explicite", () => {
@@ -46,19 +46,29 @@ describe("GameState.advance", () => {
   });
 
   test("next fait toujours avancer en mode manuel, et funny_vote garde son timer", () => {
-    const manualRevealing: Step[] = revealing.map((step) =>
-      step === start ? { ...start, advance: "manual", rounds: 1 } : step,
-    );
+    const manualRevealing: Step[] = [
+      { ...start, playerIds: ["a", "b", "c"], advance: "manual", rounds: 1 },
+      "tick",
+      ready("a"),
+      ready("b"),
+      ready("c"),
+      "tick",
+      submit("a", 120),
+      submit("b", 80),
+      submit("c", 100),
+    ];
     const ctx = context();
     let state = run(manualRevealing, ctx).state;
     expect(state.phase).toBe("reveal");
     expect(state.round?.deadline).toBeUndefined();
 
-    state = transition(state, { type: "next" }, ctx).state; // reveal(a) -> reveal(b)
-    expect(state.phase).toBe("reveal");
-    expect(state.round?.deadline).toBeUndefined();
+    for (const _ of [1, 2]) {
+      state = transition(state, { type: "next" }, ctx).state; // reveal suivant
+      expect(state.phase).toBe("reveal");
+      expect(state.round?.deadline).toBeUndefined();
+    }
 
-    state = transition(state, { type: "next" }, ctx).state; // reveal(b) -> results
+    state = transition(state, { type: "next" }, ctx).state; // dernier reveal -> results
     expect(state.phase).toBe("results");
     expect(state.round?.deadline).toBeUndefined();
 

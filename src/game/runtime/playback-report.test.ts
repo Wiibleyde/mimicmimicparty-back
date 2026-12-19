@@ -28,6 +28,7 @@ describe("roomManager.reportPlayback", () => {
       mode: { ...quickMode, durations: { ...quickMode.durations, wheelMs: 60_000 } },
     });
     const { room, playerId } = rooms.create("Alice");
+    rooms.updateSettings(room.code, playerId, { wheel: true });
     await rooms.start(room.code, playerId);
     const round = room.game.round;
     expect(room.game.phase).toBe("wheel");
@@ -65,7 +66,7 @@ describe("roomManager.reportPlayback", () => {
     });
   });
 
-  test("repart de zéro à chaque nouvelle écoute du même round (maillons du Téléphone arabe)", async () => {
+  test("repart de zéro à chaque nouvelle écoute du même round (maillons du Téléphone sans fil)", async () => {
     const { rooms, room, roundId, aliceId, bobId } = await playingRoom();
     rooms.ready(room.code, aliceId, roundId);
     rooms.ready(room.code, bobId, roundId);

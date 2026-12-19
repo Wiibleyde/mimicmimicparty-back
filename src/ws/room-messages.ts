@@ -81,7 +81,9 @@ export const replayTakes = ({ code }: Room): ServerMessage => ({
 export function phaseMessages(room: Room, viewerId: string): ServerMessage[] {
   const { phase, round, playerIds } = room.game;
   const messages: ServerMessage[] = [];
-  if (phase === "wheel" && round?.index === 0) messages.push({ type: "game_started" });
+  const opening = room.game.wheel ? "wheel" : "loading";
+  const firstStep = round?.index === 0 && !round.chain?.activeIndex;
+  if (phase === opening && firstStep) messages.push({ type: "game_started" });
   messages.push(phaseChanged(room, viewerId));
   const progress = readyProgress(room);
   if (phase === "loading" && progress) messages.push(progress);

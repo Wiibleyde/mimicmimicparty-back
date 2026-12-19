@@ -32,7 +32,7 @@ describe("serveur WebSocket", () => {
 
     instantWheel(host.room);
     judy.ws.send(JSON.stringify({ type: "start_game" }));
-    for (const client of [judy, karl]) for (let i = 0; i < 3; i++) await client.next();
+    for (const client of [judy, karl]) for (let i = 0; i < 2; i++) await client.next();
     const progress = await judy.next();
     await karl.next();
     if (progress.type !== "ready_progress") throw new Error(progress.type);
@@ -118,7 +118,7 @@ describe("serveur WebSocket", () => {
     expect(await nina.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });
 
     nina.ws.send(JSON.stringify({ type: "start_game" }));
-    for (const client of [nina, oscar]) for (let i = 0; i < 2; i++) await client.next();
+    for (const client of [nina, oscar]) for (let i = 0; i < 3; i++) await client.next();
     const room = roomManager.get(host.room.code);
     if (!room) throw new Error("room not found");
     clearTimeout(room.phaseTimer);
@@ -154,7 +154,7 @@ describe("serveur WebSocket", () => {
     expect(await nina.next()).toEqual({ type: "game_started" });
     expect(await nina.next()).toMatchObject({
       type: "phase_changed",
-      payload: { phase: "wheel", round: { index: 0 } },
+      payload: { phase: "loading", round: { index: 0, rule: null } },
     });
     nina.ws.close();
     oscar.ws.close();

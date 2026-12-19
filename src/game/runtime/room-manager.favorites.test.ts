@@ -35,13 +35,15 @@ test("favorite enregistre un coup de cœur pendant le reveal et refuse les autre
 });
 
 test("favorite enregistre le vote du plus drôle en funny_vote et refuse un vote pour soi", async () => {
-  const { rooms, room, aliceId, bobId } = await revealingRoom(() => 0, {
-    resultsMs: 60_000,
-    funnyVoteMs: 60_000,
-  });
+  const { rooms, room, aliceId, bobId, extraIds } = await revealingRoom(
+    () => 0,
+    { resultsMs: 60_000, funnyVoteMs: 60_000 },
+    undefined,
+    1,
+  );
+  const [carolId = ""] = extraIds;
   const roundId = room.game.round?.id ?? "";
-  rooms.next(room.code, aliceId);
-  rooms.next(room.code, aliceId);
+  for (let i = 0; i < 3; i++) rooms.next(room.code, aliceId);
   expect(room.game.phase).toBe("results");
   rooms.next(room.code, aliceId);
   expect(room.game.phase).toBe("funny_vote");
@@ -53,8 +55,10 @@ test("favorite enregistre le vote du plus drôle en funny_vote et refuse un vote
   expect(rooms.favorite(room.code, aliceId, roundId, bobId)).toEqual({ ok: true });
   expect(room.game.phase).toBe("funny_vote");
   expect(rooms.favorite(room.code, bobId, roundId, aliceId)).toEqual({ ok: true });
+  expect(room.game.phase).toBe("funny_vote");
+  expect(rooms.favorite(room.code, carolId, roundId, aliceId)).toEqual({ ok: true });
   expect(room.game.phase).toBe("finished");
-  expect(room.game.titles).toEqual([{ id: "funniest", playerIds: [aliceId, bobId] }]);
+  expect(room.game.titles).toContainEqual({ id: "funniest", playerIds: [aliceId] });
   rooms.leave(room.code, bobId);
   rooms.leave(room.code, aliceId);
 });

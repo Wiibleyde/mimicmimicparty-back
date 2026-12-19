@@ -56,9 +56,9 @@ Une prise refusée en 413, 422 ou 503 libère la place : le joueur peut renvoyer
 
 Mêmes en-têtes que la lecture d'un son pour `<audio>` (`Content-Length`, `Accept-Ranges`, plages `Range`, `Cross-Origin-Resource-Policy: cross-origin` sur ce `GET` seulement, voir [`sounds.md`](sounds.md#lecture-dun-son)), mais `Cache-Control: no-store` : la prise disparaît à la fin du round ou de la partie.
 
-## Téléphone arabe (SCRUM-135)
+## Téléphone sans fil (SCRUM-135)
 
-En mode Téléphone arabe ([telephone-arabe.md](telephone-arabe.md)), la prise d'un maillon est relayée au joueur suivant :
+En mode Téléphone sans fil ([telephone-arabe.md](telephone-arabe.md)), la prise d'un maillon est relayée au joueur suivant :
 
 - seul le joueur actif peut envoyer sa prise : un autre joueur reçoit `409 INVALID_PHASE` ;
 - pendant `loading`, `listening` et `imitating` d'un maillon, la prise du maillon source (le dernier maillon réussi avant lui) est servie par le `GET`. Son chemin est dans `phase_changed.round.chain.sourceUrl`. Le joueur actif la précharge en `loading` puis l'écoute en `listening` ;

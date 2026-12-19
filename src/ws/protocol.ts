@@ -60,7 +60,8 @@ export type PhaseRound = {
   index: number;
   total: number;
   mode: GameModeId;
-  rule: WheelRuleId;
+  /** `null` quand la partie se joue sans la roue. */
+  rule: WheelRuleId | null;
   soundId: string | null;
   soundUrl: string | null;
   startAt: number | null;
@@ -83,6 +84,7 @@ export type ClientMessage =
   | { type: "start_game"; payload?: { rounds?: number; advance?: AdvanceMode } }
   | { type: "update_settings"; payload: Partial<RoomSettings> }
   | { type: "next" }
+  | { type: "leave" }
   | { type: "reveal_player"; payload: { playerId: string } }
   | { type: "open_vote"; payload: { roundId: string; duration: number } }
   | { type: "close_vote" }
@@ -228,11 +230,16 @@ const isReplayControl = (value: unknown): value is ReplayControl =>
 
 function parseSettings(payload: unknown): Partial<RoomSettings> | undefined {
   if (!isRecord(payload)) return undefined;
-  const { packIds, mode } = payload;
-  if (packIds === undefined && mode === undefined) return undefined;
+  const { packIds, mode, wheel } = payload;
+  if (packIds === undefined && mode === undefined && wheel === undefined) return undefined;
   if (packIds !== undefined && !isPackIdList(packIds)) return undefined;
   if (mode !== undefined && !isGameModeId(mode)) return undefined;
-  return { ...(packIds !== undefined && { packIds }), ...(mode !== undefined && { mode }) };
+  if (wheel !== undefined && typeof wheel !== "boolean") return undefined;
+  return {
+    ...(packIds !== undefined && { packIds }),
+    ...(mode !== undefined && { mode }),
+    ...(wheel !== undefined && { wheel }),
+  };
 }
 
 export function parseClientMessage(raw: string | Buffer): ParseResult {
@@ -308,9 +315,11 @@ export function parseClientMessage(raw: string | Buffer): ParseResult {
       return {
         ok: false,
         code: "INVALID_MESSAGE",
-        message: `\`update_settings\` requires \`payload.packIds\` (0 to ${limits.gamePacksMax} distinct strings) and/or \`payload.mode\` (${GAME_MODE_IDS.join(", ")})`,
+        message: `\`update_settings\` requires \`payload.packIds\` (0 to ${limits.gamePacksMax} distinct strings), \`payload.mode\` (${GAME_MODE_IDS.join(", ")}) and/or a boolean \`payload.wheel\``,
       };
     }
+    case "leave":
+      return { ok: true, message: { type: "leave" } };
     case "play_again":
       return { ok: true, message: { type: "play_again" } };
     case "open_vote":

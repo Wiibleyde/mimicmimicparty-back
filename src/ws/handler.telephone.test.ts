@@ -13,7 +13,7 @@ async function nextOfType<T extends ServerMessage["type"]>(
     : nextOfType(next, type);
 }
 
-describe("serveur WebSocket : Téléphone arabe", () => {
+describe("serveur WebSocket : Téléphone sans fil", () => {
   useWsServer();
 
   test("diffuse la chaîne, le joueur actif et ce qu'il doit écouter", async () => {
@@ -24,9 +24,11 @@ describe("serveur WebSocket : Téléphone arabe", () => {
       if (!guest.ok) throw new Error(guest.code);
       roomManager.setLobbyReady(host.room.code, guest.playerId, true);
     }
-    zoe.ws.send(JSON.stringify({ type: "update_settings", payload: { mode: "telephone" } }));
+    zoe.ws.send(
+      JSON.stringify({ type: "update_settings", payload: { mode: "telephone", wheel: true } }),
+    );
     const settings = await nextOfType(zoe.next, "settings_updated");
-    expect(settings.payload).toEqual({ packIds: [], mode: "telephone" });
+    expect(settings.payload).toEqual({ packIds: [], mode: "telephone", wheel: true });
 
     instantWheel(host.room);
     zoe.ws.send(JSON.stringify({ type: "start_game" }));

@@ -102,6 +102,7 @@ export async function revealingRoom(
   random: () => number,
   durations: Partial<GameMode["durations"]> = {},
   features = take,
+  extraPlayers = 0,
 ) {
   const rooms = testRoomManager({
     mode: {
@@ -121,10 +122,17 @@ export async function revealingRoom(
   const bob = rooms.join(room.code, "Bob");
   if (!bob.ok) throw new Error(bob.code);
   rooms.setLobbyReady(room.code, bob.playerId, true);
+  const extraIds = Array.from({ length: extraPlayers }, (_, i) => {
+    const extra = rooms.join(room.code, `Extra${i}`);
+    if (!extra.ok) throw new Error(extra.code);
+    rooms.setLobbyReady(room.code, extra.playerId, true);
+    return extra.playerId;
+  });
+  const ids = [aliceId, bob.playerId, ...extraIds];
   await startGame(rooms, room, aliceId);
   const roundId = room.game.round?.id ?? "";
-  for (const id of [aliceId, bob.playerId]) rooms.ready(room.code, id, roundId);
+  for (const id of ids) rooms.ready(room.code, id, roundId);
   await waitFor(() => room.game.phase === "imitating");
-  for (const id of [aliceId, bob.playerId]) rooms.submit(room.code, id, roundId, features);
-  return { rooms, room, aliceId, bobId: bob.playerId };
+  for (const id of ids) rooms.submit(room.code, id, roundId, features);
+  return { rooms, room, aliceId, bobId: bob.playerId, extraIds };
 }

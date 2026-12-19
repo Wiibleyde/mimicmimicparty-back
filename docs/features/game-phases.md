@@ -20,30 +20,32 @@ Le serveur pilote l'enchaînement des phases d'une partie et le diffuse à tous 
 ## Phases
 
 ```
-lobby -> wheel -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> wheel (round suivant)
+lobby -> [wheel] -> loading -> listening -> imitating -> reveal(X) -> reveal(Y) -> ... -> results -> [wheel] (round suivant)
                                                                                         \-> funny_vote (dernier round) -> finished -> lobby (play_again)
 ```
+
+La phase `wheel` n'existe que si l'hôte a activé la roue dans le lobby (réglage `wheel`, désactivé par défaut, voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Sans elle, chaque round commence directement en `loading` et `round.rule` vaut `null`.
 
 Tous les joueurs imitent en même temps (`imitating`), puis chaque prise soumise est révélée à son tour (`reveal`), dans un ordre tiré au hasard. Le Son mystère remplace le reveal par une phase `guessing`, voir [son-mystere.md](son-mystere.md).
 
 | Phase        | Entrée                                                                                                             | Sortie                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lobby`      | Création de la salle, ou `play_again` de l'hôte en `finished`                                                      | `start_game` de l'hôte (voir [rooms.md](rooms.md))                                                                                                          |
-| `wheel`      | Lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier                                   | `deadline` = entrée + `wheelMs`                                                                                                                             |
-| `loading`    | Fin de la roue                                                                                                     | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                                                       |
+| `wheel`      | Roue activée seulement : lancement de la partie, ou fin des résultats d'un round qui n'est pas le dernier          | `deadline` = entrée + `wheelMs`                                                                                                                             |
+| `loading`    | Fin de la roue, ou lancement de la partie et fin des résultats d'un round qui n'est pas le dernier sans la roue    | Tous les joueurs prêts, ou délai de chargement (15 s)                                                                                                       |
 | `listening`  | `startAt` = maintenant + `ROUND_START_DELAY_MS`                                                                    | `deadline` = `startAt` + durée d'écoute                                                                                                                     |
 | `imitating`  | Fin de l'écoute                                                                                                    | `deadline` + `submitGraceMs`, ou dès que tous les joueurs non exclus ont soumis                                                                             |
 | `reveal`     | Fin de l'imitation, une phase par prise soumise                                                                    | `deadline` = durée de la prise + `revealPaddingMs` (aucune en mode `manual`), ou départ du joueur révélé, ou `next` de l'hôte : reveal suivant ou `results` |
 | `voting`     | Mode Public vote seulement : fin du dernier reveal, voir [vote-du-public.md](vote-du-public.md)                    | Clôture par l'hôte, ou fin de la durée choisie à l'ouverture                                                                                                |
 | `results`    | Fin du dernier reveal, fin de l'imitation sans aucune prise soumise, ou délai de chargement sans aucun joueur prêt | `deadline` (aucune en mode `manual`), ou `next` de l'hôte                                                                                                   |
-| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 2 joueurs (sinon directement `finished`)                   | `deadline`, `next` de l'hôte, tous les joueurs présents ont voté, ou il reste moins de 2 joueurs                                                            |
+| `funny_vote` | Fin des résultats du dernier round, s'il reste au moins 3 joueurs (sinon directement `finished`)                   | `deadline`, `next` de l'hôte, tous les joueurs présents ont voté, ou il reste moins de 3 joueurs                                                            |
 | `finished`   | Fin du vote du plus drôle                                                                                          | `play_again` de l'hôte : retour en `lobby`                                                                                                                  |
 
 `loading` est la phase de chargement du son décrite dans [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md) du dépôt parent. Elle n'est pas dans la liste du ticket mais sépare chaque round, d'où une phase à part entière.
 
 ## Modes
 
-Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le mode Téléphone arabe (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Le Son mystère (`mystery`) joue un round par joueur, 3 joueurs minimum, avec son barème dans `mystery` ; voir [son-mystere.md](son-mystere.md). Mode classique :
+Un mode (`GameMode`) fixe le nombre de rounds, le nombre minimum de joueurs (`minPlayers`), la durée de chaque phase et le tirage des sons. Les modes sont dans `src/game/modes/` (`game-modes.ts` les liste), l'hôte choisit le sien dans le lobby (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le mode Téléphone sans fil (`telephone`) reprend les durées du classique, avec 2 rounds et 3 joueurs minimum ; ses phases sont décrites dans [telephone-arabe.md](telephone-arabe.md). Le Son mystère (`mystery`) joue un round par joueur, 3 joueurs minimum, avec son barème dans `mystery` ; voir [son-mystere.md](son-mystere.md). Mode classique :
 
 | Paramètre                | Valeur |
 | ------------------------ | ------ |
@@ -103,9 +105,9 @@ L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [room
 }
 ```
 
-- `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic`, `telephone`, `mystery` ou `public_vote`). `vote` : vote du public, `null` hors Public vote (voir [vote-du-public.md](vote-du-public.md#dans-phase_changed)). `chain` : état de la chaîne en Téléphone arabe, `null` sinon (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `mystery` : état du Son mystère, propre à chaque destinataire, `null` sinon (voir [son-mystere.md](son-mystere.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
+- `round` vaut `null` en `lobby`. `mode` : mode de la partie (`classic`, `telephone`, `mystery` ou `public_vote`). `vote` : vote du public, `null` hors Public vote (voir [vote-du-public.md](vote-du-public.md#dans-phase_changed)). `chain` : état de la chaîne en Téléphone sans fil, `null` sinon (voir [telephone-arabe.md](telephone-arabe.md#dans-phase_changed)). `mystery` : état du Son mystère, propre à chaque destinataire, `null` sinon (voir [son-mystere.md](son-mystere.md#dans-phase_changed)). `index` commence à 0, `total` est le nombre de rounds de la partie (choisi au lancement, sinon celui du mode).
 - `deadline` (ms Unix, heure serveur) : fin prévue de la phase, `null` en `lobby`, en `finished`, en `voting` tant que le vote n'est pas ouvert, et en `reveal` et `results` en [mode `manual`](#enchaînement-automatique-ou-manuel-scrum-433). En `loading`, c'est le délai maximum de chargement : la phase peut finir avant, dès que tous les joueurs sont prêts.
-- `rule` : règle tirée par la roue pour ce round, voir [Roue des règles](#roue-des-règles-scrum-374).
+- `rule` : règle tirée par la roue pour ce round, `null` quand la roue est désactivée, voir [Roue des règles](#roue-des-règles-scrum-374).
 - `startAt` : en `wheel`, heure de départ de l'animation de la roue ; en `listening`, heure de lecture du son ; `null` en `loading`.
 - `skippedIds` : joueurs exclus du round car pas prêts à la fin du délai de chargement (voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#joueurs-exclus-scrum-87) du dépôt parent). Vide en `loading`, rempli à la fin du délai de chargement, remis à vide au round suivant.
 - `soundId` : son du round, tiré au lancement de la partie dans les packs choisis par l'hôte, ou dans tout le catalogue sans pack (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152) et [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent). `soundUrl` : chemin du MP3 de lecture, servi par le back (`GET /sounds/{id}/playback.mp3`, voir [sounds.md](sounds.md)), à préfixer par l'URL de l'API.
@@ -114,7 +116,7 @@ L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [room
 
 Messages envoyés en plus, dans cet ordre, après `phase_changed` :
 
-- entrée en `wheel` : `game_started` avant `phase_changed` pour le premier round ;
+- entrée en `wheel` (roue activée) ou en `loading` (sans roue) au premier round : `game_started` avant `phase_changed`, une seule fois par partie (pas aux manches suivantes, ni aux maillons suivants du Téléphone sans fil) ;
 - entrée en `loading` : `ready_progress` ;
 - entrée en `listening` : `round_started { roundId, startAt }` (voir [lecture-synchronisee.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/lecture-synchronisee.md) du dépôt parent) ;
 - entrée en `results` : `round_results`, `leaderboard` puis `favorites` ;
@@ -130,6 +132,8 @@ Pendant `imitating`, chaque client envoie `{ "type": "imitation_submitted", "pay
 | `INVALID_PHASE`   | `imitation_submitted` en dehors de la phase `imitating` |
 
 ## Roue des règles (SCRUM-374)
+
+La roue est un réglage du lobby (`wheel`, désactivé par défaut) : voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152). Sans elle, il n'y a ni phase `wheel` ni règle : `round.rule` vaut `null`, le round est créé à l'entrée en `loading` et les scores ne sont pas modifiés. Ce qui suit décrit une partie avec la roue.
 
 Avant chaque round, y compris le premier, la phase `wheel` tire une règle et la diffuse dans `phase_changed` (`round.rule`). La règle vaut pour tout le round, et le round suivant en tire une nouvelle (la même peut retomber).
 
@@ -309,7 +313,7 @@ La salle accepte de nouveau les arrivées, et l'hôte relance avec `start_game` 
 
 ## Titres de fin de partie : le plus drôle (SCRUM-224)
 
-Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`, sauf les meilleures). Elle est sautée s'il reste moins de 2 joueurs.
+Après les résultats du dernier round, la phase `funny_vote` (durée `funnyVoteMs`) laisse chaque joueur désigner le joueur le plus drôle de la partie (le vote porte sur un joueur, pas sur une prise : les prises sont supprimées à l'entrée en `results`, sauf les meilleures). Elle est sautée s'il reste moins de 3 joueurs : à deux, chacun n'a qu'un seul choix possible.
 
 Le message client est le même que pour le [coup de cœur](#coup-de-cœur) :
 

@@ -6,7 +6,7 @@ import { type Ctx, errorCode, imitating, submitTake, takePath, upload } from "./
 const tokenOf = ({ host, guests }: Ctx, playerId: string) =>
   [host, ...guests].find((p) => p.playerId === playerId)?.sessionToken ?? "";
 
-describe("prises en mode Téléphone arabe", () => {
+describe("prises en mode Téléphone sans fil", () => {
   test("relaie la prise du maillon au joueur suivant, et seulement pendant son tour", async () => {
     const ctx = await imitating({ chain: true, guestNames: ["Bob", "Carol"] });
     const first = activePlayerId(ctx.room.game) ?? "";
