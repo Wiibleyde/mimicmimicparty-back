@@ -127,7 +127,6 @@ ffmpeg (avec ffprobe) est installé dans les deux images Docker. Il alourdit l'i
 
 ## Limites
 
-- Pas encore de tirage d'un son par round ni d'URL envoyée aux joueurs : étape suivante de l'ADR 0008 (SCRUM-408).
 - Pas de script de recalcul des features (`sounds:reprocess`, ADR 0008) : il n'existe qu'une version de l'algorithme. À écrire au premier changement de `FEATURES_VERSION`, avec `Storage.read` pour relire les originaux.
 - Pas de limite d'ajouts en parallèle : chaque ajout lance jusqu'à trois processus ffmpeg. Suffisant pour des routes admin, à revoir avec l'upload par les joueurs (SCRUM-235).
 - Un fichier Ogg qui contient aussi de la vidéo est accepté : seule la piste audio est utilisée, mais l'original est conservé tel quel.
