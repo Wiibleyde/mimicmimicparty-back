@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { packInclude, toPack } from "./repository";
+import { summaryInclude, toSummary } from "./repository";
 import type { ShopPack } from "./types";
 
 export interface PackShopRepository {
@@ -13,15 +13,14 @@ const shopWhere = { ownerId: null, accessType: "SHOP", published: true } as cons
 
 const shopInclude = (userId: string | null) =>
   ({
-    ...packInclude,
+    ...summaryInclude,
     owners: { where: { userId: { in: userId ? [userId] : [] } }, select: { userId: true } },
   }) as const;
 
 type StoredShopPack = Prisma.PackGetPayload<{ include: ReturnType<typeof shopInclude> }>;
 
-function toShopPack({ owners, ...stored }: StoredShopPack): ShopPack {
-  const { id, name, activeSoundCount, previewSoundId, coverKey } = toPack(stored);
-  return { id, name, activeSoundCount, previewSoundId, coverKey, owned: owners.length > 0 };
+function toShopPack({ id, name, coverKey, owners, ...stored }: StoredShopPack): ShopPack {
+  return { id, name, coverKey, ...toSummary(stored), owned: owners.length > 0 };
 }
 
 export function createPrismaPackShopRepository(prisma: PrismaClient): PackShopRepository {

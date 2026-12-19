@@ -41,13 +41,38 @@ describe.skipIf(!dbIntegration)("pack repository (Postgres)", () => {
     });
     const other = await created({ name: `Pack ${uniqueTag()}`, accessType: "FREE", ownerId: null });
     expect(await repository.update(other.id, { name })).toBe("CONFLICT");
-    const published = await repository.list({ ownerId: null, published: true });
-    expect(published.some((p) => p.id === pack.id)).toBe(true);
+    const published = await repository.listPublished();
+    expect(published.find((p) => p.id === pack.id)).toMatchObject({
+      name,
+      activeSoundCount: 1,
+      previewSoundId: active.id,
+    });
+    expect(published.every((p) => !("soundIds" in p))).toBe(true);
 
     expect(await repository.delete(pack.id)).toBe(true);
     expect(await repository.findById(pack.id)).toBeNull();
     expect(await repository.setSounds(pack.id, [active.id])).toBeNull();
     expect(await repository.setCover(pack.id, null)).toBeNull();
+  });
+
+  test("les listes résumées comptent les sons actifs et prennent le premier actif par position", async () => {
+    const owner = await createUser();
+    const viewer = await createUser();
+    const pack = await created({
+      name: `Pack ${uniqueTag()}`,
+      accessType: "FREE",
+      ownerId: owner.id,
+    });
+    const [off1, on1, off2, on2] = [
+      await createSound(false, owner.id),
+      await createSound(true, owner.id),
+      await createSound(false, owner.id),
+      await createSound(true, owner.id),
+    ] as const;
+    await repository.setSounds(pack.id, [off1.id, on2.id, off2.id, on1.id]);
+    await repository.update(pack.id, { visibility: "FRIENDS" });
+    const expected = { id: pack.id, activeSoundCount: 2, previewSoundId: on2.id };
+    expect(await shares.listShared(viewer.id, [owner.id])).toMatchObject([expected]);
   });
 
   test("deux remplacements simultanés des sons ne se mélangent pas", async () => {
