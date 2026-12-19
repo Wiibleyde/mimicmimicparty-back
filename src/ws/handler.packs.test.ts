@@ -22,7 +22,7 @@ describe("serveur WebSocket : packs de la partie", () => {
     paul.ws.send(JSON.stringify({ type: "update_settings", payload: { packIds: ["a", "b"] } }));
     const selected: ServerMessage = {
       type: "settings_updated",
-      payload: { packIds: ["a", "b"], mode: "classic" },
+      payload: { packIds: ["a", "b"], mode: "classic", wheel: false },
     };
     expect(await nextAfterPlayers(paul.next)).toEqual(selected);
     expect(await nextAfterPlayers(iris.next)).toEqual(selected);

@@ -17,18 +17,18 @@ Un joueur, l'imitateur, entend un son sans connaître son nom et l'imite. Les au
 
 - Une manche par joueur présent au lancement : `GameState.rounds` vaut le nombre de joueurs, `start_game.rounds` est ignoré. L'imitateur du round `i` est `mystery.order[i]`, l'ordre d'arrivée dans la salle. Les autres joueurs devinent.
 - Un round dont l'imitateur est parti est sauté (`nextRoundIndex`) : `round.index` peut donc sauter une valeur.
-- La roue est inchangée : sa règle s'applique au son entendu par l'imitateur (sabotages) et aux points du round (x2, +50 pour ceux qui marquent).
+- La roue est un réglage du lobby (désactivée par défaut, `round.rule` vaut alors `null` et les points ne sont pas modifiés). Quand elle est activée, sa règle s'applique au son entendu par l'imitateur (sabotages) et aux points du round (x2, +50 pour ceux qui marquent).
 - `start_game` est refusé avec `NOT_ENOUGH_PLAYERS` à moins de 3 joueurs, et avec `NOT_ENOUGH_SOUNDS` si le catalogue (ou les packs choisis) n'a pas un son par round plus `choiceCount - 1` autres sons : avec moins, la réponse des derniers rounds se trouverait par élimination des sons déjà joués.
 
 ## Phases
 
 ```
-wheel -> loading -> listening -> imitating -> guessing -> results -> wheel (round suivant)
+[wheel] -> loading -> listening -> imitating -> guessing -> results -> [wheel] (round suivant)
 ```
 
 | Phase       | Entrée                                          | Sortie                                                                                              |
 | ----------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `loading`   | Fin de la roue                                  | `ready` de l'imitateur (les autres sont ignorés), sinon délai de chargement : `results` sans points |
+| `loading`   | Fin de la roue, ou entrée en manche sans roue   | `ready` de l'imitateur (les autres sont ignorés), sinon délai de chargement : `results` sans points |
 | `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + `listeningMs`                                                              |
 | `imitating` | Fin de l'écoute                                 | Soumission de l'imitateur, ou `deadline` + `submitGraceMs` : `results` sans points                  |
 | `guessing`  | Soumission de l'imitateur avec sa prise stockée | Tous les devineurs présents ont répondu, ou `deadline` = entrée + `guessingMs` (25 s)               |

@@ -27,16 +27,16 @@ function telephoneLobby(guests: string[]) {
 
 const active = (room: Room) => activePlayerId(room.game) ?? "";
 
-describe("mode Téléphone arabe", () => {
+describe("mode Téléphone sans fil", () => {
   test("le mode choisi dans le lobby est diffusé et devient le mode de la partie", () => {
     const { rooms, room, hostId } = telephoneLobby([]);
     const notified: Room[] = [];
     rooms.onSettingsChange((changed) => notified.push(changed));
-    expect(room.settings).toEqual({ packIds: [], mode: "telephone" });
+    expect(room.settings).toEqual({ packIds: [], mode: "telephone", wheel: false });
     expect(room.game.mode).toBe(telephone);
 
     rooms.updateSettings(room.code, hostId, { packIds: ["animals"] });
-    expect(room.settings).toEqual({ packIds: ["animals"], mode: "telephone" });
+    expect(room.settings).toEqual({ packIds: ["animals"], mode: "telephone", wheel: false });
     rooms.updateSettings(room.code, hostId, { mode: "telephone" });
     expect(notified).toHaveLength(1);
   });

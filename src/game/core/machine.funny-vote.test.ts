@@ -6,7 +6,7 @@ import type { GameEvent, GameState } from "./types";
 
 const start: GameEvent = {
   type: "start",
-  playerIds: ["a", "b", "c"],
+  playerIds: ["a", "b", "c", "d"],
   soundIds: ["sound-0"],
   rounds: 1,
 };
@@ -16,10 +16,12 @@ const played: Step[] = [
   ready("a"),
   ready("b"),
   ready("c"),
+  ready("d"),
   "tick",
   submit("a", 100, 0),
   submit("b", 100, 0),
   submit("c", 100, 0),
+  submit("d", 100, 0),
 ];
 const vote = (playerId: string, targetId: string): GameEvent => ({
   type: "funny_vote",
@@ -57,14 +59,14 @@ describe("vote du plus drôle", () => {
   });
 
   test("se ferme quand tout le monde a voté et attribue le titre au plus voté", () => {
-    const state = voting(vote("a", "b"), vote("c", "b"), vote("b", "a"));
+    const state = voting(vote("a", "b"), vote("c", "b"), vote("b", "a"), vote("d", "b"));
     expect(state.phase).toBe("finished");
     expect(state.titles).toEqual([{ id: "funniest", playerIds: ["b"] }]);
   });
 
   test("partage le titre en cas d'égalité", () => {
-    const state = voting(vote("a", "b"), vote("b", "c"), vote("c", "a"));
-    expect(state.titles).toEqual([{ id: "funniest", playerIds: ["a", "b", "c"] }]);
+    const state = voting(vote("a", "b"), vote("b", "c"), vote("c", "d"), vote("d", "a"));
+    expect(state.titles).toEqual([{ id: "funniest", playerIds: ["a", "b", "c", "d"] }]);
   });
 
   test("clôture à l'échéance sans vote : pas de titre", () => {
@@ -92,14 +94,31 @@ describe("vote du plus drôle", () => {
   });
 
   test("se ferme quand le dernier votant manquant part", () => {
-    const state = voting(vote("a", "b"), vote("b", "a"), leave("c"));
+    const state = voting(vote("a", "b"), vote("b", "a"), vote("c", "a"), leave("d"));
     expect(state.phase).toBe("finished");
   });
 
-  test("saute le vote quand il reste moins de deux joueurs", () => {
-    const solo = run([{ ...start, playerIds: ["a"] }, "tick", ready("a"), "tick", submit("a")]);
-    let { state } = solo;
-    while (state.phase !== "finished") state = transition(state, tick(state), context()).state;
-    expect(state.titles).toEqual([]);
+  test("saute le vote quand il reste moins de trois joueurs", () => {
+    for (const playerIds of [["a"], ["a", "b"]]) {
+      const ids = [...playerIds];
+      const steps: Step[] = [
+        { ...start, playerIds: ids },
+        "tick",
+        ...ids.map(ready),
+        "tick",
+        ...ids.map((id) => submit(id)),
+      ];
+      let { state } = run(steps);
+      while (state.phase !== "finished") {
+        expect(state.phase).not.toBe("funny_vote");
+        state = transition(state, tick(state), context()).state;
+      }
+      expect(state.titles.some((title) => title.id === "funniest")).toBe(false);
+    }
+  });
+
+  test("clôt le vote quand un joueur part et qu'il n'en reste que deux", () => {
+    const state = voting(vote("a", "b"), leave("c"), leave("d"));
+    expect(state.phase).toBe("finished");
   });
 });

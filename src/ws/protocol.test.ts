@@ -147,6 +147,32 @@ describe("parseClientMessage", () => {
     }
   });
 
+  test("parse la roue de update_settings, seule ou avec le reste, et refuse un non booléen", () => {
+    const valid: Partial<RoomSettings>[] = [
+      { wheel: true },
+      { wheel: false },
+      { mode: "telephone", wheel: true, packIds: ["a"] },
+    ];
+    for (const payload of valid) {
+      expect(parseClientMessage(JSON.stringify({ type: "update_settings", payload }))).toEqual({
+        ok: true,
+        message: { type: "update_settings", payload },
+      });
+    }
+    for (const wheel of ["true", 1, 0, null, {}]) {
+      expect(
+        parseClientMessage(JSON.stringify({ type: "update_settings", payload: { wheel } })),
+      ).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+    }
+  });
+
+  test("parse leave", () => {
+    expect(parseClientMessage(JSON.stringify({ type: "leave" }))).toEqual({
+      ok: true,
+      message: { type: "leave" },
+    });
+  });
+
   test("parse une réponse du Son mystère et refuse un choix non entier", () => {
     const payload = { roundId: "r1", choice: 2 };
     expect(parseClientMessage(JSON.stringify({ type: "guess", payload }))).toEqual({

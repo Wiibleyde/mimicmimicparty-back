@@ -37,7 +37,7 @@ const link = (
 const play = (steps: Step[]) => run(steps, context(), telephone);
 const turn = (state: GameState) => ({ phase: state.phase, active: activePlayerId(state) });
 
-describe("transition en mode Téléphone arabe", () => {
+describe("transition en mode Téléphone sans fil", () => {
   test("tire l'ordre de la chaîne dès la roue", () => {
     const { state } = play([start]);
     expect(state.phase).toBe("wheel");

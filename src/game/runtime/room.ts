@@ -26,7 +26,7 @@ export type Player = {
   connected: boolean;
 };
 
-export type RoomSettings = { packIds: string[]; mode: GameModeId };
+export type RoomSettings = { packIds: string[]; mode: GameModeId; wheel: boolean };
 
 export type Spectator = { id: string; nickname: string | null; connected: boolean };
 

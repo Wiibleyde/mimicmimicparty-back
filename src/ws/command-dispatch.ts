@@ -65,6 +65,10 @@ export function dispatchCommand(
       if (!next.ok) sendError(ws, next.code, nextErrors[next.code]);
       break;
     }
+    case "leave":
+      roomManager.leave(code, playerId);
+      ws.close(1000, "Left the room");
+      break;
     case "reveal_player": {
       const revealed = roomManager.revealPlayer(code, playerId, message.payload.playerId);
       if (!revealed.ok) sendError(ws, revealed.code, revealPlayerErrors[revealed.code]);

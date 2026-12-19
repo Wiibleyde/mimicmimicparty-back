@@ -25,9 +25,11 @@ export function createSettingsCommands({
       const mode = modeId && modes[modeId];
       if (modeId && !mode) return { ok: false, code: "MODE_UNAVAILABLE" };
       const packIds = changes.packIds ?? room.settings.packIds;
-      if (!mode && samePacks(packIds, room.settings.packIds)) return { ok: true };
+      const wheel = changes.wheel ?? room.settings.wheel;
+      const unchanged = wheel === room.settings.wheel && samePacks(packIds, room.settings.packIds);
+      if (!mode && unchanged) return { ok: true };
       if (mode) room.game = initialState(mode);
-      room.settings = { packIds: [...packIds], mode: room.game.mode.id };
+      room.settings = { packIds: [...packIds], mode: room.game.mode.id, wheel };
       events.emit.settingsChanged(room);
       return { ok: true };
     },

@@ -18,13 +18,13 @@ describe("roomManager.updateSettings : mode de jeu", () => {
     const { rooms, room, playerId, notified } = lobby();
 
     expect(rooms.updateSettings(room.code, playerId, { mode: "mystery" })).toEqual({ ok: true });
-    expect(room.settings).toEqual({ packIds: [], mode: "mystery" });
+    expect(room.settings).toEqual({ packIds: [], mode: "mystery", wheel: false });
     expect(room.game).toMatchObject({ mode: mysteryMode, rounds: 2 });
 
     rooms.updateSettings(room.code, playerId, { mode: "mystery" });
     rooms.updateSettings(room.code, playerId, { packIds: ["animals"] });
     expect(room.game.mode).toBe(mysteryMode);
-    expect(room.settings).toEqual({ packIds: ["animals"], mode: "mystery" });
+    expect(room.settings).toEqual({ packIds: ["animals"], mode: "mystery", wheel: false });
     expect(notified).toEqual([room, room]);
   });
 

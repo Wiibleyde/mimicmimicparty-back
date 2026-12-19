@@ -1,8 +1,8 @@
 import { chainReady, chainSubmit } from "./chain-steps";
 import { canFavorite } from "./favorites";
 import { mysteryGuess, mysteryReady, mysterySubmit } from "./mystery-steps";
-import { allIn, allSubmitted, onPlayerLeft, onTimeout } from "./round-events";
-import { finish, listen, reveal, spin, startReveals, takeDuration, unchanged } from "./round-steps";
+import { allIn, allSubmitted, onPlayerLeft, onTimeout, startRound } from "./round-events";
+import { finish, listen, reveal, startReveals, takeDuration, unchanged } from "./round-steps";
 import { reachableRevealIndex } from "./selectors";
 import { canVoteFunniest } from "./titles";
 import type { GameEvent, GameMode, GameState, Phase, Transition, TransitionContext } from "./types";
@@ -16,6 +16,7 @@ export function initialState(mode: GameMode): GameState {
     mode,
     rounds: mode.rounds,
     advance: "auto",
+    wheel: true,
     playerIds: [],
     soundIds: [],
     roundTotals: [],
@@ -31,7 +32,8 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
   switch (event.type) {
     case "start": {
       if (state.phase !== "lobby") return unchanged(state);
-      const { playerIds, soundIds, rounds = state.mode.rounds, advance = "auto", mystery } = event;
+      const { playerIds, soundIds, rounds = state.mode.rounds, mystery } = event;
+      const { advance = "auto", wheel = true } = event;
       const fresh = {
         ...state,
         playerIds,
@@ -39,13 +41,14 @@ export function transition(state: GameState, event: GameEvent, ctx: TransitionCo
         rounds,
         mystery,
         advance,
+        wheel,
         roundTotals: [],
         roundFavorites: [],
         roundTakes: [],
         funnyVotes: new Map<string, string>(),
         titles: [],
       };
-      return spin(fresh, 0, ctx);
+      return startRound(fresh, 0, ctx);
     }
 
     case "ready": {

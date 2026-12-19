@@ -86,7 +86,7 @@ describe("phases de la partie", () => {
   test("enchaîne toutes les phases sur les timers jusqu'à la fin de partie", async () => {
     const { phases } = await playingRoom();
     await waitFor(() => phases.includes("finished"));
-    expect(phases).toEqual(["wheel", "loading", "listening", "imitating", "results", "finished"]);
+    expect(phases).toEqual(["loading", "listening", "imitating", "results", "finished"]);
   });
 
   test("charge le round suivant avec un nouvel id et un décompte de prêts à zéro", async () => {
@@ -98,10 +98,9 @@ describe("phases de la partie", () => {
     const firstId = room.game.round?.id;
     await waitFor(() => phases.includes("finished"));
     expect(phases.filter((phase) => phase === "loading")).toHaveLength(2);
-    expect(progress).toHaveLength(2);
-    expect(progress[0]).toStartWith(`${firstId}:`);
-    expect(progress[1]).not.toStartWith(`${firstId}:`);
-    expect(progress[1]).toEndWith(":0");
+    expect(progress).toHaveLength(1);
+    expect(progress[0]).not.toStartWith(`${firstId}:`);
+    expect(progress[0]).toEndWith(":0");
     expect(room.game.round?.index).toBe(1);
   });
 
@@ -195,15 +194,7 @@ describe("phases de la partie", () => {
       if (game.phase === "imitating") rooms.submit(room.code, aliceId, game.round?.id ?? "", take);
     });
     await waitFor(() => phases.includes("finished"));
-    expect(phases).toEqual([
-      "wheel",
-      "loading",
-      "listening",
-      "imitating",
-      "reveal",
-      "results",
-      "finished",
-    ]);
+    expect(phases).toEqual(["loading", "listening", "imitating", "reveal", "results", "finished"]);
   });
 
   test("next de l'hôte enchaîne sans double transition par l'ancien timer", async () => {
@@ -228,15 +219,7 @@ describe("phases de la partie", () => {
     expect(rooms.next(room.code, aliceId)).toEqual({ ok: true });
     expect(rooms.next(room.code, aliceId)).toEqual({ ok: true });
     await Bun.sleep(60);
-    expect(phases).toEqual([
-      "wheel",
-      "loading",
-      "listening",
-      "imitating",
-      "reveal",
-      "results",
-      "finished",
-    ]);
+    expect(phases).toEqual(["loading", "listening", "imitating", "reveal", "results", "finished"]);
   });
 
   test("tire autant de sons que de rounds choisis", async () => {
@@ -296,6 +279,7 @@ describe("phases de la partie", () => {
       mode: quickMode,
       rounds: quickMode.rounds,
       advance: "auto",
+      wheel: true,
       playerIds: [],
       soundIds: [],
       roundTotals: [],
@@ -313,7 +297,7 @@ describe("phases de la partie", () => {
     expect(await rooms.start(room.code, aliceId)).toEqual({ ok: false, code: "PLAYERS_NOT_READY" });
     rooms.setLobbyReady(room.code, bob.playerId, true);
     expect(await rooms.start(room.code, aliceId)).toMatchObject({ ok: true });
-    expect(room.game).toMatchObject({ phase: "wheel", soundIds: ["sound-a"] });
+    expect(room.game).toMatchObject({ phase: "loading", soundIds: ["sound-a"] });
     rooms.leave(room.code, bob.playerId);
     rooms.leave(room.code, aliceId);
   });
@@ -322,7 +306,7 @@ describe("phases de la partie", () => {
     const { rooms, room, phases, aliceId } = await playingRoom(quickMode, false);
     rooms.leave(room.code, aliceId);
     await Bun.sleep(30);
-    expect(phases).toEqual(["wheel"]);
+    expect(phases).toEqual(["loading"]);
     expect(rooms.get(room.code)).toBeUndefined();
   });
 });
