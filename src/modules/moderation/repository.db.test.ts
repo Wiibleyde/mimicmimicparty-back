@@ -51,4 +51,24 @@ describe.skipIf(!dbIntegration)("moderation repository (Postgres)", () => {
     expect(await repository.mutedUntil(user.id)).toEqual(until);
     expect(await repository.liftRestrictions(crypto.randomUUID())).toBe(false);
   });
+
+  test("une sanction plus courte ne remplace pas celle en cours, une plus longue si", async () => {
+    const user = await createUser();
+    const now = new Date();
+    const inHours = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
+    const apply = async (type: "BAN" | "MUTE", expiresAt: Date | null) => {
+      const sanction = { userId: user.id, authorId: null, type, reason: "Bruit", expiresAt };
+      await repository.applySanction(sanction, now);
+      return repository.findUser(user.id);
+    };
+
+    expect(await apply("MUTE", inHours(5))).toMatchObject({ mutedUntil: inHours(5) });
+    expect(await apply("MUTE", inHours(1))).toMatchObject({ mutedUntil: inHours(5) });
+    expect(await apply("MUTE", inHours(9))).toMatchObject({ mutedUntil: inHours(9) });
+    expect(await apply("BAN", inHours(-1))).toMatchObject({ bannedUntil: inHours(-1) });
+    expect(await apply("BAN", inHours(24))).toMatchObject({ bannedUntil: inHours(24) });
+    expect(await apply("BAN", null)).toMatchObject({ bannedAt: now, bannedUntil: null });
+    expect(await apply("BAN", inHours(24))).toMatchObject({ bannedAt: now, bannedUntil: null });
+    expect(await repository.listSanctions(user.id)).toHaveLength(7);
+  });
 });

@@ -54,6 +54,8 @@ Chaque action d'administration ou de modération écrit une ligne `AuditLog` : a
 | `MUTE`    | obligatoire                       | `User.mutedUntil` : l'envoi d'une prise ou d'une proposition de son répond 403 `ACCOUNT_MUTED`, les autres joueurs n'entendent pas ses imitations |
 | `BAN`     | facultative (absente : définitif) | `User.bannedAt` et `bannedUntil` ; sessions supprimées, connexions `/ws/account` et de salle fermées (1008), départ des salles                    |
 
+Une sanction plus courte que celle en cours est enregistrée dans l'historique sans la raccourcir. Pour la raccourcir, lever les restrictions puis sanctionner à nouveau.
+
 Le ban et le mute sont recopiés sur `User` pour être lus sans jointure. Ils prennent fin d'eux-mêmes à leur date, comparée à chaque lecture, sans tâche planifiée. Un ban ne vise qu'un compte : la même personne peut encore jouer en invité.
 
 ## Sons proposés (SCRUM-193, SCRUM-195, SCRUM-235)
@@ -91,7 +93,7 @@ Les codes et statuts HTTP sont ceux de `POST /admin/sounds` (même table `addSou
 ### Modération
 
 - `GET /admin/submissions?status=` : file, de la plus ancienne à la plus récente, avec `audioUrl` pour l'écoute (`GET /admin/submissions/{id}/audio`, fichier d'origine avec le `Content-Type` de son extension).
-- `POST /admin/submissions/{id}/accept` : `{ name?, category?, aliases? }`. Le fichier passe par le même service que `POST /admin/sounds` (analyse, features, MP3 de lecture), le son créé est lié à la proposition (`soundId`). Une erreur d'ajout (`NAME_TAKEN`, `SOUND_TOO_LONG`...) laisse la proposition en attente.
+- `POST /admin/submissions/{id}/accept` : `{ name?, category?, aliases? }`. Le fichier passe par le même service que `POST /admin/sounds` (analyse, features, MP3 de lecture), le son créé est lié à la proposition (`soundId`). Une erreur d'ajout (`NAME_TAKEN`, `SOUND_TOO_LONG`...) laisse la proposition en attente. Le fichier proposé est ensuite supprimé de Garage (le son a sa propre copie) : l'écoute répond alors 404.
 - `POST /admin/submissions/{id}/decline` : `{ status: "REJECTED" | "NEEDS_CHANGES", comment }`.
 
 Seule une proposition `PENDING` se traite. Elle est d'abord réservée par une mise à jour conditionnée sur ce statut, puis le son est créé : deux modérateurs ne la traitent donc pas deux fois (409 `ALREADY_REVIEWED`) et ne créent pas deux sons. Si l'ajout du son échoue, la proposition repasse en `PENDING`. Si le serveur s'arrête entre la réservation et la création du son, la proposition reste `ACCEPTED` sans `soundId` : passé 5 minutes (`limits.reviewClaimTimeoutMs`), elle peut être traitée de nouveau. L'auteur reçoit `submission_reviewed` sur `/ws/account` s'il est connecté.

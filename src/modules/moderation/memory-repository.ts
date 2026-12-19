@@ -2,6 +2,10 @@ import { paginate } from "../../lib/pagination";
 import type { ModerationRepository } from "./repository";
 import type { Sanction, UserRecord } from "./types";
 
+/** `null` en cours vaut « sans fin » pour un ban. */
+const endsBefore = (until: Date | null, expiresAt: Date | null) =>
+  expiresAt === null || (until !== null && until < expiresAt);
+
 export function createMemoryModerationRepository(): ModerationRepository & {
   saveUser(user: Partial<UserRecord> & Pick<UserRecord, "id" | "pseudo">): void;
   sanctions: Sanction[];
@@ -40,11 +44,20 @@ export function createMemoryModerationRepository(): ModerationRepository & {
       const sanction = { ...input, id: crypto.randomUUID(), createdAt: now };
       sanctions.unshift(sanction);
       const user = users.get(input.userId);
-      if (user && input.type === "BAN") {
+      if (
+        user &&
+        input.type === "BAN" &&
+        (user.bannedAt === null || endsBefore(user.bannedUntil, input.expiresAt))
+      ) {
         user.bannedAt = now;
         user.bannedUntil = input.expiresAt;
       }
-      if (user && input.type === "MUTE") user.mutedUntil = input.expiresAt;
+      if (
+        user &&
+        input.type === "MUTE" &&
+        (user.mutedUntil === null || endsBefore(user.mutedUntil, input.expiresAt))
+      )
+        user.mutedUntil = input.expiresAt;
       return sanction;
     },
     async liftRestrictions(userId) {
