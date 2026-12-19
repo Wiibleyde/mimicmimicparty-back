@@ -8,7 +8,7 @@ Créer et rejoindre une salle passe par HTTP, le WebSocket ne sert qu'au temps r
 
 1. Le client appelle `POST /rooms/create` (créer) ou `POST /rooms/{code}/join` (rejoindre) avec un pseudo, ou avec le cookie de son compte (voir [Joueur connecté](#joueur-connecté)). Avant de rejoindre, il peut vérifier le code avec `GET /rooms/{code}`.
 2. Il reçoit un `token` et ouvre `ws://<hôte>/ws?token=<token>` dans les 30 s.
-3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs et `settings_updated` avec les réglages de la salle (mode de jeu et packs choisis).
+3. Le serveur répond `welcome` avec `clientId` égal au `playerId` de la réponse HTTP, puis `players_updated` avec la liste courante des joueurs et `settings_updated` avec les réglages de la salle (mode de jeu, packs choisis et roue).
 
 ## Créer une salle (SCRUM-33)
 
@@ -149,14 +149,14 @@ Ce statut est distinct du `ready` de chargement du round (voir [chargement-manch
 
 ## Lancer la partie (SCRUM-36)
 
-L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`) et l'enchaînement : `"advance"` vaut `"auto"` (défaut) ou `"manual"` (autre valeur : `INVALID_MESSAGE`) et détermine si `reveal` et `results` avancent seuls après un délai ou seulement sur `next`/`reveal_player` de l'hôte (voir [game-phases.md](game-phases.md#enchaînement-automatique-ou-manuel-scrum-433)). Les sons sont tirés dans les packs choisis dans le lobby (voir [Mode et packs de la partie](#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le serveur fait passer la partie de la phase `lobby` à `wheel`, la roue du premier round (voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` à tous les joueurs connectés de la salle, hôte compris.
+L'hôte envoie `{ "type": "start_game" }` sur le WebSocket, avec en option le nombre de rounds : `{ "type": "start_game", "payload": { "rounds": 5 } }` (entier de 1 à 10, défaut : celui du mode, 3 en classique ; hors bornes : `INVALID_MESSAGE`) et l'enchaînement : `"advance"` vaut `"auto"` (défaut) ou `"manual"` (autre valeur : `INVALID_MESSAGE`) et détermine si `reveal` et `results` avancent seuls après un délai ou seulement sur `next`/`reveal_player` de l'hôte (voir [game-phases.md](game-phases.md#enchaînement-automatique-ou-manuel-scrum-433)). Les sons sont tirés dans les packs choisis dans le lobby (voir [Mode et packs de la partie](#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le serveur fait passer la partie de la phase `lobby` à `loading` (ou à `wheel`, la roue du premier round, si l'hôte l'a activée, voir [game-phases.md](game-phases.md)) et envoie `{ "type": "game_started" }` une seule fois à tous les joueurs connectés de la salle, hôte compris.
 
 | `error.code`           | Cas                                                                                                                                                                                                                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NOT_HOST`             | L'expéditeur n'est pas l'hôte (`hostId` du dernier `players_updated`)                                                                                                                                                                                                        |
 | `GAME_ALREADY_STARTED` | La partie est déjà lancée, ou un lancement est en cours                                                                                                                                                                                                                      |
 | `PLAYERS_NOT_READY`    | Au moins un joueur autre que l'hôte n'est pas prêt, ou les réglages ont changé pendant le lancement (relancer suffit)                                                                                                                                                        |
-| `NOT_ENOUGH_PLAYERS`   | Moins de joueurs que le minimum du mode choisi (3 pour le Téléphone arabe et le Son mystère, voir [telephone-arabe.md](telephone-arabe.md) et [son-mystere.md](son-mystere.md), 2 pour le Public vote)                                                                       |
+| `NOT_ENOUGH_PLAYERS`   | Moins de joueurs que le minimum du mode choisi (3 pour le Téléphone sans fil et le Son mystère, voir [telephone-arabe.md](telephone-arabe.md) et [son-mystere.md](son-mystere.md), 2 pour le Public vote)                                                                    |
 | `PACK_UNAVAILABLE`     | Un des packs choisis n'existe pas, a été supprimé ou n'est plus publié                                                                                                                                                                                                       |
 | `PACK_LOCKED`          | Un des packs choisis est un pack `SHOP` que l'hôte n'a pas obtenu dans la boutique                                                                                                                                                                                           |
 | `NOT_ENOUGH_SOUNDS`    | Pas assez de sons actifs dans les packs choisis, ou dans le catalogue sans pack, pour le nombre de rounds, voir [chargement-manche.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/chargement-manche.md#son-de-la-manche-scrum-408) du dépôt parent |
@@ -168,13 +168,17 @@ Avant de lancer, le serveur lit les sons actifs des packs choisis (ou du catalog
 Dans le lobby, l'hôte choisit le mode de jeu et les packs avec `update_settings`. Chaque champ est facultatif, mais il en faut au moins un ; un champ absent garde sa valeur :
 
 ```json
-{ "type": "update_settings", "payload": { "mode": "classic", "packIds": ["<id>", "..."] } }
+{
+  "type": "update_settings",
+  "payload": { "mode": "classic", "packIds": ["<id>", "..."], "wheel": false }
+}
 ```
 
-- `mode` est un des identifiants de `GAME_MODE_IDS` (`classic`, `telephone`, `public_vote`, `mystery`), sinon `INVALID_MESSAGE`. Un mode annoncé mais pas encore jouable est refusé avec `MODE_UNAVAILABLE`, sans rien changer ni diffuser (voir [game-phases.md](game-phases.md#choix-du-mode-scrum-152)). Une salle commence en `classic`. Changer de mode remplace le mode de la partie (`room.game.mode`, nombre de rounds par défaut compris), gardé par `play_again`. Les règles du Téléphone arabe (SCRUM-133) sont dans [telephone-arabe.md](telephone-arabe.md), celles du Son mystère dans [son-mystere.md](son-mystere.md).
+- `mode` est un des identifiants de `GAME_MODE_IDS` (`classic`, `telephone`, `public_vote`, `mystery`), sinon `INVALID_MESSAGE`. Un mode annoncé mais pas encore jouable est refusé avec `MODE_UNAVAILABLE`, sans rien changer ni diffuser (voir [game-phases.md](game-phases.md#choix-du-mode-scrum-152)). Une salle commence en `classic`. Changer de mode remplace le mode de la partie (`room.game.mode`, nombre de rounds par défaut compris), gardé par `play_again`. Les règles du Téléphone sans fil (SCRUM-133) sont dans [telephone-arabe.md](telephone-arabe.md), celles du Son mystère dans [son-mystere.md](son-mystere.md).
 - `packIds` remplace toute la sélection : une liste de 0 à `limits.gamePacksMax` (20) identifiants distincts, sinon `INVALID_MESSAGE`. Une liste vide revient à tout le catalogue actif. Les packs à proposer sont ceux de `GET /packs` (voir [admin.md](admin.md#packs-scrum-202-scrum-204)), et pour un hôte connecté ses packs personnels et ceux partagés avec lui (`GET /me/packs`, `GET /me/shared-packs`, voir [packs-personnels.md](packs-personnels.md)).
+- `wheel` est un booléen (sinon `INVALID_MESSAGE`) : `true` joue la roue des règles avant chaque round, `false` (défaut d'une salle) la saute, voir [game-phases.md](game-phases.md#roue-des-règles-scrum-374). Changer de mode garde ce réglage.
 - Seul l'hôte peut l'envoyer (`NOT_HOST`), et seulement dans le lobby (`GAME_ALREADY_STARTED`). Les identifiants de packs ne sont pas vérifiés à ce moment : ils le sont au lancement.
-- Chaque changement est diffusé à toute la salle, hôte compris, avec tous les réglages : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic" } }`. Un message qui ne change rien ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
+- Chaque changement est diffusé à toute la salle, hôte compris, avec tous les réglages : `{ "type": "settings_updated", "payload": { "packIds": [...], "mode": "classic", "wheel": false } }`. Un message qui ne change rien ne diffuse rien. Un joueur qui se connecte ou se reconnecte reçoit `settings_updated` juste après `players_updated`.
 - Les réglages sont portés par la salle (`room.settings`, `src/game/runtime/settings-commands.ts`) : ils survivent au départ de l'hôte (le nouvel hôte les reprend) et à `play_again`.
 
 Au lancement :
@@ -191,7 +195,8 @@ Au lancement :
 Un joueur est retiré de sa salle, et son pseudo et sa place se libèrent :
 
 - `RECONNECT_GRACE_MS` (30 s) après la fermeture de sa connexion WebSocket sans qu'il se soit reconnecté, y compris quand le serveur la ferme faute de réponse aux pings natifs pendant 60 s ;
-- s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP.
+- s'il ne s'est pas connecté au WebSocket 30 s après la réponse HTTP ;
+- tout de suite, quand il envoie `{ "type": "leave" }` : il est retiré sans délai de grâce, sa socket est fermée avec le code `1000` (`Left the room`), et si c'était l'hôte le plus ancien joueur restant le devient (`players_updated` avec le nouvel `hostId`). Le client ne doit pas relancer `rejoin` après cette fermeture.
 
 Pendant le délai de grâce, le joueur reste dans `room.players` avec `connected: false` : son état de salle et de round est conservé. Le serveur diffuse alors `players_updated` puis `{ "type": "player_disconnected", "payload": { "playerId": "..." } }` aux autres joueurs.
 

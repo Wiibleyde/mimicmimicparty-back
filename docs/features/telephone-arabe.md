@@ -1,4 +1,4 @@
-# Mode Téléphone arabe (SCRUM-130)
+# Mode Téléphone sans fil (SCRUM-130)
 
 Le joueur A imite le son, B imite l'imitation de A, C celle de B, etc. À la fin, chaque maillon de la chaîne est révélé dans l'ordre et comparé à l'original. Flux de bout en bout et écrans : [telephone-arabe.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/telephone-arabe.md) du dépôt parent.
 
@@ -14,17 +14,17 @@ Le joueur A imite le son, B imite l'imitation de A, C celle de B, etc. À la fin
 
 - L'hôte choisit le mode dans le lobby : `update_settings { mode: "telephone" }`, voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152).
 - `start_game` est refusé avec `NOT_ENOUGH_PLAYERS` à moins de 3 joueurs (`minPlayers` du mode).
-- Chaque manche est une chaîne. L'ordre est tiré au hasard à l'entrée en `wheel` (`ctx.random`, comme l'ordre de reveal) et diffusé dès la roue dans `round.chain.links`. Un nouvel ordre est tiré à chaque manche.
+- Chaque manche est une chaîne. L'ordre est tiré au hasard à l'entrée de la manche (en `wheel`, ou en `loading` sans la roue ; `ctx.random`, comme l'ordre de reveal) et diffusé dès cette entrée dans `round.chain.links`. Un nouvel ordre est tiré à chaque manche.
 
 ## Jouer un maillon (SCRUM-134)
 
-La roue est inchangée. Ensuite, pour chaque maillon dans l'ordre de la chaîne, un seul joueur (le joueur actif) passe par :
+La roue est un réglage du lobby, comme dans les autres modes (désactivée par défaut). Pour chaque maillon dans l'ordre de la chaîne, un seul joueur (le joueur actif) passe par :
 
-| Phase       | Entrée                                          | Sortie                                                                                                         |
-| ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `loading`   | Fin de la roue, ou fin du maillon précédent     | `ready` du joueur actif (les autres `ready` sont ignorés), ou délai de chargement : maillon manqué             |
-| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS` | `deadline` = `startAt` + `listeningMs` (original) ou durée de la prise source + `takeListeningPaddingMs` (1 s) |
-| `imitating` | Fin de l'écoute                                 | Soumission du joueur actif, ou `deadline` + `submitGraceMs` : maillon manqué                                   |
+| Phase       | Entrée                                                                      | Sortie                                                                                                         |
+| ----------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `loading`   | Fin de la roue (ou entrée en manche sans roue), ou fin du maillon précédent | `ready` du joueur actif (les autres `ready` sont ignorés), ou délai de chargement : maillon manqué             |
+| `listening` | `startAt` = maintenant + `ROUND_START_DELAY_MS`                             | `deadline` = `startAt` + `listeningMs` (original) ou durée de la prise source + `takeListeningPaddingMs` (1 s) |
+| `imitating` | Fin de l'écoute                                                             | Soumission du joueur actif, ou `deadline` + `submitGraceMs` : maillon manqué                                   |
 - Le premier maillon écoute le son original ; les suivants écoutent la prise du dernier maillon avant eux dont l'audio est stocké sur le serveur (le maillon source). Un maillon manqué ne casse pas la chaîne : le suivant écoute la même source.
 - Un maillon soumis sans audio stocké à ce moment (envoi raté ou pas encore converti) est réussi : il est scoré et révélé (score seul, sans prise), mais ne sert jamais de source. La source, sa durée d'écoute et le score du maillon suivant restent ainsi cohérents avec ce que le joueur entend. Le service des prises signale chaque prise stockée au `roomManager` (`recordTakeAudio`).
 - Un joueur parti avant son tour a un maillon `missed`.

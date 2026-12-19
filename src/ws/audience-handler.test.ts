@@ -110,7 +110,7 @@ describe("WebSocket du public", () => {
     roomManager.updateSettings(room.code, hostId, { mode: "classic" });
     expect((await client.waitForType("settings_updated", 2)).payload.mode).toBe("classic");
     await roomManager.start(room.code, hostId);
-    expect(room.game.phase).toBe("wheel");
+    expect(room.game.phase).toBe("loading");
     await Bun.sleep(20);
     expect(client.all("phase_changed")).toHaveLength(1);
     client.ws.close();

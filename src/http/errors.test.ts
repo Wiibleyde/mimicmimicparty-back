@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createRoute, z } from "@hono/zod-openapi";
 import { HTTPException } from "hono/http-exception";
 import { errorReporter } from "../infra/sentry";
@@ -36,6 +36,7 @@ describe("remontée des erreurs à Sentry", () => {
   const capture = spyOn(errorReporter, "capture");
 
   afterEach(() => capture.mockClear());
+  afterAll(() => capture.mockRestore());
 
   test("remonte une exception non gérée", async () => {
     await testApp.request("/boom");

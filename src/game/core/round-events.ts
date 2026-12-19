@@ -17,11 +17,21 @@ import {
 import type { GameRound, GameState, Transition, TransitionContext } from "./types";
 import { closeVote, votingPlayerLeft } from "./vote-steps";
 
+/** À deux, chacun n'a qu'un seul choix : le vote ne départage personne. */
+const FUNNY_VOTE_MIN_PLAYERS = 3;
+
 export const allIn = (ids: ReadonlySet<string>, playerIds: readonly string[]) =>
   playerIds.every((id) => ids.has(id));
 
 export const allSubmitted = (round: GameRound, playerIds: readonly string[]) =>
   playerIds.every((id) => round.skippedIds.has(id) || round.takeDurationsMs.has(id));
+
+/** Sans la roue, la manche s'ouvre directement sur l'étape qui la suit. */
+export function startRound(state: GameState, index: number, ctx: TransitionContext): Transition {
+  const spun = spin(state, index, ctx);
+  if (state.wheel || !spun.state.round) return spun;
+  return onTimeout(spun.state, spun.state.round, ctx);
+}
 
 export function onTimeout(state: GameState, round: GameRound, ctx: TransitionContext): Transition {
   const special =
@@ -47,8 +57,8 @@ export function onTimeout(state: GameState, round: GameRound, ctx: TransitionCon
       return closeVote(state, round, ctx);
     case "results": {
       const index = nextRoundIndex(state, round.index + 1);
-      if (index !== null) return spin(state, index, ctx);
-      if (state.playerIds.length < 2) return finish(state, round, ctx);
+      if (index !== null) return startRound(state, index, ctx);
+      if (state.playerIds.length < FUNNY_VOTE_MIN_PLAYERS) return finish(state, round, ctx);
       return funnyVote(state, round, ctx);
     }
     case "funny_vote":
@@ -88,7 +98,7 @@ export function onPlayerLeft(
       ),
     );
     const next = { ...left, funnyVotes };
-    if (playerIds.length < 2 || allIn(new Set(funnyVotes.keys()), playerIds)) {
+    if (playerIds.length < FUNNY_VOTE_MIN_PLAYERS || allIn(new Set(funnyVotes.keys()), playerIds)) {
       return finish(next, round, ctx);
     }
     return unchanged({ ...next, round });

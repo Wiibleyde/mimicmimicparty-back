@@ -41,7 +41,7 @@ export function spin(state: GameState, index: number, ctx: TransitionContext): T
     id: ctx.newId(),
     index,
     soundId: state.soundIds[index] ?? null,
-    rule: drawRule(ctx.random),
+    rule: state.wheel ? drawRule(ctx.random) : null,
     readyIds: new Set(),
     takeDurationsMs: new Map(),
     skippedIds: new Set(),

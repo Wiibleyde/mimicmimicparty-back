@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Player } from "../game/runtime/room";
 import { roomManager } from "../modules/rooms/manager";
 import { catalog, instantWheel, openClientInRoom, useWsServer } from "./handler-fixtures";
+import type { ServerMessage } from "./protocol";
 
 describe("serveur WebSocket", () => {
   useWsServer();
@@ -79,6 +80,14 @@ describe("serveur WebSocket", () => {
       payload: { players: [{ lobbyReady: false }, { id: guest.playerId, lobbyReady: true }] },
     });
     expect(await ivan.next()).toEqual(ivanReady);
+
+    heidi.ws.send(JSON.stringify({ type: "update_settings", payload: { wheel: true } }));
+    const wheelOn = {
+      type: "settings_updated",
+      payload: { packIds: [], mode: "classic", wheel: true },
+    };
+    expect(await heidi.next()).toEqual(wheelOn as ServerMessage);
+    expect(await ivan.next()).toEqual(wheelOn as ServerMessage);
 
     instantWheel(host.room);
     heidi.ws.send(JSON.stringify({ type: "start_game" }));
@@ -168,9 +177,10 @@ describe("serveur WebSocket", () => {
     expect(await yann.next()).toEqual({ type: "game_started" });
     expect(await yann.next()).toMatchObject({
       type: "phase_changed",
-      payload: { phase: "wheel", round: { index: 0, total: 2 } },
+      payload: { phase: "loading", round: { index: 0, total: 2, rule: null } },
     });
     expect(host.room.game.mode.rounds).toBe(3);
+    expect(await yann.next()).toMatchObject({ type: "ready_progress" });
 
     yann.ws.send(JSON.stringify({ type: "next" }));
     expect(await yann.next()).toMatchObject({ type: "error", payload: { code: "INVALID_PHASE" } });

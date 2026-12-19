@@ -66,7 +66,16 @@ export function createStartCommand({
     room.soundNames = soundNames;
     const playerIds = room.players.map((p) => p.id);
     const mystery = choices ? { order: playerIds.slice(0, mode.rounds), choices } : undefined;
-    dispatch(room, { type: "start", playerIds, soundIds, rounds: mode.rounds, advance, mystery });
+    const { wheel } = settings;
+    dispatch(room, {
+      type: "start",
+      playerIds,
+      soundIds,
+      rounds: mode.rounds,
+      advance,
+      wheel,
+      mystery,
+    });
     return { ok: true, room };
   }
 
