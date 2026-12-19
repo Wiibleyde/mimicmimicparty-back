@@ -254,9 +254,18 @@ describe("parseClientMessage", () => {
   });
 
   test("rejette un payload invalide", () => {
-    expect(parseClientMessage('{"type":"echo","payload":{"text":42}}')).toMatchObject({
+    expect(
+      parseClientMessage('{"type":"guess","payload":{"roundId":"r","choice":"a"}}'),
+    ).toMatchObject({
       ok: false,
       code: "INVALID_MESSAGE",
+    });
+  });
+
+  test("ne connaît plus le message echo", () => {
+    expect(parseClientMessage('{"type":"echo","payload":{"text":"salut"}}')).toMatchObject({
+      ok: false,
+      message: "Unknown message type: echo",
     });
   });
 });

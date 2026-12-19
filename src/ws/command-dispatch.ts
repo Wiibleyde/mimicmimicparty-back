@@ -53,9 +53,6 @@ export function dispatchCommand(
     case "ping":
       send(ws, { type: "pong", payload: { ts: message.payload.ts, serverTs: Date.now() } });
       break;
-    case "echo":
-      send(ws, { type: "echo", payload: { text: message.payload.text } });
-      break;
     case "start_game":
       return startGame(ws, session, message.payload, log);
     case "update_settings": {

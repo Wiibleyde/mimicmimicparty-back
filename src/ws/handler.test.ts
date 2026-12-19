@@ -61,11 +61,6 @@ describe("serveur WebSocket", () => {
     expect(await next()).toMatchObject({ type: "pong", payload: { ts: 7 } });
   });
 
-  test("renvoie un echo", async () => {
-    ws.send(JSON.stringify({ type: "echo", payload: { text: "salut" } }));
-    expect(await next()).toEqual({ type: "echo", payload: { text: "salut" } });
-  });
-
   test("renvoie une erreur sur message invalide", async () => {
     ws.send("oops");
     expect(await next()).toMatchObject({ type: "error", payload: { code: "INVALID_JSON" } });
