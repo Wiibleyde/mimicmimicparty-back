@@ -57,6 +57,7 @@ export const limits = {
   personalPacksMax: 20,
   personalPackSoundsMax: 50,
   personalPacksRate: { max: 60, windowMs: MINUTE_MS },
+  shopRate: { max: 60, windowMs: MINUTE_MS },
   packCodeRate: { max: 10, windowMs: MINUTE_MS },
   personalSoundsMax: 50,
   personalSoundRate: { max: 20, windowMs: HOUR_MS },

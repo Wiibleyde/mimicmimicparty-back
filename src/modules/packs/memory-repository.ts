@@ -1,6 +1,7 @@
 import type { PackRepository } from "./repository";
 import type { PackShareRepository } from "./share-repository";
-import type { Pack, SharedPack } from "./types";
+import type { PackShopRepository } from "./shop-repository";
+import type { Pack, SharedPack, ShopPack } from "./types";
 
 type MemorySound = { active: boolean; ownerId?: string | null };
 type StoredPack = Omit<Pack, "activeSoundCount" | "previewSoundId">;
@@ -8,9 +9,10 @@ type StoredPack = Omit<Pack, "activeSoundCount" | "previewSoundId">;
 export function createMemoryPackRepository(
   sounds: Map<string, MemorySound>,
   pseudoOf: (userId: string) => string = (userId) => userId,
-): PackRepository & PackShareRepository {
+): PackRepository & PackShareRepository & PackShopRepository {
   const packs = new Map<string, StoredPack>();
   const members = new Set<string>();
+  const owned = new Set<string>();
   const memberKey = (packId: string, userId: string) => `${packId}:${userId}`;
   const view = (pack: StoredPack): Pack => {
     const active = pack.soundIds.filter((id) => sounds.get(id)?.active);
@@ -32,6 +34,22 @@ export function createMemoryPackRepository(
       owner: { id: ownerId, pseudo: pseudoOf(ownerId) },
     };
   };
+  const shopPack = (pack: StoredPack, userId: string | null): ShopPack => {
+    const { id, name, activeSoundCount, previewSoundId, coverKey } = view(pack);
+    return {
+      id,
+      name,
+      activeSoundCount,
+      previewSoundId,
+      coverKey,
+      owned: userId !== null && owned.has(memberKey(id, userId)),
+    };
+  };
+  const shopPacks = (userId: string | null) =>
+    [...packs.values()]
+      .filter((p) => p.ownerId === null && p.accessType === "SHOP" && p.published)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => shopPack(p, userId));
   const nameTaken = (name: string, ownerId: string | null, exceptId?: string) =>
     [...packs.values()].some((p) => p.name === name && p.ownerId === ownerId && p.id !== exceptId);
   const patchPack = (id: string, patch: Partial<StoredPack>) => {
@@ -140,6 +158,20 @@ export function createMemoryPackRepository(
         )
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(shared);
+    },
+    async listShop(userId) {
+      return shopPacks(userId);
+    },
+    async listOwned(userId) {
+      return shopPacks(userId).filter((p) => p.owned);
+    },
+    async obtain(packId, userId) {
+      if (!shopPacks(userId).some((p) => p.id === packId)) return null;
+      owned.add(memberKey(packId, userId));
+      return shopPacks(userId).find((p) => p.id === packId) ?? null;
+    },
+    async owns(packId, userId) {
+      return owned.has(memberKey(packId, userId));
     },
   };
 }

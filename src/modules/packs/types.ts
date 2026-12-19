@@ -45,3 +45,8 @@ export type PersonalPackError =
 export type PackResult<E extends PackError | PersonalPackError | ImageError = PackError> =
   | { ok: true; pack: Pack }
   | { ok: false; code: E };
+
+export type ShopPack = Pick<
+  Pack,
+  "id" | "name" | "activeSoundCount" | "previewSoundId" | "coverKey"
+> & { owned: boolean };

@@ -3,23 +3,25 @@ import { prisma } from "../../infra/prisma";
 import { soundService } from "../sounds/service";
 import { createPrismaPackRepository, type PackRepository } from "./repository";
 import { type PackShareService, packShareService } from "./share-service";
+import { type PackShopService, packShopService } from "./shop-service";
 import type { DrawPack } from "./types";
 
 type SoundPoolDeps = {
   packs: Pick<PackRepository, "findForDraw">;
   sounds: { activeSoundIds(): Promise<string[]> };
   shares: Pick<PackShareService, "canPlay">;
+  shop: Pick<PackShopService, "owns">;
 };
 
-export function createSoundPool({ packs, sounds, shares }: SoundPoolDeps) {
+export function createSoundPool({ packs, sounds, shares, shop }: SoundPoolDeps) {
   async function refusal(pack: DrawPack, userId: string | null): Promise<PackRefusal | null> {
     const { ownerId } = pack;
     if (ownerId) {
       return (await shares.canPlay({ ...pack, ownerId }, userId)) ? null : "PACK_UNAVAILABLE";
     }
     if (!pack.published) return "PACK_UNAVAILABLE";
-    // TODO(SCRUM-279): accepter un pack SHOP acheté par l'hôte.
-    return pack.accessType === "SHOP" ? "PACK_LOCKED" : null;
+    if (pack.accessType === "FREE") return null;
+    return userId && (await shop.owns(pack.id, userId)) ? null : "PACK_LOCKED";
   }
 
   return {
@@ -44,4 +46,5 @@ export const soundPool = createSoundPool({
   packs: createPrismaPackRepository(prisma),
   sounds: soundService,
   shares: packShareService,
+  shop: packShopService,
 });

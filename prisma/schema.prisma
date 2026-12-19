@@ -69,6 +69,7 @@ model User {
   sounds            Sound[]           @relation("SoundOwner")
   packs             Pack[]            @relation("PackOwner")
   sharedPacks       PackMember[]
+  packOwnerships    PackOwnership[]
 }
 
 model Session {
@@ -239,19 +240,20 @@ enum PackVisibility {
 
 /// `ownerId` absent : pack officiel, géré par l'admin. Sinon pack personnel d'un joueur, jamais publié.
 model Pack {
-  id         String         @id @default(uuid()) @db.Uuid
+  id         String          @id @default(uuid()) @db.Uuid
   name       String
-  accessType PackAccess     @default(FREE)
-  published  Boolean        @default(false)
+  accessType PackAccess      @default(FREE)
+  published  Boolean         @default(false)
   coverKey   String?
-  ownerId    String?        @db.Uuid
-  owner      User?          @relation("PackOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  visibility PackVisibility @default(PRIVATE)
-  shareCode  String?        @unique
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  ownerId    String?         @db.Uuid
+  owner      User?           @relation("PackOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  visibility PackVisibility  @default(PRIVATE)
+  shareCode  String?         @unique
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
   sounds     PackSound[]
   members    PackMember[]
+  owners     PackOwnership[]
 
   @@unique([name], map: "Pack_official_name_key", where: raw("\"ownerId\" IS NULL"))
   @@unique([ownerId, name])
@@ -260,6 +262,18 @@ model Pack {
 
 /// Joueur qui a obtenu l'accès à un pack personnel avec son code de partage.
 model PackMember {
+  packId    String   @db.Uuid
+  pack      Pack     @relation(fields: [packId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([packId, userId])
+  @@index([userId])
+}
+
+/// Pack de la boutique obtenu gratuitement par un joueur.
+model PackOwnership {
   packId    String   @db.Uuid
   pack      Pack     @relation(fields: [packId], references: [id], onDelete: Cascade)
   userId    String   @db.Uuid

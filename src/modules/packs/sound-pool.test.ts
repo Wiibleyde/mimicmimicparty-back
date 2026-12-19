@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createMemoryPackRepository } from "./memory-repository";
 import { createPersonalPackService } from "./personal-service";
 import { createPackShareService } from "./share-service";
+import { createPackShopService } from "./shop-service";
 import { createSoundPool } from "./sound-pool";
 
 const OWNER = "owner";
@@ -24,10 +25,12 @@ async function setup() {
     areFriends: async (a, b) => [a, b].sort().join() === [OWNER, FRIEND].sort().join(),
     blockedIds: async () => blocked,
   });
+  const shop = createPackShopService({ repository: packs });
   const pool = createSoundPool({
     packs,
     sounds: { activeSoundIds: async () => ["s1", "s2", "s3", "catalog-only"] },
     shares,
+    shop,
   });
   const pack = async (
     name: string,
@@ -49,7 +52,7 @@ async function setup() {
     await packs.setSounds(created.id, soundIds);
     return created.id;
   };
-  return { packs, pool, pack, personal, shares, blocked };
+  return { packs, pool, shop, pack, personal, shares, blocked };
 }
 
 describe("soundPool.resolve", () => {
@@ -68,11 +71,24 @@ describe("soundPool.resolve", () => {
     expect(await pool.resolve([a, b], null)).toEqual({ ok: true, soundIds: ["s1", "s2", "s3"] });
   });
 
-  test("refuse un pack SHOP", async () => {
-    const { pool, pack } = await setup();
+  test("refuse un pack SHOP que l'hôte n'a pas obtenu, avec ou sans compte", async () => {
+    const { pool, pack, shop } = await setup();
     const free = await pack("Libre", ["s1"]);
-    const shop = await pack("Boutique", ["s2"], { accessType: "SHOP" });
-    expect(await pool.resolve([free, shop], null)).toEqual({ ok: false, code: "PACK_LOCKED" });
+    const boutique = await pack("Boutique", ["s2"], { accessType: "SHOP" });
+    const locked = { ok: false, code: "PACK_LOCKED" } as const;
+    expect(await pool.resolve([free, boutique], null)).toEqual(locked);
+    expect(await pool.resolve([free, boutique], OWNER)).toEqual(locked);
+    await shop.obtain(FRIEND, boutique);
+    expect(await pool.resolve([free, boutique], OWNER)).toEqual(locked);
+  });
+
+  test("accepte un pack SHOP que l'hôte a obtenu, sauf s'il est dépublié", async () => {
+    const { packs, pool, pack, shop } = await setup();
+    const boutique = await pack("Boutique", ["s2"], { accessType: "SHOP" });
+    await shop.obtain(OWNER, boutique);
+    expect(await pool.resolve([boutique], OWNER)).toEqual({ ok: true, soundIds: ["s2"] });
+    await packs.update(boutique, { published: false });
+    expect(await pool.resolve([boutique], OWNER)).toEqual({ ok: false, code: "PACK_UNAVAILABLE" });
   });
 
   test("refuse un pack inconnu, supprimé ou dépublié", async () => {
