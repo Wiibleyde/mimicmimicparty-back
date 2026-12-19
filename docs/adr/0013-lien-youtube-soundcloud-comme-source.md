@@ -1,6 +1,6 @@
 # 0013 - Lien YouTube ou SoundCloud : une source, jamais une extraction
 
-- Statut : proposé
+- Statut : accepté
 - Date : 2026-12-19
 - Ticket : SCRUM-236 (SCRUM-285, SCRUM-286, SCRUM-287)
 
@@ -22,17 +22,17 @@ Non lu : les conditions d'utilisation générales de SoundCloud (https://soundcl
 
 - Pas d'extraction ni de téléchargement côté serveur (SCRUM-286 non retenue). Les textes lus interdisent de télécharger le contenu YouTube sans autorisation explicite, ainsi que l'accès automatisé, et l'API SoundCloud interdit de copier son contenu.
 - Le lien sert de source à une proposition (SCRUM-287). Le joueur fournit son propre extrait audio et, en option, le lien d'origine, dans le champ `source` de `SoundSubmission` (texte libre jusqu'ici).
-- Le serveur ne télécharge ni n'appelle jamais ce lien. Il le valide seulement : une source qui ressemble à une URL doit être en https, sans identifiants, sur `youtube.com`, `youtu.be`, `soundcloud.com`, `snd.sc` ou un sous-domaine de ces noms (`src/modules/submissions/source-link.ts`). Une source en texte libre reste acceptée.
-- L'admin voit le lien cliquable (nouvel onglet, `rel="noopener noreferrer"`) et décide en écoutant l'extrait.
+- Le serveur ne télécharge ni n'appelle jamais ce lien. La source reste un texte libre, sans liste de domaines : d'autres origines sont utiles, par exemple une banque de sons libres de droits.
+- L'admin voit la source en lien cliquable seulement si c'est une URL https (nouvel onglet, `rel="noopener noreferrer"`), sinon en texte : un lien `javascript:` ne s'ouvre donc jamais. Il décide en écoutant l'extrait.
 
 ## Alternatives écartées
 
 - Extraction côté serveur (outil de type yt-dlp) : contraire aux clauses citées, et fragile.
 - API officielle YouTube ou SoundCloud pour récupérer l'audio : leurs politiques interdisent justement de séparer ou copier l'audio.
-- Lien accepté sans contrôle : permet des liens `http`, `javascript:` ou vers n'importe quel site dans l'interface admin.
+- Liste blanche YouTube et SoundCloud côté serveur : sans intérêt puisque le serveur n'ouvre jamais le lien, et elle refuserait des sources légitimes.
 
 ## Conséquences
 
 - Le joueur doit lui-même fournir un extrait audio qu'il a le droit de proposer ; le lien ne prouve pas ce droit, c'est à l'admin d'apprécier.
-- Les propositions déjà enregistrées avec une URL hors liste restent lisibles ; le front ne les rend cliquables que si c'est un lien https.
+- Aucun changement d'API : le champ `source` existait déjà.
 - Si les conditions de ces services changent ou si une autorisation écrite est obtenue, la décision est à rouvrir.

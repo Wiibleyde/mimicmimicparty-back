@@ -2,7 +2,6 @@ import { z } from "@hono/zod-openapi";
 import { limits } from "../../lib/limits";
 import { moderationTextSchema } from "../moderation/schemas";
 import { aliasesSchema, categorySchema, nameSchema, soundFileSchema } from "../sounds/schemas";
-import { isAcceptableSource } from "./source-link";
 import { SUBMISSION_STATUSES } from "./types";
 
 export const submissionSchema = z
@@ -47,14 +46,8 @@ export const submitSchema = z.object({
     .string()
     .trim()
     .max(limits.submissionSourceMaxLength)
-    .refine(isAcceptableSource, {
-      message: "Un lien doit être en https et venir de YouTube ou de SoundCloud",
-    })
     .optional()
-    .openapi({
-      description:
-        "Origine du son en texte libre, ou lien https YouTube ou SoundCloud (jamais téléchargé), 300 caractères maximum",
-    }),
+    .openapi({ description: "Lien ou origine du son, 300 caractères maximum" }),
 });
 
 export const mySubmissionSchema = submissionSchema
