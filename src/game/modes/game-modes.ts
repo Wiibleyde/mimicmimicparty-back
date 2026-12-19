@@ -1,6 +1,7 @@
 import type { GameMode, GameModeId } from "../core/types";
 import { classicMode } from "./classic";
 import { mysteryMode } from "./mystery";
+import { publicVoteMode } from "./public-vote";
 import { telephoneMode } from "./telephone";
 
 export type GameModes = Partial<Record<GameModeId, GameMode>> & { classic: GameMode };
@@ -17,4 +18,5 @@ export const gameModes: GameModes = {
   classic: classicMode,
   telephone: telephoneMode,
   mystery: mysteryMode,
+  public_vote: publicVoteMode,
 };

@@ -1,0 +1,36 @@
+# Mode Public vote (SCRUM-131)
+
+Des joueurs imitent, un public sans micro vote en direct pour la meilleure imitation. Pensé pour un stream : l'hôte (le streamer) garde la main sur le rythme. Flux de bout en bout et écrans : [vote-du-public.md](https://github.com/Wiibleyde/mimicmimicparty/blob/main/docs/features/vote-du-public.md) du dépôt parent.
+
+Le mode `public_vote` (`src/game/modes/public-vote.ts`) reprend les durées et les rounds du classique, avec 2 joueurs minimum.
+
+## Spectateurs (SCRUM-137)
+
+| Fichier                                    | Rôle                                                                   |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| `src/game/runtime/spectator-membership.ts` | Place de spectateur, connexion, déconnexion, limite                    |
+| `src/ws/audience-handler.ts`               | Connexion `/ws/watch`                                                  |
+| `src/ws/audience-parser.ts`                | Validation des seuls messages acceptés du public                       |
+| `src/ws/audience-messages.ts`              | Messages envoyés au public                                             |
+| `src/ws/audience-broadcast.ts`             | Abonnement aux changements de salle, diffusion au public               |
+| `src/ws/audience-sockets.ts`               | Registre des connexions du public, par salle                           |
+| `src/ws/throttle-by-room.ts`               | Limite de fréquence d'une diffusion (premier envoi, puis regroupement) |
+
+1. `POST /rooms/{code}/watch { nickname? }` donne `{ code, spectatorId, nickname, sessionToken }`, à tout moment de la partie. Sans compte, pseudo facultatif, jamais diffusé aux autres.
+2. Le client ouvre `/ws/watch` et envoie `rejoin { code, sessionToken }` dans les 10 s. Il reçoit `welcome`, `players_updated`, `settings_updated`, `spectators_updated` et l'état de la phase, puis les mêmes phases et résultats que les joueurs.
+
+Refus de la place : `ROOM_NOT_FOUND`, `NOT_WATCHABLE` (la salle n'est pas en mode Public vote), `SPECTATORS_FULL`.
+
+### Permissions
+
+- Un spectateur n'est pas un `Player` : il est dans `room.spectators`, indexé par son jeton de session. Il ne compte ni dans la capacité, ni dans les joueurs prêts, ni dans le minimum de joueurs, et ne peut pas devenir hôte.
+- Son jeton n'est connu ni de `/ws`, ni de l'envoi d'une prise, ni des signalements. `/ws/watch` a son propre validateur : toute commande de joueur y reçoit `INVALID_MESSAGE`.
+- `players_updated` lui est envoyé avec `userId` à `null`.
+- Les phases ne sont envoyées au public qu'en mode `public_vote` : les autres modes peuvent cacher des informations à certains joueurs.
+
+### Sessions et limites
+
+- `limits.spectatorsMax` (200) sessions par salle, en plus des joueurs. Une session déconnectée est gardée : elle n'est oubliée que si la salle est comble et qu'un nouveau spectateur arrive, la plus ancienne d'abord.
+- Une session ouverte deux fois : la nouvelle connexion remplace l'ancienne (code 1000).
+- `spectators_updated { count }` ne compte que les spectateurs connectés. Il est envoyé aux joueurs et au public, au plus une fois par `limits.spectatorCountIntervalMs` (1 s) et par salle.
+- Quand la salle ferme, le public reçoit `INVALID_SESSION` puis la connexion est fermée (1008).

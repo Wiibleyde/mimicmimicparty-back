@@ -13,6 +13,7 @@ export function createRoomEvents() {
   const phaseListeners = new Set<RoomListener>();
   const settingsListeners = new Set<RoomListener>();
   const progressListeners = new Set<RoomListener>();
+  const spectatorsListeners = new Set<RoomListener>();
   const connectionListeners = new Set<ConnectionListener>();
   const closeListeners = new Set<CloseListener>();
 
@@ -40,6 +41,9 @@ export function createRoomEvents() {
       onPhaseChange(listener: RoomListener) {
         phaseListeners.add(listener);
       },
+      onSpectatorsChange(listener: RoomListener) {
+        spectatorsListeners.add(listener);
+      },
       onRoomClosed(listener: CloseListener) {
         closeListeners.add(listener);
       },
@@ -62,6 +66,9 @@ export function createRoomEvents() {
       },
       readyProgress(room: Room) {
         for (const listener of progressListeners) notifySafely(listener, room);
+      },
+      spectatorsChanged(room: Room) {
+        for (const listener of spectatorsListeners) notifySafely(listener, room);
       },
       roomClosed(code: string) {
         for (const listener of closeListeners) listener(code);

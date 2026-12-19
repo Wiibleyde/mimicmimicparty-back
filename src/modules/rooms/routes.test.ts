@@ -172,3 +172,23 @@ describe("GET /rooms/{code}", () => {
     expect(await res.json()).toMatchObject({ error: { code: "ROOM_FULL" } });
   });
 });
+
+describe("POST /rooms/{code}/watch", () => {
+  test("donne une session de spectateur sans compte ni pseudo, en mode Public vote", async () => {
+    const { code, playerId } = await createRoom();
+    const refused = await post(`/rooms/${code}/watch`, {});
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "NOT_WATCHABLE" } });
+
+    roomManager.updateSettings(code, playerId, { mode: "public_vote" });
+    const res = await post(`/rooms/${code}/watch`, {});
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      code,
+      nickname: null,
+      spectatorId: expect.any(String),
+      sessionToken: expect.any(String),
+    });
+    expect((await post("/rooms/00000/watch", {})).status).toBe(404);
+  });
+});

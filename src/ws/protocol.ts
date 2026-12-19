@@ -82,6 +82,11 @@ export type ClientMessage =
   | { type: "guess"; payload: { roundId: string; choice: number } }
   | { type: "echo"; payload: { text: string } };
 
+/** Messages acceptés sur `/ws/watch` : le public ne peut envoyer aucune commande de joueur. */
+export type AudienceClientMessage =
+  | { type: "ping"; payload: { ts: number } }
+  | { type: "rejoin"; payload: { code: string; sessionToken: string } };
+
 export type ServerMessage =
   | { type: "welcome"; payload: { clientId: string } }
   | {
@@ -89,6 +94,7 @@ export type ServerMessage =
       payload: { hostId: string; players: Player[] };
     }
   | { type: "settings_updated"; payload: RoomSettings }
+  | { type: "spectators_updated"; payload: { count: number } }
   | { type: "player_disconnected"; payload: { playerId: string } }
   | { type: "player_reconnected"; payload: { playerId: string } }
   | { type: "game_started" }

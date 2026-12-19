@@ -69,7 +69,7 @@ Le nombre de rounds du mode est la valeur par défaut : l'hôte peut en choisir 
 
 ### Choix du mode (SCRUM-152)
 
-`GAME_MODE_IDS` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `gameModes` sont jouables (aujourd'hui `classic`, `telephone` et `mystery`) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
+`GAME_MODE_IDS` liste les modes annoncés : `classic`, `telephone`, `public_vote`, `mystery`. Le front les affiche tous dans le lobby. Seuls ceux de `gameModes` sont jouables (aujourd'hui `classic`, `telephone`, `mystery` et `public_vote`, voir [vote-du-public.md](vote-du-public.md)) : choisir un autre mode est refusé avec `MODE_UNAVAILABLE`.
 
 L'hôte choisit le mode dans le lobby par `update_settings { mode }` (voir [rooms.md](rooms.md#mode-et-packs-de-la-partie-scrum-232-scrum-152)). Le choix remet l'état du lobby à `initialState(mode)`, nombre de rounds par défaut compris : le lancement, le tirage des sons et `play_again` utilisent donc ce mode. `room.settings.mode` reflète le choix pour la diffusion aux joueurs. Une salle commence en `classic` ; `createRoomManager({ modes })` remplace le registre (les tests y passent des modes aux durées courtes).
 

@@ -3,6 +3,7 @@ import { type Span, SpanStatusCode } from "@opentelemetry/api";
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import type { Session } from "../game/runtime/room";
+import { isWatchable } from "../game/runtime/spectator-membership";
 import { errorBody } from "../http/errors";
 import { rejectForeignOrigin } from "../http/middlewares/origin-check";
 import { instruments } from "../infra/metrics";
@@ -12,6 +13,7 @@ import { env } from "../lib/env";
 import { limits } from "../lib/limits";
 import { logger } from "../lib/logger";
 import { roomManager } from "../modules/rooms/manager";
+import { spectatorsUpdated } from "./audience-messages";
 import { dispatchCommand } from "./command-dispatch";
 import { messageQuota } from "./message-quota";
 import { countRateLimitedMessage, traceMessage } from "./message-telemetry";
@@ -21,7 +23,7 @@ import { phaseMessages, playersUpdated, settingsUpdated } from "./room-messages"
 import { registerSocket, releaseSocket, send, sendError } from "./sockets";
 
 export const POLICY_VIOLATION = 1008;
-const REJOIN_TIMEOUT_MS = 10_000;
+export const REJOIN_TIMEOUT_MS = 10_000;
 
 forwardRoomEvents();
 
@@ -70,6 +72,7 @@ export const wsRoutes = new Hono<{ Variables: { session: Session } }>().get(
       if (!room) return;
       send(ws, playersUpdated(room));
       send(ws, settingsUpdated(room));
+      if (isWatchable(room)) send(ws, spectatorsUpdated(room));
       if (room.game.phase === "lobby") return;
       for (const message of phaseMessages(room, playerId)) send(ws, message);
     }

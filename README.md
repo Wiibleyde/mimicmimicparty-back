@@ -95,6 +95,8 @@ de 20 messages par seconde le serveur la ferme avec le code 1008 (voir [`docs/fe
 
 Un joueur connecté à son compte ouvre aussi `ws://localhost:3000/ws/account`, authentifié par le cookie de session : présence des amis et invitations (voir [`docs/features/amis.md`](docs/features/amis.md)).
 
+En mode Public vote, les spectateurs passent par `ws://localhost:3000/ws/watch`, sans droit d'écriture sur la partie en dehors de leur vote (voir [`docs/features/vote-du-public.md`](docs/features/vote-du-public.md)).
+
 ## Comptes
 
 Comptes joueurs avec e-mail et mot de passe, session en cookie `HttpOnly`, profil (pseudo, avatar) et rôles : [`docs/features/comptes.md`](docs/features/comptes.md). Amis, blocage, présence et invitations dans une salle : [`docs/features/amis.md`](docs/features/amis.md). Jouer sans compte reste possible.

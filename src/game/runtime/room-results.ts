@@ -1,5 +1,5 @@
 import type { AdvanceMode } from "../core/types";
-import type { Admission, PackRefusal, Room } from "./room";
+import type { Admission, PackRefusal, Room, Spectator } from "./room";
 
 export type JoinableRoomResult =
   | { ok: true; room: Room }
@@ -9,6 +9,10 @@ export type JoinResult =
   | ({ ok: true } & Admission)
   | { ok: false; code: "ROOM_NOT_FOUND" | "GAME_STARTED" | "ROOM_FULL" }
   | { ok: false; code: "NICKNAME_TAKEN" | "COLOR_TAKEN" | "ALREADY_IN_ROOM" };
+
+export type WatchResult =
+  | { ok: true; spectator: Spectator; sessionToken: string }
+  | { ok: false; code: "ROOM_NOT_FOUND" | "NOT_WATCHABLE" | "SPECTATORS_FULL" };
 
 export type StartRefusal =
   | {

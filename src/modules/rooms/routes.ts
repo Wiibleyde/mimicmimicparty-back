@@ -8,7 +8,12 @@ import { loadAccount } from "../auth/middleware";
 import { accountService } from "../auth/service";
 import { roomManager } from "./manager";
 import { playerIdentity } from "./player-identity";
-import { createRoomRoute, joinRoomRoute, roomPreviewRoute } from "./route-definitions";
+import {
+  createRoomRoute,
+  joinRoomRoute,
+  roomPreviewRoute,
+  watchRoomRoute,
+} from "./route-definitions";
 
 const joinErrors = {
   ROOM_NOT_FOUND: { status: 404, message: "Aucune salle ne correspond à ce code" },
@@ -17,6 +22,12 @@ const joinErrors = {
   NICKNAME_TAKEN: { status: 409, message: "Ce pseudo est déjà pris dans la salle" },
   COLOR_TAKEN: { status: 409, message: "Cette couleur est déjà prise dans la salle" },
   ALREADY_IN_ROOM: { status: 409, message: "Ce compte est déjà dans la salle" },
+} as const;
+
+const watchErrors = {
+  ROOM_NOT_FOUND: joinErrors.ROOM_NOT_FOUND,
+  NOT_WATCHABLE: { status: 409, message: "Cette salle n'accepte pas de spectateurs" },
+  SPECTATORS_FULL: { status: 409, message: "Il n'y a plus de place pour les spectateurs" },
 } as const;
 
 const identityErrors = {
@@ -61,6 +72,7 @@ function toPreview(room: Room) {
 const router = createRouter();
 router.use("/rooms/create", rateLimit(limits.createRoomRate), loadAccount(accountService));
 router.use("/rooms/:code/join", rateLimit(limits.joinRoomRate), loadAccount(accountService));
+router.use("/rooms/:code/watch", rateLimit(limits.watchRoomRate));
 router.get("/rooms/:code", rateLimit(limits.roomPreviewRate));
 
 export const roomRoutes = router
@@ -92,4 +104,15 @@ export const roomRoutes = router
       return c.json(errorBody(joined.code, message), status);
     }
     return c.json(toBody(joined), 201);
+  })
+  .openapi(watchRoomRoute, (c) => {
+    const { code } = c.req.valid("param");
+    const watched = roomManager.watch(code, c.req.valid("json").nickname);
+    if (!watched.ok) {
+      const { status, message } = watchErrors[watched.code];
+      return c.json(errorBody(watched.code, message), status);
+    }
+    const { spectator, sessionToken } = watched;
+    const { id: spectatorId, nickname } = spectator;
+    return c.json({ code, spectatorId, nickname, sessionToken }, 201);
   });

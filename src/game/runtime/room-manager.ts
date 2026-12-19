@@ -9,6 +9,7 @@ import { createRoomEvents } from "./room-events";
 import { createRoomMembership, generateRoomCode } from "./room-membership";
 import { createSessionRegistry } from "./session-registry";
 import { createSettingsCommands } from "./settings-commands";
+import { createSpectatorMembership } from "./spectator-membership";
 
 const CONNECT_TIMEOUT_MS = 30_000;
 const LOADING_TIMEOUT_MS = 15_000;
@@ -39,6 +40,7 @@ export function createRoomManager(
     ...createFavoriteCommands({ rooms, dispatch }),
     ...createMysteryCommands({ rooms, dispatch }),
     ...createSettingsCommands({ rooms, events, modes }),
+    ...createSpectatorMembership({ rooms, events }),
     ...events.subscribe,
 
     get(code: string): Room | undefined {
